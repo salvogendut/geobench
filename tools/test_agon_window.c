@@ -5,9 +5,11 @@
 #define GB_AGON
 #define __at(addr)
 #include "../kernel/agon/window.c"
+#include "../kernel/agon/maximize.c"
+#define AG_MAXIMIZE ag_maximize
 #include "../kernel/agon/gesture.c"
 
-static u8 pending[5], allocated[5], current;
+static u8 pending[7], allocated[7], current;
 static u8 timeout;
 
 void win_send(const void *packet, unsigned len)
@@ -18,11 +20,11 @@ void win_send(const void *packet, unsigned len)
     if (p[1] == 27 && p[2] == 12) {
         assert(len == 31 && p[20] == 0x21);
         current = p[21];
-        assert(current && current < 5 && !pending[current]);
+        assert(current && current < sizeof allocated && !pending[current]);
         allocated[current] = 1;
     } else if (p[1] == 27 && p[2] == 0x20) {
         current = p[3];
-        assert(current && current < 5 && allocated[current]);
+        assert(current && current < sizeof allocated && allocated[current]);
         pending[current] = 1;
     } else {
         assert(len == 6 && p[1] == 0 && p[5] == 2);
@@ -47,6 +49,8 @@ int main(void)
     const u8 min[] = {10,20};
     win_init();
     live = (Rect){0,8,27,38};
+    for (unsigned i=1;i<=6;i++) { win_open(min); assert(current==i); }
+    for (unsigned i=6;i;i--) { win_close(); assert(!allocated[i]); }
     win_open(min);
     win_close();                  /* dismiss System directly */
     assert(!allocated[1]);
@@ -59,6 +63,12 @@ int main(void)
     assert(allocated[1] && !allocated[2]);
     ag_vga=mode=1;
     live=(Rect){0,8,70,200};
+    dest_x=gesture_x=60; dest_y=ag_mouse_y=12;
+    assert(win_click()==0); /* the former View hitbox is ordinary titlebar */
+    gesture_x=64;
+    assert(win_click()==4 && live.w==159 && AG_HEIGHT16(live.h)==463);
+    gesture_x=153;
+    assert(win_click()==4 && live.w==70 && live.h==200);
     gesture_x=69; ag_mouse_y=207; dest_x=159; dest_y=479;
     assert(win_click()==4 && live.w==159 && AG_HEIGHT16(live.h)==463);
     gesture_x=158; ag_mouse_y=470; dest_x=39; dest_y=107;

@@ -2,6 +2,8 @@
  * callbacks: neither a C stack frame nor a MOS call is ever suspended. */
 #include "gb.h"
 #include "agon_display.h"
+#include "bar.h"
+#include "effects.h"
 #include <string.h>
 #include "storage.h"
 typedef struct { u8 x,y,w,h; } Rect;
@@ -16,10 +18,10 @@ extern u8 ag_load(const char *), ws_input(void), layer_click(void);
 extern void ws_entry(void), ws_chrome(void), ws_footer(void), ws_error(void);
 extern void ws_store(u8), ws_fetch(u8), layer_open(const u8 *), layer_close(void);
 extern char *ws_target(const char *), *ws_document(const char *);
-extern void ag_bar(void);
 extern void ag_doc_reset(void);
 extern void ag_worker_stop(void);
 extern u8 ag_text_ok(const char *);
+extern void sys_saver_file(const char *);
 typedef struct {
     Rect rect;
     const gb_mwin_t *desc;
@@ -30,6 +32,47 @@ static Guest guests[MAX_GUESTS];
 static u8 order[MAX_GUESTS], count, dirty, closing, pending_key, want, refresh;
 static const char *launch;
 u8 ag_modal;
+u8 ag_bar_owner;
+
+/* Copy GB_MENU records rather than retaining pointers into a switchable page.
+ * The Agon Files descriptor at f000 occupies only its first 12 bytes. */
+static __at(0xf010) u8 menus[MAX_GUESTS][1+4*9];
+static u8 bar_pending;
+void ws_menu(const u8 *def)
+{
+    u8 *dst=menus[slot];
+    if(def && *def<=4) memcpy(dst,def,1+*def*9);
+    else *dst=0;
+    bar_pending=1;
+}
+
+/* Draw and hit-test the same extents; fixed-width labels need not end in NUL. */
+static u8 titles(u8 hit)
+{
+    const u8 *p=menus[slot];
+    u8 n=*p++,x,len;
+    char label[9];
+    while(n--) {
+        x=*p++; memcpy(label,p,8); p+=8; label[8]=0; len=strlen(label);
+        if(x<8 || x+(len*6+3)/4>54) continue;
+        if(hit==255) gb_textbw(x,0,label);
+        else if(hit>=x && hit<x+(len*6+3)/4) return 1;
+    }
+    return 0;
+}
+void ag_bar(void)
+{
+    u8 base=ag_ybase;
+    ag_ybase=0; gb_fill(8,0,46,8,1);
+    if(ag_bar_owner==BAR_GUEST) titles(255);
+    else if(ag_bar_owner==BAR_CLOCK) gb_textbw(10,0,"Options");
+    else if(ag_bar_owner==BAR_SYSTEM) gb_textbw(10,0,"System");
+    ag_ybase=base; bar_pending=0;
+}
+void ag_focus(u8 owner)
+{
+    if(owner!=ag_bar_owner) { ag_bar_owner=owner; ag_bar(); }
+}
 
 char *ag_name(void) { return guests[slot].raw; }
 void ag_setname(const char *name) { memcpy(ag_name(),name,11); }
@@ -74,6 +117,7 @@ static void activate(u8 id)
 void ws_register(const gb_mwin_t *d)
 {
     ag_doc_reset();
+    menus[slot][0]=0; bar_pending=1;
     guests[slot].desc=d; titleptr=&d->title;
     memcpy((void *)&live,d,sizeof live);
     if(mode==1 && count>0 && slot) { live.x+=slot*3; live.y+=slot*8; }
@@ -100,7 +144,8 @@ static void paint(void)
 
 void ws_request_app(const char *name)
 {
-    launch=ws_target(name); want=1;
+    want=!memcmp(name+8,"SAV",3)?8:1;
+    launch=ws_target(name);
 }
 
 void ws_request_doc(const char *name)
@@ -115,6 +160,7 @@ static void open_requested(void)
     const char *app=expected==5 ? "/GBENCH/FILEMGR.APP" : expected==3 ? "/GBENCH/NOTEPAD.APP" :
                     expected==2 ? "/GBENCH/PICVIEW.APP" : expected==6 ? "/GBENCH/VIEWER.APP" : launch;
     want=0;
+    if(expected==8) { if(launch) sys_saver_file(launch); else ws_error(); return; }
     if (count>=MAX_GUESTS) { gb_textbw(1,232,"Close a window first (3 open)"); return; }
     if ((expected!=5 && !launch) || (expected==3 && !ag_text_ok(launch))) { ws_error(); return; }
     for (id=0;guests[id].desc;id++) ;
@@ -128,7 +174,7 @@ static void open_requested(void)
     }
     guests[old].rect=live; guests[old].base=ag_ybase; guests[old].hhi=ag_hhi; ws_store(old);
     kind=ag_load(app);
-    if (kind==255 || (expected!=1 && kind!=(expected==5?1:expected)) ||
+    if (kind>7 || (expected!=1 && kind!=(expected==5?1:expected)) ||
         (expected==1 && kind==2)) { ws_fetch(old); ws_error(); return; }
     guests[id].kind=kind; guests[id].base=guests[id].hhi=0;
     if(kind==1) strcpy(guests[id].path,"/");
@@ -136,7 +182,7 @@ static void open_requested(void)
     ws_entry();
     if (!guests[id].desc) { slot=NONE; activate(old); ws_error(); return; }
     order[count++]=id; used=count;
-    ws_footer(); ag_bar();
+    ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
 }
 
 /* Remove and recreate only the layers whose stacking order changes.
@@ -155,20 +201,31 @@ static void raise_at(u8 at)
         layer_open(&guests[slot].desc->min_w);
         paint();
     }
-    ws_footer(); ag_bar();
+    ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
 }
 
 void ws_run(void)
 {
     u8 k, i, hit, x;
     memset(guests,0,sizeof guests);
-    order[0]=0; slot=0; used=count=1;
+    order[0]=0; slot=0; used=count=1; ag_bar_owner=BAR_GUEST;
     guests[0].kind=mode; memset(guests[0].raw,' ',11);
     if(mode==1) strcpy(guests[0].path,"/");
     bind(0); dirty=closing=want=pending_key=ag_modal=refresh=0;
     ws_footer(); ws_entry();
-    if (!guests[0].desc) { used=0; return; }
+    if (!guests[0].desc) { used=0; ag_focus(BAR_SYSTEM); return; }
     while (count) {
+        if (FX.repaint==2) {
+            guests[slot].rect=live; guests[slot].base=ag_ybase; guests[slot].hhi=ag_hhi; ws_store(slot);
+            for(i=count;i;) { activate(order[--i]); layer_close(); }
+            ag_ybase=0;
+            ((void (*)(void))0x0012)();
+            for(i=0;i<count;++i) {
+                bind(order[i]); ws_fetch(slot);
+                layer_open(&guests[slot].desc->min_w); paint();
+            }
+            FX.repaint=0; ws_footer(); ag_bar();
+        }
         if (closing) {
             ag_worker_stop();
             closing=dirty=pending_key=0;
@@ -191,33 +248,36 @@ void ws_run(void)
             continue;
         }
         if (dirty) { paint(); continue; }
+        if (bar_pending) ag_bar();
         k=ws_input();
         if (k==23 && count>1) { raise_at(0); continue; } /* Ctrl-W cycles windows */
         if (k==' ') {
             x=gb_mx();
-            if(mode==1 && ag_mouse_y<8 && x>=10 && x<17) {
-                pending_key='m'; message(GB_MSG_FRAME); continue;
-            }
-            if (ag_mouse_y<8 && x>=10 && ((mode==3 && x<26) || ((mode==5 || mode==6) && x<17))) {
-                gb_msg.p0=x; message(GB_MSG_MENU); message(GB_MSG_FRAME); continue;
-            }
-            if (x<live.x || x>=live.x+live.w || ag_mouse_y<AG_PHYS_Y(live.y) || ag_mouse_y>=AG_PHYS_Y(live.y)+AG_HEIGHT16(live.h)) {
-                for (i=count-1;i;) {
-                    const Rect *r=&guests[order[--i]].rect;
-                    unsigned ry=guests[order[i]].base+r->y;
-                    if (x>=r->x && x<r->x+r->w && ag_mouse_y>=ry && ag_mouse_y<ry+r->h+((unsigned)guests[order[i]].hhi<<8)) {
-                        raise_at(i); break;
-                    }
-                }
+            if (ag_mouse_y<8) {
+                if(ag_bar_owner==BAR_GUEST && titles(x)) { gb_msg.p0=x; message(GB_MSG_MENU); message(GB_MSG_FRAME); }
+                else ag_focus(BAR_SYSTEM);
                 continue;
             }
+            if (x<live.x || x>=live.x+live.w || ag_mouse_y<AG_PHYS_Y(live.y) || ag_mouse_y>=AG_PHYS_Y(live.y)+AG_HEIGHT16(live.h)) {
+                for (i=count-1;i;--i) {
+                    const Guest *g=&guests[order[i-1]];
+                    const Rect *r=&g->rect;
+                    unsigned ry=g->base+r->y;
+                    if (x>=r->x && x<r->x+r->w && ag_mouse_y>=ry && ag_mouse_y<ry+r->h+((unsigned)g->hhi<<8)) {
+                        raise_at(i-1); break;
+                    }
+                }
+                if(!i) ag_focus(BAR_SYSTEM);
+                continue;
+            }
+            ag_focus(BAR_GUEST);
             hit=layer_click();
             if (hit==1) message(GB_MSG_CLICK);
             else if (hit==2) message(GB_MSG_CLOSE);
-            else if (hit==3) { pending_key='v'; message(GB_MSG_FRAME); }
             else if (hit==4) dirty=1;
-        } else if (k==27) message(GB_MSG_CLOSE);
+        } else if (ag_bar_owner!=BAR_GUEST && k!=253) continue;
+        else if (k==27) message(GB_MSG_CLOSE);
         else { pending_key=k==253 ? 0 : k==254 ? ' ' : k; message(GB_MSG_FRAME); }
     }
-    mode=ag_ybase=ag_hhi=0; ag_bar();
+    mode=ag_ybase=ag_hhi=0; ag_focus(BAR_SYSTEM);
 }

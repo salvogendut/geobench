@@ -1,6 +1,8 @@
 ; Both devices drive one VDP sprite and the normal GB pointer coordinates.
 ; Do not wait for a mouse acknowledgement: a machine without one must boot.
-input_init      ld hl,pointer_setup
+input_init      ld hl,0
+                ld (#1ea8),hl        ; native Agon pointer hotspot
+                ld hl,pointer_setup
                 ld bc,pointer_setup_end-pointer_setup
                 call vdu
                 ld a,8
@@ -120,7 +122,9 @@ idle_halt       halt                 ; pump the RTC and saver even inside a gues
                 jp nz,input_again
                 db LIL
                 push ix
-                call AG_PROBE+6
+                ld a,(#1e50)        ; FxState.saver_running: saver owns the guest page
+                or a
+                call z,AG_PROBE+6
                 db LIL
                 pop ix
                 xor a
@@ -325,6 +329,19 @@ pointer_plot    ld hl,(pointer_x)
                 ld hl,(pointer_y)
                 ld (AG_MOUSE_Y),hl
                 call pointer_local
+                ld hl,(pointer_x)
+                ld a,(#1ea8)
+                ld e,a
+                ld d,0
+                or a
+                sbc hl,de
+                ld (sprite_x),hl
+                ld hl,(pointer_y)
+                ld a,(#1ea9)
+                ld e,a
+                or a
+                sbc hl,de
+                ld (sprite_y),hl
                 ld hl,pointer_packet
                 ld bc,pointer_end-pointer_packet
                 jp vdu
@@ -436,8 +453,10 @@ pointer_setup   db 23,0,#c0,0        ; MOS mouse positions in physical pixels
                 dw POINTER_ID
                 db 23,27,7,1,23,27,11
 pointer_setup_end
-pointer_packet  db 23,27,13
 pointer_x       dw 16
 pointer_y       dw 16
+pointer_packet  db 23,27,13
+sprite_x        dw 16
+sprite_y        dw 16
                 db 23,27,15
 pointer_end

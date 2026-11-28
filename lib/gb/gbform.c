@@ -4,6 +4,9 @@
  * close/click-away cancellation and repaint cleanup while it is active.
  */
 #include "gb.h"
+#ifdef GB_AGON
+#include "gbagon.h"
+#endif
 
 #ifdef GB_HOST_TEST
 extern unsigned char gb_form_modal_latch;
@@ -74,13 +77,41 @@ unsigned char gb_form_actions_hit(unsigned char x, unsigned char y,
 static void modal_draw(const gb_form_modal_t *modal)
 {
     gb_curhide();
+#ifdef GB_AGON
+    gb_fill(modal->x,modal->y,modal->w,14,2);
+    gb_textrev(modal->x+1,modal->y+3,modal->title);
+    gb_textrev(modal->x+modal->w-3,modal->y+3,"X");
+#else
     gb_window(modal->x, modal->y, modal->w, modal->h, modal->title);
+#endif
     if (modal->on_draw) modal->on_draw();
     gb_curshow();
 }
 
 unsigned char gb_form_modal_run(const gb_form_modal_t *modal)
 {
+#ifdef GB_AGON
+    unsigned char key, x, y, result=GB_FORM_STAY;
+    gb_agon_form_panel(modal);
+    modal_draw(modal);
+    while (result!=GB_FORM_ACCEPT && result!=GB_FORM_CANCEL) {
+        key=gb_agon_input();
+        if (key==27) break;
+        if (key==' ') {
+            x=gb_mx(); y=gb_my();
+            if (!gb_widget_hit(modal->x,modal->y,modal->w,modal->h,x,y)) {
+                if (modal->flags & GB_FORM_CLICK_AWAY) break;
+            } else if (x>=modal->x+modal->w-3 && y<modal->y+14) break;
+            else if (modal->on_click) result=modal->on_click(x,y);
+        } else if (modal->on_key) result=modal->on_key(key==254?' ':key);
+        if (result==GB_FORM_REDRAW) {
+            if (modal->on_draw) modal->on_draw();
+            result=GB_FORM_STAY;
+        }
+    }
+    gb_agon_dismiss();
+    return result==GB_FORM_ACCEPT ? result : GB_FORM_CANCEL;
+#else
     unsigned char flags, key, result = GB_FORM_STAY, done = 0;
     FORM_MODAL_LATCH = 1;
     while (gb_poll() & GB_FIRE) while (gb_getkey()) ;
@@ -135,4 +166,5 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal)
     FORM_MODAL_LATCH = 0;
     gb_restore_parent();
     return result;
+#endif
 }

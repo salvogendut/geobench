@@ -274,9 +274,9 @@ File Manager. Drag a title bar to move File Manager, Calculator or picture
 preview. Drag the bottom-right square to resize File Manager or picture preview;
 Calculator's keypad is fixed-size. On the keyboard, position the pointer,
 hold **Space**, use the arrows, then release **Space** to place the outline.
-Click an entry to select it; double-click to open. Click **View**
-in the title bar or press **V** to switch
-between icon and list views. Open **PICS** and double-click a picture such as
+Click an entry to select it; double-click to open. When Files has focus,
+choose **View > Icons** or **View > List** on the desktop's top bar,
+or press **V** to toggle. Open **PICS** and double-click a picture such as
 `1984.PIC` (four pens) or `46416.PIC` (sixteen pens). Viewer opens the
 picture at actual size. **Esc** or **X** returns
 to the same folder and selection. Alternatively, open
@@ -348,25 +348,64 @@ export doesn't overwrite files or change where **Save** writes the definition.
 Double-click the exported `.PIC` in Files to view it.
 On the desktop **C** is a Calculator shortcut, **W** toggles the wallpaper,
 and **Esc** returns to MOS.
-Click **System** at the top left for **Settings**, **Clock**, or **Run saver**.
-The menu is also available over File Manager and its guests. Click the
-top-right time or desktop Clock icon to open the analog face. Both clocks
-read the MOS RTC; if it is unavailable the bar shows `--:--`.
+The top bar shows RAM on the left and the focused app's menu titles beside
+it. On the desktop, **System** offers **Settings**, **Clock**, **Activate
+screensaver**, **About GEOBENCH** and **Exit to MOS**. Click a blank part
+of the bar or desktop to restore **System** without closing the window;
+click the window to get its menus back. Clicking the RAM label opens the
+System dropdown directly. Exit is available after all windows close.
+Click the top-right time or desktop Clock icon to open the analog face.
+Its **Options > Toggle Seconds** command immediately switches both digital
+readouts between `HH:MM` and `HH:MM:SS` and toggles the analog second hand.
+The menu works without writing to the card; **Settings > Show seconds** shows
+the same choice, and **Save** keeps it for the next boot. Both clocks read the
+MOS RTC. A missing RTC shows dashes instead of a stale time.
 Desktop shortcuts are **S** (Settings), **T** (Clock) and **V** (run saver).
-In Settings, click a value to cycle it. **Preview** runs the edited saver;
-**Cancel** discards edits. **Save** writes just `/GBENCH/AGON.CFG`. A read-only
-card still boots and can preview savers, but cannot save preferences.
-The defaults are Squares after two idle minutes and no seconds hand. Squares
-and Blank are built into this port; it cannot load CPC/MSX/PCW `.SAV` files.
-Choose an Off timeout to disable automatic activation. A key, click, or pointer movement
-wakes the saver without passing the wake action to the app underneath.
-Both savers check that the VDP can restore the display before painting over
-it. If it cannot, the current desktop and windows stay visible.
-Try `dir` or launch it a second time. No changes to the emulator's normal SD
-card or startup scripts are needed.
+In Settings, click a value to cycle forward, or click its left edge to cycle
+backward. **Appearance** selects the window title motif and gadget stamps
+independently, a solid or tiled backdrop, and a wallpaper from the bundled
+pictures (or None). At startup Agon also discovers up to 48 additional
+8.3-named theme files: put wallpapers in `/PICS` and portable theme assets
+in `/GBENCH`. Custom selections are saved by name. The Settings title shows motif and gadget changes as
+you choose them. **More...** selects the icon set, pointer, desktop paper
+colour and font. **Colours** sets the window, face, ink and accent colours.
+On these pages **Preview** shows the proposed desktop without saving it;
+press a key or move the pointer to return. **Cancel** discards edits;
+**Save** applies them to open windows and writes `/GBENCH/AGON.CFG`.
+Existing Agon settings files remain readable. A read-only card can preview
+changes but cannot save them.
+
+The general Settings page selects all 16 Agon screensaver executables or the
+built-in Blank. You can also double-click a shipped `.SAV` in Files.
+**Saver options** appears for Mountain (peaks, speed, hold),
+Starfield (stars, speed), and XMatrix (glyphs, speed, colour). **Preview**
+here tests the edited saver. The default is Squares after two idle minutes;
+select **Off** to disable automatic activation. A key, click or pointer
+movement wakes the saver without passing that action to the underlying app.
+If the screen cannot be captured the saver does not start; a missing or
+invalid saver executable falls back to Blank. Do not copy MSX, CPC or PCW
+`.SAV` binaries onto the Agon card.
 
 `make agon` stages `QA/AGON/CARD/GEOBENCH.BIN`, the sample `PICS/` directory,
-and `GBENCH/{AGON.CAT,DEFAULT.IST,CALC.APP,FILEMGR.APP,NOTEPAD.APP,PICVIEW.APP,VIEWER.APP,XAOS.APP,WELCOME.TXT}`.
+and `GBENCH/` with the guest apps, `DESKFX.MOD`, `AGON.CAT`, the saver
+executables, and the portable theme assets. Copy **all three** to a board;
+leave your own `GBENCH/AGON.CFG` in place when updating. `make test-agon-effects`
+exercises the full saver list, display restoration and themed desktop at
+both resolutions in the emulator.
+
+Open **FORMREF.APP** in Files and choose **Open form**. Name accepts spaces;
+Tab moves between fields, and + or - changes the focused Style or Level.
+Click **Save** (or press Enter) to keep the values for this app session.
+**Cancel** or Esc discards the draft. Use Shift+Space for a keyboard click
+while the form is open.
+
+In **MAHJONG.APP**, click a free tile to see its enlarged Kana and pronunciation,
+then its matching tile to remove the pair. The top-bar **Game** menu offers
+**New Game**, **Undo**, **Hint** and **Quit**. **Tiles** selects Katakana or
+Hiragana; switching scripts starts a fresh deal. N, U, H, Q and K are also
+available as shortcuts. Both apps use
+movable, fixed-size windows at either resolution.
+
 When updating a physical SD, copy the card contents together. The launcher
 checks each executable against the Agon catalogue's length and CRC before
 entering it; changing an app requires updating the catalogue, not rebuilding
@@ -406,6 +445,8 @@ ImageMagick and Python with Pillow. It uses a private display and a temporary
 copy of the staged card. On the development machine those X11 tools are in
 `my-distrobox`; use
 `distrobox enter my-distrobox -- make test-agon AGON_TEST_HOST=distrobox-host-exec`.
+Use `test-agon-guests` with the same arguments to exercise FORMREF and
+Kana Mahjongg through Files in both resolutions.
 
 ### Optional Agon timer diagnostic
 

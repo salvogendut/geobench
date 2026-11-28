@@ -150,7 +150,8 @@ char *fm_selected(void)
 char *fm_target(const char *raw)
 {
     char *p = 0;
-    if (fs.opened && !fm_isdir() && !memcmp(fs.raw, raw, 11) && !memcmp(raw+8, "APP", 3))
+    if (fs.opened && !fm_isdir() && !memcmp(fs.raw, raw, 11) &&
+        (!memcmp(raw+8,"APP",3) || !memcmp(raw+8,"SAV",3)))
         p = current_path();
     fm_end();
     return p;

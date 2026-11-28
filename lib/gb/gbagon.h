@@ -11,4 +11,7 @@
 #define gb_agon_export_pic ((unsigned char (*)(const void *,unsigned))0xa04b)
 typedef unsigned char (*gb_agon_validator)(const void *,unsigned);
 #define gb_agon_validate_next ((void (*)(gb_agon_validator))0xa04e)
+#define gb_agon_form_panel ((void (*)(const void *))0xa054)
+#define gb_agon_dismiss ((void (*)(void))0xa057)
+#define gb_agon_input ((unsigned char (*)(void))0x0003)
 #endif

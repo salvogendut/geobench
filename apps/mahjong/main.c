@@ -22,14 +22,26 @@
 #define LEVEL_Y        2
 #define BOARD_W       60
 #define BOARD_H      144
+#ifdef GB_AGON
+#include "agon_tiles.h"
+#define GAME_W        79
+#define GAME_H        212
+static unsigned char wx, wy;
+#define CONTENT_Y     (wy+16)
+#define STATUS_Y      (CONTENT_Y+2)
+#define PREVIEW_X     (wx+62)
+#define PREVIEW_Y     (wy+92)
+#define PREVIEW_TEXT_Y (PREVIEW_Y+76)
+#else
 #define CONTENT_Y     24
 #define STATUS_Y      27
 #define BOARD_AREA_Y  38
 #define BOARD_Y       (BOARD_AREA_Y + (GB_LINES - BOARD_AREA_Y - 2 - BOARD_H) / 2)
 #define PREVIEW_X     (GB_COLS - 17)
 #define PREVIEW_Y     112
-#define PREVIEW_W     16
 #define PREVIEW_TEXT_Y 188
+#endif
+#define PREVIEW_W     16
 
 #define TILE_NORMAL    0
 #define TILE_SELECTED  1
@@ -65,7 +77,6 @@ static const char *const game_items[] = {
 static const char *const tile_items[] = {
     "Katakana", "Hiragana"
 };
-
 static unsigned int rnd(void)
 {
     rng = (unsigned int)(rng * 25173u + 13849u);
@@ -102,15 +113,31 @@ static unsigned char tile_is_open(unsigned char i)
 static void refresh_open(void)
 {
     unsigned char i;
+#ifdef GB_AGON
+    /* Most moves consult only a few tiles. Invalidate cheaply when the
+     * board changes, then compute and cache legality on first use. */
+    for (i=0;i<MJ_TILE_COUNT;i++) open_tile[i]=NO_TILE;
+#else
     for (i = 0; i < MJ_TILE_COUNT; i++) open_tile[i] = tile_is_open(i);
+#endif
 }
+
+#ifdef GB_AGON
+static unsigned char is_open(unsigned char i)
+{
+    if (open_tile[i]==NO_TILE) open_tile[i]=tile_is_open(i);
+    return open_tile[i];
+}
+#else
+#define is_open(i) open_tile[i]
+#endif
 
 static unsigned char find_move(unsigned char *a, unsigned char *b)
 {
     unsigned char i, f;
     for (f = 0; f < mj_face_count[tileset]; f++) move_first[f] = NO_TILE;
     for (i = 0; i < MJ_TILE_COUNT; i++) {
-        if (!active[i] || !open_tile[i]) continue;
+        if (!active[i] || !is_open(i)) continue;
         f = face[i];
         if (move_first[f] != NO_TILE) {
             *a = move_first[f]; *b = i;
@@ -164,7 +191,16 @@ static void draw_tile(unsigned char i)
             ((hint_a == i || hint_b == i) ? TILE_HINT : TILE_NORMAL);
     offset = mj_art_offset[tileset] + (unsigned int)face[i] * MJ_TILE_BYTES;
     src = mj_tile_art + offset;
-#if defined(GB_MSX2) || defined(GB_PCW)
+#ifdef GB_AGON
+    {
+        unsigned char id=face[i]+MJ_FACE_COUNT_MAX*state;
+        if (!tile_ready(id) && state!=TILE_NORMAL) {
+            for (k=0;k<MJ_TILE_BYTES;k++) tilebuf[k]=state_byte(src[k],state);
+            src=tilebuf;
+        }
+        tile_plot(id,tile_x(i),tile_y(i),src);
+    }
+#elif defined(GB_MSX2) || defined(GB_PCW)
     for (k = 0; k < MJ_TILE_BYTES; k++)
         tilebuf[k] = native_byte(state_byte(src[k], state));
     gb_restorerect(tile_x(i), tile_y(i), MJ_TILE_WB, MJ_TILE_H, tilebuf);
@@ -194,9 +230,13 @@ static void draw_preview(void)
     unsigned int offset;
     unsigned char i, x, y, start, pen, next, len;
 
+#ifdef GB_AGON
+    gb_fill(PREVIEW_X,PREVIEW_Y,PREVIEW_W,84,0);
+#else
     gb_fill(PREVIEW_X, (unsigned char)(PREVIEW_Y - 4),
             (unsigned char)(GB_COLS - PREVIEW_X),
             (unsigned char)(GB_LINES - PREVIEW_Y + 4), 0);
+#endif
     i = selected != NO_TILE ? selected : match_second;
     if (i == NO_TILE) return;
 
@@ -246,11 +286,18 @@ static void format_count(void)
 
 static void draw_status(void)
 {
+    format_count();
+#ifdef GB_AGON
+    gb_fill(wx+1,CONTENT_Y,GAME_W-2,12,0);
+    gb_text(wx+2,STATUS_Y,status_text);
+    gb_text(wx+59,STATUS_Y,"Tiles:");
+    gb_text(wx+70,STATUS_Y,count_text);
+#else
     gb_fill(1, CONTENT_Y, (unsigned char)(GB_COLS - 2), 12, 0);
     gb_text(2, STATUS_Y, status_text);
-    format_count();
     gb_text((unsigned char)(GB_COLS - 14), STATUS_Y, "Tiles:");
     gb_text((unsigned char)(GB_COLS - 6), STATUS_Y, count_text);
+#endif
 }
 
 static void draw_board(void)
@@ -300,7 +347,11 @@ static void redraw_hole(unsigned char hole)
 #if defined(GB_MSX2) || defined(GB_PCW)
     for (k = 0; k < MJ_TILE_BYTES; k++) tilebuf[k] = native_byte(tilebuf[k]);
 #endif
+#ifdef GB_AGON
+    tile_plot(TILE_PATCH,hx,hy,tilebuf);
+#else
     gb_restorerect(hx, hy, MJ_TILE_WB, MJ_TILE_H, tilebuf);
+#endif
 }
 
 static void redraw_removed_pair(unsigned char a, unsigned char b)
@@ -313,19 +364,24 @@ static void redraw_removed_pair(unsigned char a, unsigned char b)
 static void draw_all(void)
 {
     gb_curhide();
+#ifdef GB_AGON
+    wx=gb_wm_x(); wy=gb_wm_y();
+    board_x=wx+1; board_y=wy+50;
+#else
     gb_fill(0, CONTENT_Y, GB_COLS, (unsigned char)(GB_LINES - CONTENT_Y), 0);
-    draw_status();
+#endif
     draw_board();
     draw_preview();
+    draw_status();
     gb_curshow();
 }
 
 static void redraw_game(void)
 {
     gb_curhide();
-    draw_status();
     draw_board();
     draw_preview();
+    draw_status();
     gb_curshow();
 }
 
@@ -400,7 +456,11 @@ static void show_hint(void)
 static unsigned char hit_tile(void)
 {
     unsigned char i = MJ_TILE_COUNT, x;
+#ifdef GB_AGON
+    unsigned int mx=(unsigned int)gb_mx()*4;
+#else
     unsigned int mx = gb_mxp();
+#endif
     unsigned char my = gb_my(), y;
     while (i) {
         i--;
@@ -448,7 +508,7 @@ static void click_board(void)
     if (i == NO_TILE || match_wait) return;
     gb_curhide();
     clear_hint_tiles();
-    if (!open_tile[i]) {
+    if (!is_open(i)) {
         status_text = "Tile is blocked";
         draw_status(); gb_curshow(); return;
     }
@@ -475,6 +535,23 @@ static void click_board(void)
     gb_curshow();
 }
 
+static void end_game(void)
+{
+#ifdef GB_AGON
+    tile_release();
+#endif
+    gb_wm_close();
+}
+static void choose_tiles(unsigned char choice)
+{
+#ifdef GB_AGON
+    if(choice!=tileset) tile_release();
+#endif
+    tileset=choice; new_game();
+    status_text=tileset ? "Hiragana tiles" : "Katakana tiles";
+    if(!defer_draw) redraw_status();
+}
+
 static unsigned char run_menu(void)
 {
     unsigned char choice, menu;
@@ -483,19 +560,21 @@ static unsigned char run_menu(void)
     want_menu = 0;
     if (menu == 1) choice = gb_popup(10, 8, game_items, 4);
     else choice = gb_popup(17, 8, tile_items, MJ_TILESET_COUNT);
+#ifndef GB_AGON
     defer_draw = 1;
+#endif
     if (menu == 1) {
         if (choice == 0) new_game();
         else if (choice == 1) undo_move();
         else if (choice == 2) show_hint();
-        else if (choice == 3) { defer_draw = 0; gb_wm_close(); return 1; }
+        else if (choice == 3) { defer_draw = 0; end_game(); return 1; }
     } else if (choice < MJ_TILESET_COUNT) {
-        tileset = choice;
-        new_game();
-        status_text = tileset ? "Hiragana tiles" : "Katakana tiles";
+        choose_tiles(choice);
     }
     defer_draw = 0;
+#ifndef GB_AGON
     if (choice != 0xFF) gb_restore_parent();
+#endif
     return 0;
 }
 
@@ -506,10 +585,12 @@ static void handle_keys(void)
         if (key == 'n' || key == 'N') { new_game(); return; }
         if (key == 'u' || key == 'U') { undo_move(); return; }
         if (key == 'h' || key == 'H') { show_hint(); return; }
-        if (key == 'q' || key == 'Q') { gb_wm_close(); return; }
+#ifdef GB_AGON
+        if (key == 'k' || key == 'K') { choose_tiles(tileset^1); return; }
+#endif
+        if (key == 'q' || key == 'Q') { end_game(); return; }
     }
 }
-
 static void mahjong_proc(void)
 {
     unsigned char type = gb_msg.type;
@@ -524,11 +605,15 @@ static void mahjong_proc(void)
             if (gb_msg.p0 >= 10 && gb_msg.p0 < 17) want_menu = 1;
             else if (gb_msg.p0 >= 17 && gb_msg.p0 < 25) want_menu = 2;
         }
-    } else if (type == GB_MSG_CLOSE) gb_wm_close();
+    } else if (type == GB_MSG_CLOSE) end_game();
 }
 
 static const gb_mwin_t mahjong_window = {
+#ifdef GB_AGON
+    0, 10, GAME_W, GAME_H, 0, 0, mahjong_proc, "Kana Mahjong", 0
+#else
     0, 8, GB_COLS, (GB_LINES - 8), 0, 0, mahjong_proc, "Kana Mahjong", 0
+#endif
 };
 
 void main(void)
@@ -536,8 +621,12 @@ void main(void)
     unsigned char n;
     gb_time();
     rng = (unsigned int)((gb_sec << 8) ^ (gb_min << 3) ^ gb_hour ^ 0x4D4Au);
+#ifdef GB_AGON
+    rng^=*(volatile unsigned *)0x17e8; /* MOS launch time in centiseconds */
+#else
     board_x = (unsigned char)((PREVIEW_X - BOARD_W) / 2);
     board_y = BOARD_Y;
+#endif
     tileset = 0;
     status_text = "Starting game";
     selected = match_second = hint_a = hint_b = NO_TILE;

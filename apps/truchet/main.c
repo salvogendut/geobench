@@ -8,7 +8,9 @@
 #include "gb.h"
 #include "../savdraw.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_BORDER (*(volatile unsigned char *)0x1230)
 #define KCFG_INK(p) (((volatile unsigned char *)0x122C)[(p)])
 
@@ -32,7 +34,9 @@ static unsigned int rnd(void)
 }
 
 static volatile unsigned char brd_ink;
-#ifdef GB_MSX2
+#if defined(GB_AGON_SAVER)
+static void set_border(void) { }
+#elif defined(GB_MSX2)
 static void set_border(void) { (void)brd_ink; }
 #else
 static void set_border(void) __naked
@@ -47,7 +51,7 @@ __endasm;
 }
 #endif
 
-#ifndef GB_MSX2
+#if !defined(GB_MSX2) && !defined(GB_AGON_SAVER)
 static void vram_pixel(int sx, int sy, unsigned char ink)
 {
     unsigned char *p, pos, lo, hi, b;

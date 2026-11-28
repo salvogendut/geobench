@@ -8,7 +8,9 @@
  * aligned, exactly one cell). Card-only (the floppy pack is full). */
 #include "gb.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_BORDER (*(volatile unsigned char *)0x1230)
 #define KCFG_INK(p) (((volatile unsigned char *)0x122C)[(p)])
 
@@ -40,7 +42,9 @@ static unsigned int rnd(void)
 }
 
 static volatile unsigned char brd_ink;
-#if defined(GB_MSX2) || defined(GB_PCW)
+#if defined(GB_AGON_SAVER)
+static void set_border(void) { }
+#elif defined(GB_MSX2) || defined(GB_PCW)
 static void set_border(void) { (void)brd_ink; }   /* MSX/PCW: no border to set */
 #else
 static void set_border(void) __naked

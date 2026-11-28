@@ -15,6 +15,8 @@ AGON_PREVIEW := $(AGON_CARD)/GBENCH/PICVIEW.APP
 AGON_NOTE := $(AGON_CARD)/GBENCH/NOTEPAD.APP
 AGON_XAOS := $(AGON_CARD)/GBENCH/XAOS.APP
 AGON_VIEWER := $(AGON_CARD)/GBENCH/VIEWER.APP
+AGON_FORM := $(AGON_CARD)/GBENCH/FORMREF.APP
+AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
 agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
@@ -23,10 +25,22 @@ $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	mkdir -p $(@D)
 	cp $< $@
 
-AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER)
+include kernel/agon/effects.mk
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) $(AGON_EFFECT_GUESTS)
 $(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
-$(AGON_CAT): tools/agon_catalog.py $(AGON_CARD)/GBENCH/CALC.APP $(AGON_FM) $(AGON_PREVIEW) $(AGON_NOTE) $(AGON_XAOS) $(AGON_VIEWER)
+$(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
 	python3 $< $@ $(AGON_GUESTS)
+
+$(AGON_FORM) $(AGON_GAME): Makefile tools/build_capp.sh lib/gb/gb.h lib/gb/gblib.s lib/gb/gbwin.c lib/gb/gbagon.h
+$(AGON_FORM): apps/formref/main.c apps/formref/icon.asm $(wildcard lib/gb/gbform*.c lib/gb/gbwidgets*.c) lib/gb/gbactions.c lib/gb/gbstepper.c lib/gb/gbselect.c
+	APP_ICON=apps/formref/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x6800 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 bash tools/build_capp.sh apps/formref build/agon/FORMREF.APP
+	mkdir -p $(@D)
+	cp build/agon/FORMREF.APP $@
+
+$(AGON_GAME): apps/mahjong/main.c apps/mahjong/agon_tiles.h apps/mahjong/kana.h apps/mahjong/icon.asm lib/gb/agon_display.h
+	APP_ICON=apps/mahjong/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x7900 DIALOGS=1 GBWIN=0 bash tools/build_capp.sh apps/mahjong build/agon/MAHJONG.APP
+	mkdir -p $(@D)
+	cp build/agon/MAHJONG.APP $@
 
 $(AGON_NOTE): apps/notepad/main.c apps/notepad/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh lib/gb/gb.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/gbwin.c
 	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS=--opt-code-size DATA_LOC=0x6c00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
@@ -58,9 +72,15 @@ test-agon-vga: agon-vga
 test-agon-resolution: agon
 	AGON_RESOLUTION_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 
-# Same analog face and Squares animation as the other targets; MOS input,
-# persistence and VDP line drawing are Agon-specific.
-build/agon/system.bin: kernel/agon/system.c kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c apps/saver/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h
+.PHONY: test-agon-guests
+.PHONY: test-agon-effects
+test-agon-effects: agon-vga
+	AGON_EFFECTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+test-agon-guests: agon-vga
+	AGON_GUESTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+
+# Resident accessories, input and window dispatch; the artwork and savers live on SD.
+build/agon/system.bin: kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/system_entry.rel kernel/agon/system_entry.s
 	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
@@ -72,9 +92,9 @@ build/agon/system.bin: kernel/agon/system.c kernel/agon/guest.c kernel/agon/docu
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/guest.c -o $(@D)/guest.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/saver/main.c -o $(@D)/squares.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
-	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe550 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel squares.rel syswin.rel syslib.rel) -o $(@D)/system.ihx
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel) -o $(@D)/system.ihx
 	python3 -c 'import re; s=open("$(@D)/system.map").read(); a,n=(int(x,16) for x in re.search(r"^_DATA\s+(\w+)\s+(\w+)",s,re.M).groups()); assert a+n<=0xeb00, "Agon system data overlaps Files"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
 	tail -c +40961 $(@D)/system.flat > $@
@@ -93,8 +113,8 @@ build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon
 	$(RASM) $< -ob $@
 
 # Resident MOS directory/icon services and compact long-name browser.
-build/agon/system.bin: kernel/agon/prefs.h
-build/agon/files.bin: kernel/agon/files.c kernel/agon/prefs.c kernel/agon/prefs.h kernel/agon/viewport.c lib/gb/agon_viewport.h kernel/agon/icons.c kernel/agon/files_entry.s lib/gb/gb.h lib/gb/gblib.s
+build/agon/system.bin: kernel/agon/prefs.h kernel/agon/effects.h kernel/agon/maximize.c
+build/agon/files.bin: kernel/agon/files.c kernel/agon/prefs.c kernel/agon/prefs.h kernel/agon/viewport.c lib/gb/agon_viewport.h kernel/agon/icons.c kernel/agon/files_entry.s lib/gb/gb.h lib/gb/gblib.s lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/files_entry.rel kernel/agon/files_entry.s
 	sdasz80 -o $(@D)/gblib.rel lib/gb/gblib.s

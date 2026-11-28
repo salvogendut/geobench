@@ -90,8 +90,7 @@ static volatile unsigned char fpen;
 extern void sys_send(const void *, unsigned);
 static void line(int x0, int y0, int x1, int y1, unsigned char pen)
 {
-    static const unsigned char inks[] = {4,15,0,9};
-    unsigned char p[] = {18,0,inks[pen],25,4,x0,x0>>8,AG_PHYS_Y(y0),AG_PHYS_Y(y0)>>8,
+    unsigned char p[] = {18,0,AG_INKS[pen],25,4,x0,x0>>8,AG_PHYS_Y(y0),AG_PHYS_Y(y0)>>8,
                          25,5,x1,x1>>8,AG_PHYS_Y(y1),AG_PHYS_Y(y1)>>8};
     sys_send(p,sizeof(p));
 }
@@ -251,7 +250,11 @@ static unsigned char changed(void)
 
 #ifdef GB_AGON
 void agon_clock_draw(unsigned char seconds) { show_sec = seconds; c_draw(); }
-void agon_clock_tick(void) { if (changed()) tick(); }
+void agon_clock_tick(unsigned char seconds)
+{
+    show_sec = seconds;
+    if (pshow != seconds || changed()) tick();
+}
 #else
 /* --- Options menu + dialogs (gb_doc framework + shared form lifecycle) --------- */
 

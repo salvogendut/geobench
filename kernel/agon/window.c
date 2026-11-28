@@ -16,8 +16,8 @@ extern u8 win_sync(void);
 
 /* Standalone code has no crt0. All persistent state starts at win_init/open. */
 static u8 depth;
-/* Desktop, File Manager child, accessory and full-screen saver may nest. */
-static struct {u8 w, h;} minimum[4];
+/* Three guest windows, both desktop accessories and one transient menu. */
+static struct {u8 w, h;} minimum[6];
 void win_init(void) { depth = 0; }
 
 static void coords(u8 *p, unsigned x, unsigned y)
@@ -89,10 +89,9 @@ u8 win_click(void)
 
 void win_fill16(u8 x,unsigned y,u8 w,unsigned h,u8 pen)
 {
-    static const u8 ink[]={4,15,0,9};
     u8 p[]={18,0,0,25,4,0,0,0,0,25,101,0,0,0,0};
     if(!w || !h) return;
-    p[2]=ink[pen&3]; y+=ag_ybase;
+    p[2]=AG_INKS[pen&3]; y+=ag_ybase;
     coords(p+5,x*4,y); coords(p+11,(x+w)*4-1,y+h-1);
     win_send(p,sizeof p);
 }

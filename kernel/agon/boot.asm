@@ -25,6 +25,9 @@ PREEMPTIVE      equ 0
                 jp input_held
                 assert $ == AG_LOAD_PREVIEW
                 jp read_preview
+                jp fx_call           ; SDCC: A = operation, A = result
+                jp themed_desktop
+                jp pointer_plot      ; apply a new cursor hotspot without moving the hit point
                 defs #40-$
                 db "MOS",0,0          ; header v0, run in Z80 mode
 start
@@ -54,8 +57,19 @@ start
                 ld de,AG_PROBE
                 ld bc,probe_end-probe_image
                 ldir
-                call read_logo        ; guest page is free after relocation
+                ld hl,fx_path
+                call AG_SYSTEM+12
+                cp 9
+                jr nz,file_error_fx
+                ld a,3
+                call AG_SYSTEM+60    ; fourth backing page holds the Settings renderer
+                call read_logo
                 jp nz,file_error
+                jr fx_ready
+file_error_fx   ld hl,fx_error
+                ld bc,fx_error_end-fx_error
+                jp startup_error
+fx_ready
                 ifdef AGON_VGA
                 ld a,1                ; compatibility launcher: default without AGON.CFG
                 else
@@ -90,29 +104,14 @@ enter_video     call configure_video
                 call AG_FILES+36     ; initialise the VDP icon cache
                 call AG_WM           ; start with no saved window backgrounds
                 call load_icons
-                call desktop_disk
+                ld a,8
+                call fx_call
+                call themed_desktop
                 call AG_SYSTEM       ; initialise preferences and draw the top bar
-                ld a,(visible)
-                or a
-                jr z,wait_key
-                jr show_logo
+                jr wait_key
 toggle_logo     xor 1
                 ld (visible),a
-                jr z,hide_logo
-show_logo       ld hl,plot_logo
-                ld bc,plot_end-plot_logo
-                jr paint
-hide_logo       ld hl,(plot_logo+8)
-                srl h
-                rr l
-                srl h
-                rr l
-                ld b,l
-                ld a,(plot_logo+10)
-                ld c,a
-                ld de,#2cb0           ; 176 x 176
-                xor a
-                call GB_FILL          ; viewport CLS would deactivate the sprite
+                call themed_desktop
                 jr wait_key
 paint
                 call vdu
@@ -167,16 +166,11 @@ open_calc       call read_calc
 restore_desktop
                 call video_pending    ; all document windows have now closed
                 jp nz,change_video
-                call desktop_disk
+                call themed_desktop
                 ld hl,status_line
                 ld bc,setup_end-status_line
                 call vdu
-                ld a,(visible)
-                or a
-                jp z,wait_key
-                ld hl,plot_logo
-                ld bc,plot_end-plot_logo
-                jp paint
+                jp wait_key
 app_error       ld hl,calc_error
                 ld bc,calc_error_end-calc_error
                 jp paint
@@ -202,6 +196,15 @@ close_files     ld bc,#0810           ; browser rectangle, x in 4-pixel columns
                 xor a
                 call GB_FILL
                 jr restore_desktop
+themed_desktop  ld a,(visible)
+                ld (#1e7e),a
+                ld a,6
+                call fx_call
+                or a
+                jr z,desktop_disk
+                ld hl,plot_logo
+                ld bc,plot_end-plot_logo
+                call vdu
 desktop_disk    ld a,(icons_loaded)
                 or a
                 jr z,disk_caption
@@ -258,6 +261,8 @@ manager_error   ld hl,fm_error
                 ld bc,fm_error_end-fm_error
                 jp paint
 leave
+                ld a,9
+                call fx_call
                 call AG_PROBE+9
                 call AG_FILES+33     ; discard bitmap buffers owned by this run
                 ld hl,cleanup
@@ -268,7 +273,7 @@ leave
 file_error
                 ld hl,error_text
                 ld bc,error_end-error_text
-                call vdu
+startup_error   call vdu
                 ld hl,1
 return_mos
                 db LIL
@@ -282,6 +287,8 @@ return_mos
 mos             db LIS
                 rst #08
                 ret
+
+fx_call         equ #80cb
 vdu             db LIS
                 rst #18
                 ret
@@ -421,7 +428,6 @@ store           ld (de),a
                 ld bc,define_end-define_bitmap
                 jp vdu
 
-logo_path       db "/PICS/LOGO.PIC",0
 calc_path       db "/GBENCH/CALC.APP",0
 preview_path    db "/GBENCH/PICVIEW.APP",0
 manager_path    db "/GBENCH/FILEMGR.APP",0
@@ -429,8 +435,6 @@ ist_path        db "/GBENCH/DEFAULT.IST",0
 logo_header     db "GBPC",2,1
                 dw LOGO_W,LOGO_H
                 db 1,26,0,6
-error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10
-error_end
 disk_text       db "SD:",0
 clock_text      db "Clock",0
 screen_setup    db 22,9
@@ -484,6 +488,12 @@ icons_loaded    db 0
                 defs AG_WM-$
                 incbin "../../build/agon/window.bin"
                 include "video.asm"
+logo_path       db "/PICS/LOGO.PIC",0
+fx_path         db "/GBENCH/DESKFX.MOD",0
+error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10
+error_end
+fx_error        db "GEOBENCH: check DESKFX.MOD and AGON.CAT",13,10
+fx_error_end
 runtime_image   incbin "../../build/agon/runtime.bin"
 runtime_end
 files_image     incbin "../../build/agon/files.bin"
@@ -505,7 +515,7 @@ gesture_end
 ; runtime image is copied before those contracts or the PIC scratch are used.
                 assert runtime_image < #1000
                 assert system_end < GB_KERNEL
-                assert AG_SYSTEM+system_end-system_image <= #e550
+                assert AG_SYSTEM+system_end-system_image <= #e700
                 assert AG_FILES+files_end-files_image <= #a000
                 assert #2000+IST_SIZE <= #3500 ; document path and MOS FILINFO follow
 picture         equ #4000            ; used only before or between guest lifetimes

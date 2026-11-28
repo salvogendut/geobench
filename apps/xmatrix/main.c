@@ -13,7 +13,9 @@
 #include "gbcfg.h"
 #include "gbsaver.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_INKS ((volatile unsigned char *)0x122C)
 
 #define CW    2
@@ -101,7 +103,11 @@ static unsigned int rnd(void)
     return rng;
 }
 
-#if !defined(GB_PCW)
+#ifdef GB_AGON_SAVER
+static void save_palette(void) { }
+static void matrix_palette(void) { sav_matrix_palette(); }
+static void restore_palette(void) { }
+#elif !defined(GB_PCW)
 static volatile unsigned char pal_pen, pal_ink;
 static unsigned char saved_inks[5];
 

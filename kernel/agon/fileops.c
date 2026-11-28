@@ -7,7 +7,8 @@ extern char *ag_path(void), *ws_selected(void), *ag_filename(const char *,u8);
 extern u8 ws_input(void), ws_path_busy(const char *), ag_modal;
 extern void ws_new_files(void), ws_dir_changed(void), ag_notice(const char *);
 extern void ag_panel(u8,u8,u8,u8), ag_dismiss(void);
-static char source[256];
+/* Persistent copy source, after the menu records at f010..f07e. */
+static __at(0xf080) char source[256];
 static __at(0x3500) char stage[256];
 static __at(0x3720) u8 block[512];
 static __at(0x3920) char dest[256];

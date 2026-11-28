@@ -14,7 +14,13 @@
 #include "gbcfg.h"
 #include "gbsaver.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
+
+#ifdef GB_AGON_SAVER
+#define mode7 1
+#endif
 
 #define WW       20      /* terrain grid is WW x WW */
 #define MAXH     220     /* initial random peak height */
@@ -78,7 +84,10 @@ static unsigned int rnd(void)
 /* Line/span primitive. CPC writes the #C000 Mode-1 screen. MSX uses the V9938
  * LINE command and PCW uses the kernel's slot-3 Bresenham path. A filled span
  * is one horizontal line, avoiding per-pixel calls on those targets. */
-#if defined(GB_MSX2) || defined(GB_PCW)
+#if defined(GB_AGON_SAVER)
+#define draw_line sav_line
+#define plot_span(l,r,y,p) sav_line(l,y,r,y,p)
+#elif defined(GB_MSX2) || defined(GB_PCW)
 #ifdef GB_MSX2
 #define GLINE_X0  (*(volatile unsigned int  *)0xC030)
 #define GLINE_Y0  (*(volatile unsigned int  *)0xC032)
@@ -183,7 +192,7 @@ static void restore_palette(void)
     }
     set_ink(0, saved_paper_ink);
 }
-#elif defined(GB_PCW)
+#elif defined(GB_PCW) || defined(GB_AGON_SAVER)
 static void mountain_palette(void) { }
 static void restore_palette(void) { }
 #else
@@ -217,7 +226,7 @@ static void restore_palette(void)
  * fixed low-to-high ramp rather than rotating the palette each landscape. */
 static unsigned char terrain_fill(int avg)
 {
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON_SAVER)
     if (mode7) {
         if (avg < 10) return 4;   /* green */
         if (avg < 20) return 12;  /* yellow-green */
@@ -240,7 +249,7 @@ static unsigned char terrain_bg(void)
 {
 #if defined(GB_PCW)
     return COL_BLACK;
-#elif defined(GB_MSX2)
+#elif defined(GB_MSX2) || defined(GB_AGON_SAVER)
     return mode7 ? COL_BLACK : COL_BG_4;
 #else
     return COL_BG_4;
@@ -249,7 +258,7 @@ static unsigned char terrain_bg(void)
 
 static unsigned char terrain_wire(void)
 {
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON_SAVER)
     if (mode7) return COL_BLACK;
 #endif
     return COL_WIRE_4;

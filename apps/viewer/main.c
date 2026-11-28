@@ -803,7 +803,10 @@ static void v_proc(void)
     }
 }
 static const gb_mwin_t vmw={9,17,62,166,MIN_W,MIN_H,v_proc,vtitle};
-void main(void) { gb_wm_managed(&vmw); agon_open(); loaded=1; }
+void main(void) {
+    static const unsigned char menu[]={1,10,'F','i','l','e',0,0,0,0};
+    gb_wm_managed(&vmw); gb_menu(menu); agon_open(); loaded=1;
+}
 #else
 static void v_fullscreen(unsigned char on)
 {

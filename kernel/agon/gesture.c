@@ -3,6 +3,9 @@
 #include "agon_display.h"
 #include "geometry.h"
 static __at(0x1306) volatile u8 gesture_x;
+#ifndef AG_MAXIMIZE
+#define AG_MAXIMIZE ((u8 (*)(AgBox *))0xa05d)
+#endif
 
 static unsigned bound(int n,unsigned low,unsigned high)
 {
@@ -18,10 +21,13 @@ u8 win_gesture(AgBox *r,const u8 *min,u8 mode)
     if(dx<0 || dx>=old.w || dy<0 || dy>=(int)old.h) return 0;
     resize=dy>=14;
     if(resize) {
-        if(!mode || dx<old.w-GRIP_W-1 || dy<(int)old.h-GRIP_H-1) return 1;
+        if(!mode || !min[0] || !min[1] || dx<old.w-GRIP_W-1 || dy<(int)old.h-GRIP_H-1) return 1;
     } else {
         if(dx>=old.w-3) return 2;
-        if(mode==1 && dx>=old.w-11 && dx<old.w-4) return 3;
+        if(mode==1 || mode==2 || mode==3 || mode==6) {
+            int left=old.w-7;
+            if(dx>=left && dx<left+3) return AG_MAXIMIZE(r);
+        }
     }
     do {
         held=win_poll() & GB_FIRE;

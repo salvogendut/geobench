@@ -1,5 +1,5 @@
 ; B=x and D=w in four-pixel columns; C=y and E=h in scanlines.
-draw_fill       ld hl,logical_colours
+draw_fill       ld hl,#1ea0         ; AG_INKS: four native VDP colours
                 and 3
                 add a,l
                 ld l,a
@@ -98,7 +98,6 @@ draw_text_limit ld (AG_TEXT_ARGS+4),a
                 ld de,font_data
                 jp AG_FILES+39
 
-logical_colours db 4,15,0,9
 rect_packet     db 18,0
 plot_pen        db 0
                 db 25,4

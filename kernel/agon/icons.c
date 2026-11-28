@@ -8,7 +8,7 @@ extern void send_vdu(const void *p, unsigned len);
 static __at (0x17f0) u8 args[4];
 static __at (0x17f8) struct { u8 y, col, paper, ink, right; } text_args;
 static __at (0x1800) struct { u8 ready[2][32], pixels[1024], glyphs[16][13]; } cache;
-static const u8 pens[] = {0xe0, 0xff, 0xc0, 0xc3};
+#define pens AG_RGBA
 
 void fm_icons_reset(void)
 {

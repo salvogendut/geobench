@@ -36,6 +36,13 @@ _ag_worker_stop::
         jp _ag_validate_next
         .globl _sys_preferences
         jp _sys_preferences     ; a051: load preferences before entering graphics
+        .globl _ag_form_panel, _ag_dismiss
+        jp _ag_form_panel       ; a054: capture a guest modal and enable text input
+        jp _ag_dismiss          ; a057: restore the captured region
+        .globl _ws_menu
+        jp _ws_menu             ; a05a: copy this guest's top-bar definition
+        .globl _ag_maximize
+        jp _ag_maximize         ; a05d: toggle size, retaining the per-guest restore box
 get_name:
         call _ag_name
         ex de,hl

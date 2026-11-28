@@ -4,7 +4,7 @@
 
 ## What to keep
 
-The [Agon card](../QA/AGON/CARD) already boots from MOS, shows the SD icon and wallpaper, and supports PS/2 mouse and keyboard pointer input. Its three guest binaries are `CALC.APP`, `FILEMGR.APP` and `PICVIEW.APP` (mode 1, 6 and 7 pictures). Windows can move; File Manager and picture preview can resize. The System menu, RTC clock, Settings, Squares and Blank work as resident accessories. Settings writes its own preferences; that is **not** a general filesystem write service. See the [current build and controls](BUILDING.md#experimental-agonlight2-target).
+At the original baseline the Agon card had three guest binaries and two resident savers. The [current Agon card](../QA/AGON/CARD) supports both resolutions, portable window and desktop themes, and all 16 Agon-native saver binaries plus Blank. Settings provides options for Mountain, XMatrix and Starfield; it does not execute MSX configuration modules. See the [current build and controls](BUILDING.md#experimental-agonlight2-target) for the shipped apps, file operations and preference pages.
 
 Use the MSX Screen 7 feature set (four desktop pens, sixteen-colour artwork), but keep Agon's working 320x240 layout. Do not copy 512x212 coordinates, V9938 commands, BIOS work-area addresses, DOS drive letters, UNAPI calls or MSX mapper ports. Reuse app sources, file formats, algorithms, menus and tests. Translate at the GEOBENCH service boundary. Calculator running unchanged is a useful ABI test, not a general compatibility guarantee.
 
@@ -41,8 +41,9 @@ callbacks. **M4 Files:** independent directory windows, create folder, rename
 and cancellable single-file copy/paste now use the MOS storage service. On a
 scratch board card, copy a file between two open folders, then cancel another
 transfer and check both directories in MOS. Physical-board persistence, focus/drag latency and restore under
-memory pressure still need checking. FORMREF and general file services remain
-outstanding. **M3 diagnostic:** a separate card now runs TASKDEMO or the XAOS
+memory pressure still need checking. FORMREF now exercises the shared form
+controls, including a modal that restores the covered area on dismissal.
+General file services remain outstanding. **M3 diagnostic:** a separate card now runs TASKDEMO or the XAOS
 Mandelbrot worker on its own stack, including while Files has focus. Fab
 checks the completed pixels against an independent Q4.12 reference, cancel
 mid-render and relaunch. **AgonLight2 hardware check passed (2026-11-28,
@@ -64,6 +65,19 @@ viewport caching for GBPC v2 modes 1, 6 and 7. The user confirmed the Viewer
 trial on AgonLight2 hardware. Double-clicking a picture in Files now opens
 Viewer; **File > Quick preview** retains the fit-to-window PICVIEW. Fullscreen
 and directory cycling are not part of this first port.
+
+**M5 Kana Mahjongg:** Files launches the shared game as an ordinary guest.
+Both basic Kana sets, the enlarged glyph and pronunciation, hints, matching
+and undo are available. The guest caches its tile faces in VDP memory and
+recomposes only the two exposed tile rectangles after a match.
+
+**M4 appearance and M7 savers:** `DESKFX.MOD` loads the portable artwork
+and renders the Settings pages. Window redraws reuse VDP bitmaps instead
+of reopening theme files. The Agon saver build compiles each shared
+animation from `apps/` with its VDP adapter; the resident desktop captures
+the screen and retains the active app before entering a saver. Agon catalogue
+classes 8 and 9 are reserved for savers and the desktop module respectively,
+not general app windows. Run `make test-agon-effects` to exercise both modes.
 
 **Display modes:** The standard `GEOBENCH.BIN` supports 320x240 and native
 640x480. Settings saves the resolution and applies it when the desktop has

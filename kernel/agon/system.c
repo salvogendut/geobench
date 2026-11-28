@@ -3,11 +3,13 @@
 #include "gb.h"
 #include "agon_display.h"
 #include "prefs.h"
+#include "bar.h"
+#include "effects.h"
 #include <string.h>
 
 typedef unsigned char u8;
 typedef struct { u8 x,y,w,h; } Rect;
-enum { DESK, MENU, SETTINGS, CLOCK, SAVER };
+enum { DESK, SETTINGS, CLOCK, SAVER, ART_PREVIEW };
 static __at(0x1448) volatile Rect live;
 static __at(0x17ef) volatile u8 guest;
 static __at(0x17e8) volatile unsigned now;
@@ -18,21 +20,26 @@ extern u8 layer_click(void);
 extern void layer_close(void);
 extern void sys_send(const void *, unsigned);
 extern u8 sys_rtc(char *);
-extern void agon_squares_start(unsigned), agon_squares_tick(void);
-extern void agon_clock_draw(u8), agon_clock_tick(void);
+extern void ws_store(u8), ws_fetch(u8);
+extern u8 ag_load(const char *);
+extern void agon_clock_draw(u8), agon_clock_tick(u8);
 extern u8 saver_screen_save(u8);
 extern void saver_screen_restore(void);
 extern u8 ag_modal;
+extern void ag_notice(const char *);
+extern u8 ag_choose(u8,u8,const char *,u8,const char *);
+#define GUESTS (*(volatile u8 *)0x1350)
 
 static const unsigned delays[] = {0, 1500, 6000, 12000, 30000};
-static const char *const times[] = {"Off", "15 seconds", "1 minute", "2 minutes", "5 minutes"};
 static const u8 geom[][6] = {
-    {0,0,0,0,0,0}, {0,8,27,38,27,38}, {15,37,50,122,50,122},
+    {0,0,0,0,0,0}, {15,37,50,139,50,139},
     {24,20,28,122,22,96}
 };
-static struct { Rect rect; u8 guest, page, base, hhi; } stack[2];
-static Prefs prefs, edit;
-static u8 depth, page, moved, valid_time, animation, disk_error, first_event, before_saver;
+typedef struct { Rect rect; u8 guest, page, base, hhi, owner; } AccessoryParent;
+static AccessoryParent stack[2];
+#define prefs FX.saved.basic
+#define editing FX.edit.basic
+static u8 depth, page, moved, valid_time, animation, first_event, before_saver;
 static unsigned activity, rtc_at, frame_at;
 static u8 saver_base;
 
@@ -40,12 +47,14 @@ static u8 digit(char c) { return c >= '0' && c <= '9'; }
 static u8 pair(const char *p) { return (p[0]-'0')*10 + p[1]-'0'; }
 static void clock_read(u8 force)
 {
-    char s[40];
-    u8 former = gb_min, prev_h = gb_hour, was_valid = valid_time, i, n;
+    char s[41];
+    u8 former = gb_min, prev_h = gb_hour, prev_s=gb_sec, was_valid = valid_time, i, n;
+    u8 start=(ag_vga?160:80)-13, seconds=prefs.flags&SECONDS,base;
+    char *display=0;
     if (!force && (unsigned)(now-rtc_at) < 100) return;
     rtc_at = now;
     n = sys_rtc(s);
-    if (n > sizeof(s)) n = sizeof(s);
+    if (n >= sizeof(s)) n = sizeof(s)-1;
     valid_time = 0;
     for (i=0; i+8<=n; ++i) {
         char *t = s+i;
@@ -54,114 +63,112 @@ static void clock_read(u8 force)
         if (pair(t)>23 || pair(t+3)>59 || pair(t+6)>59) continue;
         gb_hour=pair(t); gb_min=pair(t+3); gb_sec=pair(t+6); gb_binmode=1;
         valid_time=1;
-        if (force || !was_valid || prev_h!=gb_hour || former!=gb_min) {
-            t[5]=0;
-            u8 base=ag_ybase; ag_ybase=0;
-            gb_textbw(ag_vga ? 151 : 71,0,t);
-            ag_ybase=base;
+        if (force || !was_valid || prev_h!=gb_hour || former!=gb_min || (seconds && prev_s!=gb_sec)) {
+            t[seconds?8:5]=0; display=t;
         }
         break;
     }
-    if (!valid_time && (force || was_valid)) {
-        u8 base=ag_ybase; ag_ybase=0;
-        gb_textbw(ag_vga ? 151 : 71,0,"--:--"); ag_ybase=base;
+    if (!valid_time && (force || was_valid)) display=seconds?"--:--:--":"--:--";
+    if(display && page!=SAVER) {
+        base=ag_ybase; ag_ybase=0;
+        if(force) gb_fill(start,0,13,8,1);
+        gb_textbw(seconds?start:start+4,0,display);
+        ag_ybase=base;
     }
 }
 
 static void overlay(u8 kind)
 {
-    stack[depth].rect=live; stack[depth].guest=guest; stack[depth].page=page;
-    stack[depth].base=ag_ybase; stack[depth].hhi=ag_hhi; ag_ybase=ag_hhi=0;
-    ++depth; page=kind;
+    AccessoryParent *p=&stack[depth++];
+    p->rect=live; p->guest=guest; p->page=page; p->owner=ag_bar_owner;
+    p->base=ag_ybase; p->hhi=ag_hhi; ag_ybase=ag_hhi=0;
+    page=kind;
     memcpy((void *)&live,geom[kind],4);
     guest=kind==CLOCK ? 4 : 0;   /* only Clock is resizable */
     layer_open(geom[kind]+4);
+    ag_focus(kind==CLOCK ? BAR_CLOCK : BAR_NONE);
 }
 
 static void pop(void)
 {
+    AccessoryParent *p=&stack[--depth];
     layer_close();
-    --depth; live=stack[depth].rect; guest=stack[depth].guest; page=stack[depth].page;
-    ag_ybase=stack[depth].base; ag_hhi=stack[depth].hhi;
+    live=p->rect; guest=p->guest; page=p->page;
+    ag_ybase=p->base; ag_hhi=p->hhi;
+    ag_focus(p->owner);
     activity=now;
 }
 
-static void button(u8 x,u8 y,u8 w,const char *s)
-{
-    gb_fill(x,y,w,12,1);
-    gb_frame(x,y,w,12,2);
-    gb_textbw(x+1,y+2,s);
-}
 
 static void draw(void)
 {
     u8 x=live.x,y=live.y,w=live.w;
     gb_fill(x,y,w,live.h,page==CLOCK ? 0 : 1);
     gb_frame(x,y,w,live.h,2);
-    if (page==MENU) {
-        gb_textbw(x+2,y+2,"Settings");
-        gb_textbw(x+2,y+14,"Clock");
-        gb_textbw(x+2,y+26,"Run saver");
-        return;
-    }
-    gb_fill(x,y,w,14,2);
+    effects(FX_CHROME);
     gb_textrev(x+1,y+3,page==CLOCK ? "Clock" : "Settings");
-    gb_textrev(x+w-3,y+3,"X");
     if (page==CLOCK) {
         if (valid_time) agon_clock_draw(prefs.flags & SECONDS);
         else gb_text(x+2,y+24,"No RTC time");
         return;
     }
-    gb_textbw(x+2,y+21,"Screensaver");
-    button(x+23,y+18,24,edit.saver ? "Blank" : "Squares");
-    gb_textbw(x+2,y+39,"Idle timeout");
-    button(x+23,y+36,24,times[edit.timeout]);
-    gb_textbw(x+2,y+57,"Seconds hand");
-    button(x+23,y+54,24,edit.flags & SECONDS ? "On" : "Off");
-    gb_textbw(x+2,y+75,"Resolution");
-    button(x+23,y+72,24,edit.flags & VGA ? "640x480" : "320x240");
-    if (disk_error) gb_textbw(x+2,y+108,"Cannot write AGON.CFG");
-    else if ((edit.flags >> 1)!=ag_vga && *(volatile u8 *)0x1350)
-        gb_textbw(x+2,y+108,"Applies when apps close");
-    button(x+2,y+89,14,"Preview");
-    button(x+19,y+89,11,"Save");
-    button(x+33,y+89,14,"Cancel");
+    effects(FX_SETTINGS);
 }
-
-static void start_saver(u8 kind)
+static void desktop_art(void) { ((void(*)(void))0x0012)(); }
+static u8 current_slot(void) { return GUESTS ? *(u8 *)0x17e6 : 0; }
+static void start_saver(u8 kind,const char *file)
 {
     activity=now;
     if (!saver_screen_save(ag_vga)) return;
     saver_base=ag_ybase; ag_ybase=0;
-    before_saver=page;
-    page=SAVER;
-    animation=!kind;
-    if (ag_vga) {
-        gb_fill(0,0,160,240,animation ? 0 : 2);
-        ag_ybase=240; gb_fill(0,0,160,240,animation ? 0 : 2); ag_ybase=0;
+    before_saver=page; page=SAVER;
+    FX.current=kind;
+    FX.previewing=before_saver==SETTINGS;
+    animation=kind!=1;
+    /* Some animations build their background in bands over several frames. */
+    { unsigned x=ag_vga?639:319, y=ag_vga?479:239;
+      u8 black[]={18,0,0,25,4,0,0,0,0,25,101,x,x>>8,y,y>>8};
+      sys_send(black,sizeof black); }
+    if(animation) {
+        if(!file) { effects(FX_SAVER_PATH); file=FX.path; }
+        ws_store(current_slot());
+        FX.saver_running=1;
+        if(ag_load(file)==8) ((void(*)(void))0x4000)();
+        else { ws_fetch(current_slot()); FX.saver_running=animation=0; }
     }
-    if (animation) agon_squares_start(now); else if (!ag_vga) gb_fill(0,0,80,240,2);
     frame_at=now;
 }
+void sys_saver_file(const char *file) { start_saver(255,file); }
 
 void sys_open(u8 key)
 {
-    if (key=='V') { start_saver(prefs.saver); return; }
-    if (key=='S') { edit=prefs; edit.flags=(prefs.flags & SECONDS) | requested_vga<<1;
-        disk_error=0; overlay(SETTINGS); }
-    else overlay(key=='T' ? CLOCK : MENU);
+    u8 kind=key=='S' ? SETTINGS : CLOCK;
+    if (key=='V') { start_saver(prefs.saver,0); return; }
+    if (depth==2 && page!=kind) pop(); /* requested accessory is underneath */
+    if (page==kind) { ag_focus(kind==CLOCK ? BAR_CLOCK : BAR_NONE); return; }
+    if (kind==SETTINGS) { FX.edit=FX.saved; editing.flags=(prefs.flags & SECONDS) | requested_vga<<1; FX.error=FX.tab=0; }
+    overlay(kind);
     draw();
 }
 
 static void setting(u8 action)
 {
     switch(action) {
-    case 0: edit.saver^=1; break;
-    case 1: if (++edit.timeout==5) edit.timeout=0; break;
-    case 2: edit.flags^=SECONDS; break;
-    case 3: edit.flags^=VGA; break;
-    case 4: start_saver(edit.saver); return;
-    case 5: if (prefs_io(1,&edit)) { prefs=edit; requested_vga=prefs.flags>>1; pop(); return; } disk_error=1; break;
+    case 0: break;
+    case 4:
+        if(FX.tab && FX.tab!=3) {
+            if(!saver_screen_save(ag_vga)) return;
+            saver_base=ag_ybase; ag_ybase=0; page=ART_PREVIEW;
+            effects(FX_SWAP_ART); desktop_art();
+        } else start_saver(editing.saver,0);
+        return;
+    case 5:
+        if (effects(FX_SAVE)) {
+            if(memcmp(&FX.saved.motif,&FX.edit.motif,ART_BYTES)) FX.repaint=1;
+            FX.saved=FX.edit; requested_vga=prefs.flags>>1; pop(); clock_read(1);
+            return;
+        }
+        FX.error=1; break;
     default: pop(); return;
     }
     draw();
@@ -171,8 +178,8 @@ void sys_preferences(u8 initial_vga)
 {
     extern void ag_files_init(void);
     ag_files_init();
-    prefs.saver=0; prefs.flags=initial_vga<<1; prefs.timeout=3;
-    prefs_io(0,&prefs); requested_vga=prefs.flags>>1;
+    memset(&FX,0,sizeof FX); prefs.flags=initial_vga<<1;
+    effects(FX_LOAD); requested_vga=prefs.flags>>1;
 }
 
 void sys_init(void)
@@ -180,14 +187,14 @@ void sys_init(void)
     depth=page=valid_time=0;
     ag_modal=0; first_event=1; activity=now=0; moved=motion=0;
     gb_fill(0,0,ag_vga ? 160 : 80,8,1);
-    gb_textbw(1,0,"System");
-    gb_textbw(ag_vga ? 74 : 34,0,"GEOBENCH");
+    gb_textbw(1,0,"512K"); /* AgonLight2 CPU RAM, not VDP memory */
+    ag_bar_owner=BAR_SYSTEM; ag_bar();
     clock_read(1);
 }
 
 u8 sys_text_focus(void)
 {
-    return guest==3 && page==DESK && !ag_modal;
+    return ag_modal==3 || (guest==3 && ag_bar_owner==BAR_GUEST && !ag_modal);
 }
 u8 sys_probe_visible(void) { return page==DESK && !ag_modal; }
 
@@ -195,54 +202,75 @@ u8 sys_event(u8 key)
 {
     u8 motion_now=motion, changed=motion_now!=moved, hit, x, y;
     moved=motion_now;
-    if (ag_modal) { activity=now; return !key && ag_modal==2 ? 253 : key; }
+    if (ag_modal) { activity=now; clock_read(0); return !key && ag_modal==2 ? 253 : key; }
     if (first_event) { first_event=0; activity=rtc_at=now; }
+    if (page==ART_PREVIEW) {
+        if(key || changed) {
+            effects(FX_SWAP_ART); saver_screen_restore();
+            ag_ybase=saver_base; page=SETTINGS; activity=now; clock_read(1);
+        }
+        return 0;
+    }
     if (page==SAVER) {
         if (key || changed) {
+            if(FX.saver_running) { ws_fetch(current_slot()); FX.saver_running=0; }
             saver_screen_restore();
             ag_ybase=saver_base;
             page=before_saver; activity=now; clock_read(1);
-            if (page==CLOCK && valid_time) agon_clock_tick();
-        } else if (animation && (unsigned)(now-frame_at)>=5) {
-            frame_at=now; agon_squares_tick();
+        } else if (animation && (unsigned)(now-frame_at)>=3) {
+            clock_read(0); frame_at=now; ((void(*)(void))0x4003)();
         }
         return 0;
     }
     if (key || changed) activity=now;
-    else if (prefs.timeout && (unsigned)(now-activity)>=delays[prefs.timeout] && page!=MENU) {
-        start_saver(prefs.saver); return 0;
+    else if (prefs.timeout && (unsigned)(now-activity)>=delays[prefs.timeout]) {
+        start_saver(prefs.saver,0); return 0;
     }
     clock_read(0);
-    if (page==CLOCK && valid_time) agon_clock_tick();
-    if (!key) return page==DESK && (guest>=3 && guest<=6) ? 253 : 0;
+    if (page==CLOCK && valid_time) agon_clock_tick(prefs.flags & SECONDS);
+    if (!key) return page==DESK && (guest>=3 && guest<=7) ? 253 : 0;
     x=gb_mx(); y=gb_my();
-    if (page==DESK) {
-        if (key!=' ' || ag_mouse_y>=8) return key;
-        if ((guest==3 && x>=10 && x<28) || ((guest==1 || guest==5 || guest==6) && x>=10 && x<17)) return key;
-        if (x<12 || x>=(ag_vga ? 150 : 70)) sys_open(x<12 ? 'M' : 'T');
-    } else if (key==27) pop();
-    else if (page==MENU) {
-        pop();
-        if (key==' ' && x<27 && y>=8 && y<46)
-            sys_open(y<20 ? 'S' : y<32 ? 'T' : 'V');
-        else if ((key&0xdf)=='S' || (key&0xdf)=='T' || (key&0xdf)=='V') sys_open(key&0xdf);
-    } else if (key==' ') {
+    if (key==' ' && ag_mouse_y<8) {
+        if(x<8 || (ag_bar_owner==BAR_SYSTEM && x>=10 && x<19)) {
+            static const char entries[]="Settings\0Clock\0Activate screensaver\0About GEOBENCH\0Exit to MOS";
+            hit=ag_choose(x<8?0:10,8,entries,GUESTS || depth?4:5,"STVA");
+            if(hit<3) sys_open("STV"[hit]);
+            else if(hit==3) ag_notice("GEOBENCH  AgonLight2  512K");
+            else if(hit==4) return 27;
+        } else if(x>=(ag_vga?160:80)-(prefs.flags&SECONDS?13:9)) sys_open('T');
+        else if(ag_bar_owner==BAR_CLOCK && x>=10 && x<21) {
+            if(ag_choose(10,8,"Toggle Seconds",1,"T")==0) {
+                prefs.flags^=SECONDS; clock_read(1);
+                if (valid_time) agon_clock_tick(prefs.flags & SECONDS);
+            }
+        } else if(ag_bar_owner==BAR_GUEST) return key;
+        else ag_focus(BAR_SYSTEM);
+    } else if (page==DESK) return key;
+    else if (key==27 && ag_bar_owner!=BAR_SYSTEM) pop();
+    else if (key==' ') {
+        if(x<live.x || x>=live.x+live.w || ag_mouse_y<AG_PHYS_Y(live.y) ||
+           ag_mouse_y>=AG_PHYS_Y(live.y)+AG_HEIGHT16(live.h)) {
+            ag_focus(BAR_SYSTEM); return 0;
+        }
+        ag_focus(page==CLOCK ? BAR_CLOCK : BAR_NONE);
         hit=layer_click();
         if (hit==2) pop();
         else if (hit==4) draw();
         else if (hit==1 && page==SETTINGS) {
-            x-=live.x; y-=live.y;
-            if (x>=23 && x<47 && y>=18 && y<84 && (y-18)%18<12) setting((y-18)/18);
-            else if (y>=89 && y<101) {
-                if (x>=2 && x<16) setting(4);
-                else if (x>=19 && x<30) setting(5);
-                else if (x>=33 && x<47) setting(6);
-            }
+            setting(effects(FX_CLICK));
         }
-    } else if (page==SETTINGS) {
+    } else if (page==SETTINGS && ag_bar_owner!=BAR_SYSTEM) {
         if (key==13) setting(5);
         else if (key=='p' || key=='P') setting(4);
     }
-    /* Wake the desktop after Save. A running guest treats 253 as an idle frame. */
+    /* Apply after the last accessory closes, without consuming the next key. */
+    if(page==DESK && FX.repaint==1) {
+        u8 base=ag_ybase; ag_ybase=0;
+        effects(FX_ASSETS);
+        gb_fill(0,0,ag_vga?160:80,8,1); gb_textbw(1,0,"512K"); ag_bar(); clock_read(1);
+        if(!GUESTS) desktop_art();
+        ag_ybase=base; FX.repaint=GUESTS?2:0;
+        return 253;
+    }
     return page==DESK && requested_vga!=ag_vga ? 253 : 0;
 }

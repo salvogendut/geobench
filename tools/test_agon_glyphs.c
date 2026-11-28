@@ -51,6 +51,8 @@ int main(void)
     u8 font[800] = {0};
     const char *wanted = "AABBA";
     unsigned i, r, c;
+    static const u8 desktop[]={0xe0,0xff,0xc0,0xc3};
+    memcpy(AG_RGBA,desktop,sizeof desktop);
     memset(font + ('A'-32)*8, 0x80, 8);
     memset(font + ('B'-32)*8, 0x54, 8);
     fm_icons_reset();

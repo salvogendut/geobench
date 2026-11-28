@@ -18,7 +18,9 @@
 
 /* WM_FS (#130A): the app-side full-screen flag the desktop's bar_draw reads each
  * frame. 1 = a borderless window owns lines 0-7, so the bar suppresses itself. */
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 
 #define CLEAR_EVERY 120    /* squares between full clears (~2.4 s at one per frame) */
 

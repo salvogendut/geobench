@@ -32,11 +32,7 @@
 #endif
 #define CASCADE_X 4
 #define CASCADE_Y 4
-#ifdef GB_AGON
-#define MIN_W    32            /* reserve room for the View title control */
-#else
 #define MIN_W    24            /* min size keeps the title + a couple of rows usable */
-#endif
 #define MIN_H    62
 #define TITLE_H  14
 #define DCLICK   75           /* double-click window, frames (gamepad-friendly, #153) */
@@ -616,8 +612,13 @@ static unsigned char rank_of(unsigned char ic)
     ic &= APPICON_SLOTMASK;
     switch (ic) {
         case ICON_FOLDER:   return 0;
+#ifdef GB_AGON
+        case ICON_SCREENSAVER: return 5;    /* effects run separately from app windows */
+#else
+        case ICON_SCREENSAVER:
+#endif
         case ICON_DESKTOP: case ICON_FILEMGR: case ICON_CLOCK:
-        case ICON_SCREENSAVER: case ICON_CALCULATOR:
+        case ICON_CALCULATOR:
         case ICON_APP:      return 1;
         case ICON_PICTURE:  return 2;
         case ICON_TEXT:     return 3;
@@ -1190,6 +1191,9 @@ static void open_entry(const char *name)
 #endif
         path_push(fullname()); gb_chdir(); relist(); return;
     }
+#ifdef GB_AGON
+    if(ext_is(gb_entname(),'S','A','V')) { gb_wm_open(gb_entname()); return; }
+#endif
     if (gb_wm_full()) {            /* every app bank is taken - say so, don't dead-click (#153) */
         gb_alert("Sorry, not enough RAM", "to run more apps.");
         return;
@@ -1466,6 +1470,10 @@ static void on_event(void)
 
 /* on_frame (#146): the WM handled close/drag/grip routing; re-assert our drive, tick the
    double-click timer, and run the View menu framework. */
+#ifdef GB_AGON
+enum { FILE_MENU_X=10, VIEW_MENU_X=17 };
+static unsigned char pending_menu;
+#endif
 static void fm_frame(void)
 {
     sync_rect();
@@ -1473,13 +1481,21 @@ static void fm_frame(void)
 #ifdef GB_AGON
     {
         static const char *const actions[]={"New window","New folder","Rename","Copy","Paste","Quick preview"};
+        static const char *const layouts[]={"Icons","List"};
         unsigned char k=gb_getkey(),sel;
         if(k==252) {
             build_list(); nsel=dc_timer=0; clamp_top(); return;
         }
         k|=32;
-        if(k=='m') {
-            sel=gb_popup(10,8,actions,6);
+        if(pending_menu==VIEW_MENU_X) {
+            pending_menu=0;
+            sel=gb_popup(VIEW_MENU_X,8,layouts,2);
+            if(sel<2 && view!=(sel==0?V_ICONS:V_LIST)) fm_view(0);
+            return;
+        }
+        if(k=='m' || pending_menu==FILE_MENU_X) {
+            pending_menu=0;
+            sel=gb_popup(FILE_MENU_X,8,actions,6);
             if(sel>=6) return;
             k="onrcpq"[sel];
         }
@@ -1678,6 +1694,9 @@ static void fm_proc(void)
         case GB_MSG_CLICK: fm_click(); break;
         case GB_MSG_FRAME: fm_frame(); break;
         case GB_MSG_CLOSE: fm_close(); break;
+#ifdef GB_AGON
+        case GB_MSG_MENU: pending_menu=gb_msg.p0>=VIEW_MENU_X?VIEW_MENU_X:FILE_MENU_X; break;
+#endif
 #ifndef GB_AGON
         case GB_MSG_DRAG:  fm_drag();  break;
         case GB_MSG_MENU:
@@ -1702,6 +1721,10 @@ void main(void)
                                    target our window for the config read below */
 #ifndef GB_AGON
     gb_doc(&fmdoc);              /* View menu (Fullscreen / Icons-List); no File (#142) */
+#else
+    { static const unsigned char menu[]={2,FILE_MENU_X,'F','i','l','e',0,0,0,0,
+                                         VIEW_MENU_X,'V','i','e','w',0,0,0,0};
+      gb_menu(menu); }
 #endif
     gb_set_drive(my_drive);
     /* Open at the drive ROOT. The kernel's directory position is a single global

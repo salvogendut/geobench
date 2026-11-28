@@ -95,6 +95,12 @@ def label_matches(image, font, x, y, text, selected=False, blue=False):
     return True
 
 
+def close_matches(image, sd, x, title_text_y, size=(320,240)):
+    from agon_effects_smoke import art_matches
+    return art_matches(image.resize(size,Image.Resampling.NEAREST),
+                       (sd/"GBENCH/ORIGINAL.GDT").read_bytes(),x,title_text_y-1,8,10)
+
+
 def xaos_pixels(scale):
     """Independent Q4.12 reference, including the Z80's signed truncation."""
     def s16(x):
@@ -128,6 +134,9 @@ def smoke(card, host):
     with tempfile.TemporaryDirectory(dir=card.parent) as temp:
         sd = Path(temp, "card")
         shutil.copytree(card, sd)
+        # The interactive emulator card may have the user's resolution/theme.
+        # Tests start at launcher defaults; never alter the original card.
+        (sd/"GBENCH/AGON.CFG").unlink(missing_ok=True)
         logo = sd / "PICS/LOGO.PIC"
         cmd = [*host, "env", f"DISPLAY={os.environ['DISPLAY']}",
                f"XAUTHORITY={os.environ['XAUTHORITY']}", "flatpak", "run",
@@ -188,7 +197,7 @@ def smoke(card, host):
                 def difference(s):
                     diff = ImageChops.difference(s,reference)
                     # The System clock remains live while windows are open.
-                    diff.paste((0,0,0),(284*s.width//320,0,314*s.width//320,8*s.height//240))
+                    diff.paste((0,0,0),(268*s.width//320,0,316*s.width//320,8*s.height//240))
                     return diff.getbbox()
                 try:
                     wait_for(lambda s: difference(s) is None,
@@ -268,6 +277,117 @@ def smoke(card, host):
                 raise AssertionError(f"could not select {name!r}")
 
             time.sleep(3)  # MOS and the VDP boot independently
+            if os.environ.get("AGON_ART_VARIANTS_ONLY"):
+                from agon_effects_smoke import variants
+                variants(sd,launch,key,move_keys,screen,wait_for,label_matches)
+                return
+            if os.environ.get("AGON_EFFECTS_ONLY"):
+                from agon_effects_smoke import exercise
+                exercise(sd,launch,key,move_keys,screen,wait_for,label_matches,font,double_click)
+                return
+            if os.environ.get("AGON_GUESTS_ONLY"):
+                from png2mahjong import ATLAS_SPECS, atlas_masks, tile_art
+                faces={}
+                for spec in ATLAS_SPECS:
+                    masks=atlas_masks(Path("assets")/(spec[0].lower()+".png"),*spec)
+                    faces[spec[0]]={}
+                    for name,mask in masks.items():
+                        data=bytes(255 if b & (0x80>>i) else 0 for b in tile_art(mask) for i in range(4))
+                        face=Image.frombytes("L",(16,18),data).resize((64,72),Image.Resampling.NEAREST)
+                        faces[spec[0]][face.tobytes()]=name
+                for command,w,h in (("geobench",320,240),("gbvga",640,480)):
+                    def native(s):
+                        return s.resize((w,h),Image.Resampling.NEAREST)
+                    def word(x,y,s,selected=False,blue=False):
+                        return wait_for(lambda im:label_matches(native(im).crop(
+                            (x,y,x+320,y+240)),font,0,0,s,selected,blue),
+                            f"{command}: missing {s} at {x},{y}",20)
+                    pos=[16,16]
+                    def point(x,y):
+                        for i,v in enumerate((x,y)):
+                            steps=(v-pos[i])//8
+                            if steps:
+                                move_keys((("Left","Right"),("Up","Down"))[i][steps>0],abs(steps))
+                            pos[i]=v
+                    launch(command); word(4,0,"512K"); word(40,0,"System")
+                    key("t"); word(40,0,"Options"); word(100,23,"Clock",True)
+                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("t")
+                    word(w-22,0,":"); word(158,126,":",blue=True)
+                    point(216,0); key("space"); word(40,0,"System")
+                    key("Escape"); word(100,23,"Clock",True)
+                    point(48,0); key("space"); word(44,10,"Settings"); key("s")
+                    word(156,93,"On"); key("Escape"); point(96,0); word(40,0,"System")
+                    point(160,80); key("space"); word(40,0,"Options")
+                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("1")
+                    word(w-24,0,":"); word(148,126,":",blue=True)
+                    key("Escape"); point(96,0); word(40,0,"System")
+                    point(48,0); key("space"); word(44,10,"Settings"); key("1")
+                    word(68,94,"Show seconds"); point(168,96); key("space"); key("Return")
+                    start=w-52
+                    word(start+12,0,":"); tick=native(word(start+30,0,":")).crop((start+36,0,start+48,8))
+                    wait_for(lambda im:native(im).crop((start+36,0,start+48,8))!=tick,"bar seconds not ticking")
+                    key("f"); word(36,19,"SD:",True); word(40,0,"File")
+                    shot=word(68,0,"View")
+                    assert not label_matches(native(shot).crop((244,19,564,259)),font,0,0,"View",True)
+                    point(72,0); key("space"); word(72,22,"List"); key("2")
+                    word(84,36,"GBENCH",blue=True)
+                    key("space"); word(72,10,"Icons"); key("Escape"); word(84,36,"GBENCH",blue=True)
+                    key("space"); word(72,10,"Icons"); key("1"); word(48,64,"GBENCH",blue=True)
+                    point(216,0); key("space"); word(40,0,"System")
+                    point(120,24); key("space"); word(68,0,"View")
+                    point(64,40); double_click(); word(36,19,"SD:/GBENCH",True)
+                    word(48,108,"FORMREF.APP",blue=True); point(64,88); double_click()
+                    word(88,63,"GEOBENCH")
+                    point(112,104); key("space"); word(84,71,"Name")
+                    key("space"); key("o"); key("k"); key("Tab"); key("plus"); key("Tab"); key("plus")
+                    key("Return"); word(88,63,"GEOBENCH ok"); word(88,74,"Compact")
+                    parent=native(word(88,85,"Level 4")).crop((72,48,256,142))
+                    key("space"); word(84,71,"Name"); key("BackSpace"); key("Escape")
+                    word(88,63,"GEOBENCH ok")
+                    wait_for(lambda im:native(im).crop((72,48,256,142)).tobytes()==parent.tobytes(),
+                             "Cancel did not restore the entire form footprint")
+                    key("Escape"); word(36,19,"SD:/GBENCH",True)
+                    word(124,108,"MAHJONG.APP",blue=True); point(144,88); double_click()
+                    word(4,13,"Kana Mahjong",True); word(280,28,"144",blue=True)
+                    word(40,0,"Game"); word(68,0,"Tiles")
+                    point(216,0); key("space"); word(40,0,"System")
+                    key("Escape"); word(4,13,"Kana Mahjong",True)
+                    point(48,0); key("space"); word(44,10,"Settings"); key("Escape")
+                    point(136,16); key("space"); word(40,0,"Game"); word(68,0,"Tiles")
+                    point(272,232); key("space"); word(40,0,"System")
+                    point(136,16); key("space"); word(40,0,"Game")
+                    key("ctrl+w"); word(40,0,"File"); key("ctrl+w"); word(68,0,"Tiles")
+                    point(80,0); key("space"); word(72,22,"Hiragana"); key("space")
+                    word(4,13,"Kana Mahjong",True)
+                    for script in ("Katakana","Hiragana"):
+                        point(48,0); key("space"); word(44,34,"Hint"); point(64,40)
+                        shot=word(44,34,"Hi",True)
+                        if script=="Katakana" and (capture:=os.environ.get("AGON_CAPTURE_DIR")):
+                            Path(capture).mkdir(parents=True,exist_ok=True)
+                            shot.save(Path(capture,f"mahjong-menu-{w}.png"))
+                        key("space"); word(8,28,"Matching pair",blue=True)
+                        # First pair in the certified removal order, regardless of shuffle.
+                        point(128,120); key("space"); word(8,28,"Tile selected",blue=True)
+                        def face_name(im):
+                            return faces[script].get(native(im).crop((248,102,312,174)).convert("L").tobytes())
+                        name=face_name(wait_for(face_name,"enlarged Kana differs from its source atlas"))
+                        word(248+4*((16-len(name))//2),178,name,blue=True)
+                        point(96,96); key("space"); word(8,28,"Pair removed",blue=True)
+                        word(280,28,"142",blue=True)
+                        key("u"); word(8,28,"Move restored",blue=True); word(280,28,"144",blue=True)
+                        point(80,0); key("space"); word(72,22,"Hiragana")
+                        key("2" if script=="Katakana" else "1")
+                        word(8,28,("Hiragana" if script=="Katakana" else "Katakana")+" tiles",blue=True)
+                    key("n"); word(8,28,"New game",blue=True)
+                    key("Escape"); word(36,19,"SD:/GBENCH",True)
+                    key("Escape"); word(40,0,"System")
+                    key("s"); point(168,96); key("space"); key("Return")
+                    word(w-24,0,":")
+                    assert native(screen()).crop((start,0,start+16,8)).getextrema()==((255,255),)*3
+                    point(48,0); key("space"); word(44,58,"Exit to MOS"); key("5"); time.sleep(.7)
+                    (sd/"GBENCH/AGON.CFG").unlink()
+                    print(f"{command}: focus menus, hover, clock seconds, form, both Kana scripts and exit OK",flush=True)
+                return
             if os.environ.get("AGON_RESOLUTION_ONLY"):
                 config=sd/"GBENCH/AGON.CFG"
                 def native(s):
@@ -278,7 +398,7 @@ def smoke(card, host):
                 def wide_desktop():
                     wait_for(lambda s:wallpaper_matches(native(s).crop((160,120,480,360)),pic),
                              "saved VGA mode did not display the centered wallpaper")
-                    vga_word(296,0,"GEOBENCH")
+                    vga_word(40,0,"System")
                 # Old records, even with non-default preferences, boot normally.
                 config.write_bytes(b"GBA1\x01\x00\x01\xa5")
                 launch(); wait_wallpaper(); key("s"); label(156,111,"320x240")
@@ -286,7 +406,7 @@ def smoke(card, host):
                 move_keys("Right",26); move_keys("Down",12); key("space")
                 label(156,111,"640x480")
                 key("Escape")
-                wait_for(lambda s:label_matches(s,font,136,0,"GEOBENCH") and
+                wait_for(lambda s:label_matches(s,font,40,0,"System") and
                          not label_matches(s,font,64,40,"Settings",True),
                          "Cancel did not restore the normal desktop")
                 assert config.read_bytes()==b"GBA1\x01\x00\x01\xa5"
@@ -296,7 +416,7 @@ def smoke(card, host):
                 key("Escape"); time.sleep(.7); launch(); wide_desktop()
                 key("f"); vga_word(36,19,"SD:",True)
                 move_keys("Left",1); move_keys("Up",2); key("space")
-                vga_word(8,10,"Settings"); key("s"); vga_word(156,111,"640x480")
+                vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(68,145,"Applies when apps close")
                 key("Return"); vga_word(36,19,"SD:",True)
@@ -313,7 +433,7 @@ def smoke(card, host):
                     return wait_for(lambda s:label_matches(region(s,x,y),font,0,0,text,selected,blue),
                                     f"missing VGA {text} at ({x},{y})")
                 wait_for(lambda s:wallpaper_matches(region(s,160,120),pic),"VGA wallpaper not centered")
-                word(4,0,"System"); word(592,50,"Clock",blue=True)
+                word(40,0,"System"); word(592,50,"Clock",blue=True)
                 key("f"); word(36,19,"SD:",True)
                 def grip_from_origin():
                     move_keys("Right",35); move_keys("Down",22)
@@ -321,9 +441,10 @@ def smoke(card, host):
                         run("xdotool","keydown","Down","sleep",".025","keyup","Down")
                 move_keys("Left",4); move_keys("Up",4)
                 grip_from_origin(); drag(39,31)
-                word(588,19,"X",True)
+                wait_for(lambda s:close_matches(s,sd,588,19,(640,480)),"Files did not enlarge")
                 word(48,64,"GBENCH",blue=True)
-                drag(-39,-31); word(276,19,"X",True)
+                drag(-39,-31)
+                wait_for(lambda s:close_matches(s,sd,276,19,(640,480)),"Files did not shrink")
                 move_keys("Left",33); move_keys("Up",22)
                 move_keys("Right",6); move_keys("Down",3)
                 drag(40,32)
@@ -331,14 +452,14 @@ def smoke(card, host):
                 word(368,320,"GBENCH",blue=True)
                 move_keys("Down",2); double_click()
                 word(356,275,"SD:/GBENCH",True)
-                shot=word(520,408,"AGON.CAT",blue=True)
+                shot=word(520,408,"XAOS.APP",blue=True)
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     folder=Path(os.environ["AGON_CAPTURE_DIR"]); folder.mkdir(parents=True,exist_ok=True)
                     shot.save(folder/"agon-vga-files.png")
                 move_keys("Left",50); move_keys("Up",40)
-                key("space"); word(8,10,"Settings")
+                key("space"); word(4,10,"Settings")
                 key("v")
-                wait_for(lambda s:not label_matches(region(s,0,0),font,4,0,"System"),
+                wait_for(lambda s:not label_matches(region(s,0,0),font,40,0,"File"),
                          "VGA saver did not start",20)
                 key("Escape"); word(356,275,"SD:/GBENCH",True)
                 # Open PICS/1984.PIC from this moved Files window. Its source
@@ -349,7 +470,7 @@ def smoke(card, host):
                 double_click(); word(40,20,"1984.PIC",True)
                 move_keys("Left",60); move_keys("Up",40)
                 grip_from_origin(); drag(39,31)
-                word(584,20,"X",True)
+                wait_for(lambda s:close_matches(s,sd,584,20,(640,480)),"Viewer did not enlarge")
                 # Operate the enlarged window's + button below scanline 255.
                 raw=(sd/"PICS/1984.PIC").read_bytes()
                 colours=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
@@ -369,7 +490,7 @@ def smoke(card, host):
                     shot.save(folder/"agon-vga-viewer-enlarged.png")
                 key("minus")
                 move_keys("Right",4); move_keys("Down",1); drag(-39,-31)
-                word(272,20,"X",True)
+                wait_for(lambda s:close_matches(s,sd,272,20,(640,480)),"Viewer did not shrink")
                 move_keys("Left",36); move_keys("Up",24)
                 move_keys("Right",8); move_keys("Down",3); drag(40,32)
                 move_keys("Up",40)  # clear the pointer sprite from the title
@@ -505,7 +626,7 @@ def smoke(card, host):
                 view=sd/"VIEW.TXT"; exported=sd/"FRACTAL.PIC"
                 key("f"); title("SD:")
                 at(64,40); double_click(); title("SD:/GBENCH")
-                at(64,128); double_click()
+                at(224,128); double_click()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
                 key("ctrl+w"); title("SD:/GBENCH"); key("v"); key("v"); key("ctrl+w")
                 xaos_picture(160)
@@ -551,8 +672,8 @@ def smoke(card, host):
                 # is opened through Files and is not auto-started by the card.
                 key("f"); title("SD:")
                 move_keys("Right",6); move_keys("Down",3); double_click()
-                title("SD:/GBENCH"); filename(48,152,"XAOS.APP")
-                move_keys("Down",11); double_click()
+                title("SD:/GBENCH"); filename(200,152,"XAOS.APP")
+                move_keys("Right",20); move_keys("Down",11); double_click()
                 def window():
                     wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
                 def complete():
@@ -587,7 +708,7 @@ def smoke(card, host):
                 key("f"); title("SD:")
                 at(216,40); double_click(); filename(164,116,"Worker never yields")
                 key("ctrl+w"); title("SD:"); at(64,40); double_click(); title("SD:/GBENCH")
-                at(64,128); double_click()
+                at(224,128); double_click()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no fallback XAOS")
                 xaos_picture(160,120)
                 key("Escape"); title("SD:/GBENCH")
@@ -829,7 +950,7 @@ def smoke(card, host):
                     before=wait_for(lambda s: pointer_at(s,16,0), "pointer not on System")
                     for dismiss in ("Escape", "t", "Escape"):
                         key("space")
-                        label(8,34,"Run saver")
+                        label(4,34,"Activate screensaver")
                         key(dismiss)
                         if dismiss=="t":
                             label_clock=lambda s: label_matches(s,font,100,23,"Clock",True)
@@ -844,7 +965,7 @@ def smoke(card, host):
                 # an arrow is pointer motion, so undo its nudge for comparison.
                 for wake in ("f", "Right"):
                     key("v")
-                    wait_for(lambda s: not label_matches(s,font,136,0,"GEOBENCH"),
+                    wait_for(lambda s: not label_matches(s,font,40,0,"System"),
                              "desktop saver did not take over")
                     if wake == "Right":
                         tap_arrow("Right")
@@ -862,10 +983,10 @@ def smoke(card, host):
                 menu_roundtrip()
                 move_keys("Up",2)
                 key("space")
-                label(8,34,"Run saver")
+                label(4,34,"Activate screensaver")
                 move_keys("Down",5)
                 key("space")
-                wait_for(lambda s: not label_matches(s,font,136,0,"GEOBENCH"),
+                wait_for(lambda s: not label_matches(s,font,40,0,"File"),
                          "System menu did not start Squares over Files")
                 time.sleep(.4)
                 key("Escape")  # must not close the underlying File Manager
@@ -874,7 +995,7 @@ def smoke(card, host):
                 same_screen(manager)
                 move_keys("Up",2)
                 key("space")
-                label(8,10,"Settings")
+                label(4,10,"Settings")
                 move_keys("Down",2)
                 key("space")
                 settings = wait_for(lambda s: label_matches(s,font,64,40,"Settings",True) and
@@ -883,7 +1004,7 @@ def smoke(card, host):
                 if capture: settings.save(Path(capture,"agon-settings.png"))
                 key("p")
                 wait_for(lambda s: not label_matches(s,font,64,40,"Settings",True) and
-                         not label_matches(s,font,136,0,"GEOBENCH"), "Squares did not start")
+                         not label_matches(s,font,40,0,"File"), "Squares did not start")
                 time.sleep(.25)
                 squares=screen()
                 wait_for(lambda s: s.tobytes()!=squares.tobytes(), "Squares did not animate")
@@ -1004,7 +1125,7 @@ def smoke(card, host):
             for _ in range(3):
                 tap_arrow("Down")
             drag(-6,-3)
-            wait_for(lambda s: label_matches(s,font,244,35,"X",True),
+            wait_for(lambda s: close_matches(s,sd,244,35),
                      "File Manager did not resize")
             def exposed(s):
                 area = (260*s.width//320, 60*s.height//240,
@@ -1025,21 +1146,22 @@ def smoke(card, host):
             double_click()
             title("SD:/GBENCH")
             icon(20, 144, 31)
-            filename(200, 152, "AGON.CAT")
+            filename(200, 152, "XAOS.APP")
             # These draws are submitted consecutively. Check the whole set in
             # one frame, not just the last glyph to reach the display.
             def folder_frame(s):
-                return (all(label_matches(s, font, x, 19, name, selected=True)
-                            for x, name in ((36, "SD:/GBENCH"), (244, "View"), (276, "X")))
+                return (label_matches(s,font,36,19,"SD:/GBENCH",True)
+                        and label_matches(s,font,68,0,"View")
+                        and close_matches(s,sd,276,19)
                         and all(label_matches(s, font, x, y, name, blue=True)
                                 for x, y, name in ((124, 64, "CALC.APP"),
                                                    (200, 64, "FILEMGR.APP"),
-                                                   (48, 108, "NOTEPAD.APP"),
-                                                   (124, 108, "PICVIEW.APP"),
-                                                   (200, 108, "VIEWER.APP"),
-                                                   (48, 152, "XAOS.APP"),
-                                                   (124, 152, "WELCOME.TXT"),
-                                                   (200, 152, "AGON.CAT"))))
+                                                   (48, 108, "FORMREF.APP"),
+                                                   (124, 108, "MAHJONG.APP"),
+                                                   (200, 108, "NOTEPAD.APP"),
+                                                   (48, 152, "PICVIEW.APP"),
+                                                   (124, 152, "VIEWER.APP"),
+                                                   (200, 152, "XAOS.APP"))))
             wait_for(folder_frame, "corrupt File Manager title, controls or directory labels")
             capture = os.environ.get("AGON_CAPTURE_DIR")
             if capture:
@@ -1056,10 +1178,9 @@ def smoke(card, host):
             calculator("42")
             key("Escape")
             title("SD:/GBENCH")
-            move_keys("Right", 13)
-            key("space")  # title-bar View control
+            at(72,0); key("space"); label(72,22,"List"); key("2")
             icon(20, 48, 49, half=True)
-            move_keys("Left", 29)
+            at(16,16)
             key("Escape")
             same_screen(desktop)
             manager = sd / "GBENCH/FILEMGR.APP"
@@ -1246,7 +1367,7 @@ def smoke(card, host):
             run("xdotool", "mouseup", "1")
             title("SD:")
             filename(48, 108, "GEOBENCH.BIN")
-            move_keys("Right", 6)  # title bar, away from the View/close gadgets
+            move_keys("Right", 6)  # title bar, away from the window gadgets
             run("xdotool", "mousedown", "1", "sleep", ".15", "mousemove_relative",
                 "--", "28", "16", "sleep", ".15", "mouseup", "1")
             wait_for(lambda s: any((x,y) != (36,19) and label_matches(

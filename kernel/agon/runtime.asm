@@ -24,6 +24,8 @@ PREEMPTIVE      equ 0
                 jp AG_SYSTEM+45
                 defs GB_GETKEY-$,#c9
                 jp AG_SYSTEM+27
+                defs GB_MENU-$,#c9
+                jp AG_SYSTEM+90
                 defs GB_SETNAME-$,#c9
                 jp AG_SYSTEM+39
                 defs GB_RESTPAR-$,#c9
@@ -59,6 +61,29 @@ PREEMPTIVE      equ 0
                 jp paint_guest
                 jp guest_footer
                 jp unsupported
+                dw font_data
+                assert $ == #80cb
+; Synchronous resident service: no polling or worker dispatch while mapped.
+; Save the live guest (or boot scratch) and restore it before returning to C.
+fx_call         push af
+                ld a,(#17e6)
+                and 3
+                cp 3
+                jr nz,fx_slot
+                xor a
+fx_slot         ld (fx_restore+1),a
+                call AG_SYSTEM+60
+                ld a,3
+                call AG_SYSTEM+63
+                pop af
+                call #4000
+                push af
+                ld a,3
+                call AG_SYSTEM+60
+fx_restore      ld a,0
+                call AG_SYSTEM+63
+                pop af
+                ret
 paint_guest     ld a,(AG_FILEMODE)
                 or a
                 jr z,chrome_done
@@ -73,68 +98,11 @@ unpack_rect     ld a,b
                 ld d,e
                 ld e,a
                 ret
-window_title    ld bc,(MW_RECT)
+window_title    ld a,5
+                call #000f
+                ld bc,(MW_RECT)
                 ld de,(MW_RECT+2)
                 call unpack_rect
-                push bc
-                ld e,14
-                ld a,2
-                call draw_fill
-                pop bc
-                push bc
-                ; Draw the motif only in the title lane. Opaque title glyphs
-                ; cover it from the left; the right-hand controls stay clear.
-                call title_right
-                sub b
-                sub 2
-                ld d,a
-                ld e,1
-                inc b
-                ld a,c
-                add a,4
-                ld c,a
-                ld a,3
-title_stripe    push af
-                push bc
-                push de
-                ld a,1
-                call draw_fill
-                pop de
-                pop bc
-                inc c
-                inc c
-                pop af
-                dec a
-                jr nz,title_stripe
-                pop bc
-                push bc
-                ld a,(MW_RECT+2)
-                add a,b
-                sub 3
-                ld b,a
-                inc c
-                inc c
-                inc c
-                ld de,#0102
-                ld hl,close_label
-                call draw_text
-                ld a,(AG_FILEMODE)
-                cp 1
-                jr nz,title_name
-                pop bc
-                push bc
-                ld a,(MW_RECT+2)
-                add a,b
-                sub 11
-                ld b,a
-                inc c
-                inc c
-                inc c
-                ld hl,view_label
-                ld de,#0102
-                call draw_text
-title_name
-                pop bc
                 inc b
                 inc c
                 inc c
@@ -151,16 +119,10 @@ title_name
                 jp draw_text_limit
 
 ; First column reserved for the controls (leave a column of gutter).
-title_right     ld a,(AG_FILEMODE)
-                cp 1
-                ld a,(MW_RECT)
+title_right     ld a,(MW_RECT)
                 ld hl,MW_RECT+2
-                jr nz,calc_title_right
                 add a,(hl)
-                sub 12
-                ret
-calc_title_right add a,(hl)
-                sub 4
+                sub 8
                 ret
 
 dir_first       call AG_FILES+6
@@ -235,6 +197,9 @@ guest_footer    ld a,(AG_FILEMODE)
                 cp 5
                 ld hl,xaos_setup
                 jr z,footer
+                cp 7
+                ld hl,guest_setup
+                jr z,footer
                 ld hl,fm_setup
                 jr footer
 unsupported     ld hl,no_handler
@@ -258,7 +223,6 @@ send            db #49                ; RST.LIS 18: Z80 caller -> MOS block outp
                 rst #18
                 ret
 close_label     db "X",0
-view_label      db "View",0
 app_setup       db 31,0,AG_STATUS_ROW," Calculator   Space: click  Esc: close "
 app_setup_end
 fm_setup        db 31,0,AG_STATUS_ROW," File Manager  V: view  Space: click   "
@@ -273,5 +237,7 @@ viewer_setup    db 31,0,AG_STATUS_ROW," Viewer   +/-: zoom         Esc: close "
                 assert no_handler+42 == xaos_setup
                 assert xaos_setup+42 == viewer_setup
                 assert viewer_setup+42 == $
+guest_setup     db 31,0,AG_STATUS_ROW," Space: click  Ctrl-W: swap  Esc: close"
+                assert guest_setup+42 == $
 wnd_title       equ #17e4
                 include "draw.asm"

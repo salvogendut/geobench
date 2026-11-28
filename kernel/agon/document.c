@@ -16,6 +16,7 @@ extern void ws_store(u8), ws_fetch(u8);
 typedef struct { u8 x,y,w,h; } Rect;
 static __at(0x1448) volatile Rect live;
 static __at(0x17ef) volatile u8 mode;
+static __at(0x17e6) volatile u8 active_slot;
 static __at(0x1700) volatile u8 op;
 /* Explicit addresses: SDCC absolute declarations do not allocate neighbours. */
 #define COL (*(volatile u8 *)0x1701)
@@ -23,16 +24,6 @@ static __at(0x1700) volatile u8 op;
 #define ITEMS (*(volatile u8 *)0x1703)
 #define NAME ((char *)0x1708)
 #define LABELS ((const char *)0x1718)
-
-void ag_bar(void)
-{
-    u8 base=ag_ybase;
-    ag_ybase=0;
-    gb_fill(10,0,23,8,1);
-    if (mode==1 || mode==3 || mode==5 || mode==6) gb_textbw(10,0,"File");
-    if (mode==3) gb_textbw(17,0,"Edit");
-    ag_ybase=base;
-}
 
 static Rect under;
 static u8 under_base,under_hhi;
@@ -57,6 +48,11 @@ void ag_panel(u8 x,u8 y,u8 w,u8 h)
     gb_fill(x,y,w,h,1); gb_frame(x,y,w,h,2);
 }
 void ag_dismiss(void) { layer_close(); live=under; ag_ybase=under_base; ag_hhi=under_hhi; ag_modal=0; }
+void ag_form_panel(const gb_form_modal_t *form)
+{
+    ag_panel(form->x,form->y,form->w,form->h);
+    ag_modal=3; /* printable Space edits text; Shift+Space is still a click */
+}
 
 void ag_notice(const char *s)
 {
@@ -125,15 +121,16 @@ unsigned ag_doc_read(void *buf,unsigned cap)
     }
     picked=0;
     if (!info(pathbuf,&n) && n<=cap && (ag_handle=ag_read_open(pathbuf))!=0) {
-        /* The fourth backing page is reserved for read rollback, never a
-         * window. On a short read do not replace an editor's live buffer. */
-        ws_store(3);
+        /* No dispatch during a read or its validator. The live app's own
+         * backing page is idle and can restore it on a short/invalid read.
+         * Slot 3 belongs to DESKFX, even when Settings is closed. */
+        ws_store(active_slot);
         got=ag_read(buf,n); ag_close(ag_handle);
         if (got==n) {
             if (!check || check(buf,n)) { strcpy(ag_path(),pathbuf); return n; }
             error="Invalid document";
         }
-        ws_fetch(3);
+        ws_fetch(active_slot);
     }
     ag_notice(error); return 0xffff;
 }
@@ -194,21 +191,33 @@ u8 ag_doc_save(const void *buf,unsigned n)
     ag_notice("Not saved - check name/card"); return 0;
 }
 
-static u8 popup(void)
+/* System and application menus share save-under, hover and hit testing.
+ * Only repaint the old and new rows when the pointer crosses a boundary. */
+u8 ag_choose(u8 x,u8 y,const char *labels,u8 n,const char *keys)
 {
-    u8 i,k,x=COL,y=LINE,n=ITEMS,w=0,chosen=255;
-    const char *s=LABELS;
+    u8 i,k,w=0,chosen=255,old=255,right=ag_vga?159:79;
+    const char *s=labels,*rows[12];
     if (!n || n>12) return 255;
-    for(i=0;i<n;i++,s+=strlen(s)+1) if(strlen(s)>w) w=strlen(s);
+    for(i=0;i<n;i++,s+=strlen(s)+1) { rows[i]=s; if(strlen(s)>w) w=strlen(s); }
     w=w*3/2+5; if(w>76) w=76;
-    if(x+w>79) x=79-w;
+    if(x+w>right) x=right-w;
     if(y+12*n+2>230) y=230-12*n-2;
     ag_panel(x,y,w,n*12+2);
-    for(i=0,s=LABELS;i<n;i++,s+=strlen(s)+1) gb_textbw(x+1,y+2+12*i,s);
-    k=ws_input();
-    if(k==' ' && gb_mx()>=x && gb_mx()<x+w && gb_my()>y)
-        chosen=(gb_my()-y-1)/12;
+    for(i=0;i<n;i++) gb_textbw(x+1,y+2+12*i,rows[i]);
+    ag_modal=2;
+    do {
+        k=ws_input(); i=255;
+        if(gb_mx()>=x && gb_mx()<x+w && ag_mouse_y>y && ag_mouse_y<=y+12*n)
+            i=(ag_mouse_y-y-1)/12;
+        if(i!=old) {
+            if(old<n) { gb_fill(x+1,y+1+12*old,w-2,12,1); gb_textbw(x+1,y+2+12*old,rows[old]); }
+            if(i<n) { gb_fill(x+1,y+1+12*i,w-2,12,2); gb_textrev(x+1,y+2+12*i,rows[i]); }
+            old=i;
+        }
+    } while(k==253);
+    if(k==' ') chosen=i;
     else if(k>='1' && k<='9') chosen=k-'1';
+    else if(keys && (s=strchr(keys,k&0xdf))!=0) chosen=s-keys;
     ag_dismiss(); return chosen<n ? chosen : 255;
 }
 
@@ -354,7 +363,7 @@ u8 ag_export_pic(const void *buf,unsigned n)
 
 u8 ag_dialog(void)
 {
-    if (op==1) return popup();
+    if (op==1) return ag_choose(COL,LINE,LABELS,ITEMS,0);
     if (op==2) { if(ag_filename(LABELS,1)) return 1; picked=0; return 0; }
     if (op==3 || op==4) return picker(op==4);
     return 0;
