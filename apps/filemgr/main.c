@@ -16,6 +16,7 @@
 #include "gb.h"
 #ifdef GB_AGON
 #include "agon_viewport.h"
+#include "gbagon.h"
 #endif
 #include <string.h>
 
@@ -726,6 +727,143 @@ static unsigned char appicon_load(unsigned char raw)
 }
 #endif
 
+#ifdef GB_AGON
+/* Embedded GBAP icons on Agon. The first repaint after a listing reads each
+   visible APP's header once and keeps its codec-1 icon as two VDP bitmaps
+   (full and middle-16-row) in this window's own bank pair, keyed by the raw
+   entry; later repaints only plot. One read covers v1 and a dual v2 header.
+   The resolved path is built in the same buffer before the header replaces it. */
+#define APPICON_READ  (APPICON_OFF + 16 + APPICON_LEN)
+#define AG_GUEST_SLOT (*(volatile unsigned char *)0x17e6)
+#define ag_vdu_fence() ((unsigned char (*)(unsigned char))0xa009)(0)
+typedef char *(*ag_dir_fn)(void);  /* SDCC rejects an inline char *(*)(void) cast */
+#define ag_window_dir ((ag_dir_fn)0xa036)                /* this window's directory */
+static unsigned char appicon_buf[APPICON_READ];
+static unsigned char appicon_px[4 * APPICON_WB * 4];   /* four rows of RGBA2222 */
+static unsigned char appicon_rgba[4], appicon_fence;
+static unsigned char appicon_hi;                       /* ids below this may be defined */
+/* VDU templates: buffer clear/write, bitmap select, create and plot. */
+static struct { unsigned char vdu[3], id, bank, op; unsigned int len; } appicon_buffer = {
+    {23, 0, 0xa0}, 0, 0, 0, 0 };
+static struct { unsigned char vdu[3], id, bank; } appicon_select = { {23, 27, 0x20}, 0, 0 };
+static struct { unsigned char vdu[3]; unsigned int w, h; unsigned char rgba2222; } appicon_create = {
+    {23, 27, 0x21}, APPICON_WB * 4, 0, 1 };
+static struct { unsigned char vdu[3]; unsigned int x, y; } appicon_plot = { {23, 27, 3}, 0, 0 };
+/* Bytes 3..14 of a v1 header, and a v2 directory's codec-1 fallback entry. */
+static const unsigned char appicon_v1[] = {
+    'G', 'B', 'A', 'P', 1, APPICON_MODE1, APPICON_WB, APPICON_H, 0, 1, APPICON_OFF, 0 };
+static const unsigned char appicon_v2[] = { APPICON_MODE1, APPICON_WB, APPICON_H, 0, 0, 1 };
+
+static void appicon_send(const void *p, unsigned int n) __naked
+{
+    (void)p; (void)n;
+__asm
+    ld b,d
+    ld c,e
+    .db 0x49
+    rst 0x18
+    ret
+__endasm;
+}
+
+static unsigned char appicon_read(unsigned char raw)
+{
+    unsigned char *d = appicon_buf;
+    unsigned int got;
+    unsigned char h;
+    const char *dir = ag_window_dir();
+    strcpy((char *)d, dir);
+    if (d[1]) strcat((char *)d, "/");
+    strcat((char *)d, name83(NAME_AT(raw)));
+    h = gb_sd_open((char *)d);
+    if (!h) return 0;
+    gb_sd_select(h);
+    got = gb_sd_read(d, APPICON_READ);
+    gb_sd_close(h);
+    if (got < APPICON_OFF || d[0] != 0xC3 || memcmp(d + 3, appicon_v1, 4)) return 0;
+    if (!memcmp(d + 7, appicon_v1 + 4, 8)) appicon_off = APPICON_OFF;
+    else if (d[7] == 2 && d[8] && d[8] <= 2 && d[9] == 8 && d[12] == APPICON_OFF && !d[13]
+             && !memcmp(d + APPICON_OFF, appicon_v2, sizeof appicon_v2)) {
+        appicon_off = *(unsigned int *)(d + APPICON_OFF + 6);
+        if (appicon_off + APPICON_LEN > *(unsigned int *)(d + 10)) return 0;
+    } else return 0;
+    return (unsigned char)(appicon_off + APPICON_LEN <= got);
+}
+
+/* Define the selected id/bank from `rows` icon rows starting at `row`, with the
+   current desktop pens, streaming four converted rows at a time. */
+static void appicon_upload(unsigned char row, unsigned char rows)
+{
+    const unsigned char *src = appicon_buf + appicon_off + row * APPICON_WB;
+    unsigned char i, k, b, *out;
+    appicon_buffer.op = 2;                          /* clear */
+    appicon_send(&appicon_buffer, 6);
+    appicon_buffer.op = 0;                          /* write one block */
+    appicon_buffer.len = (unsigned int)rows * (APPICON_WB * 4);
+    appicon_send(&appicon_buffer, sizeof appicon_buffer);
+    appicon_create.h = rows;
+    for (; rows; rows -= 4) {
+        out = appicon_px;
+        for (i = 0; i < 4 * APPICON_WB; i++) {
+            b = *src++;
+            for (k = 4; k; k--, b <<= 1) *out++ = AG_RGBA[(b >> 7) | ((b >> 2) & 2)];
+        }
+        appicon_send(appicon_px, sizeof appicon_px);
+    }
+    appicon_send(&appicon_select, sizeof appicon_select);
+    appicon_send(&appicon_create, sizeof appicon_create);
+}
+
+/* Plot raw's embedded icon, loading it first if needed. 0 = draw the IST slot. */
+static unsigned char appicon_draw(unsigned char raw, unsigned char x, gb_scan_t y,
+                                  unsigned char half)
+{
+    unsigned char i, bank = (unsigned char)(0x68 + 2 * AG_GUEST_SLOT);
+    appicon_buffer.id = appicon_select.id = raw;
+    if (memcmp(appicon_rgba, AG_RGBA, 4)) {     /* Colours changed: re-convert */
+        memcpy(appicon_rgba, AG_RGBA, 4);
+        for (i = 0; i < total; i++)
+            if (icons[i] & APPICON_EMBEDDED) icons[i] = APPICON_UNKNOWN | ICON_APP;
+        appicon_fence = 1;
+    }
+    if (icons[raw] & APPICON_UNKNOWN) {
+        icons[raw] = ICON_APP;                   /* headerless: generic from now on */
+        if (!appicon_read(raw)) return 0;
+        /* The VDP may still hold a queued plot of an id's previous bitmap. */
+        if (appicon_fence && appicon_hi) { ag_vdu_fence(); appicon_fence = 0; }
+        appicon_buffer.bank = appicon_select.bank = bank;
+        appicon_upload(0, APPICON_H);
+        appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
+        appicon_upload(8, 16);
+        if (raw >= appicon_hi) appicon_hi = (unsigned char)(raw + 1);
+        icons[raw] = APPICON_EMBEDDED | ICON_APP;
+    }
+    appicon_select.bank = (unsigned char)(bank + half);
+    appicon_plot.x = (unsigned int)x << 2;
+    appicon_plot.y = y + ag_ybase;
+    appicon_send(&appicon_select, sizeof appicon_select);
+    appicon_send(&appicon_plot, sizeof appicon_plot);
+    return 1;
+}
+
+/* Free this window's bitmaps when it closes; the slot's next owner starts clean.
+   Clearing an id that was never defined is harmless. */
+static void appicon_release(void)
+{
+    unsigned char bank = (unsigned char)(0x68 + 2 * AG_GUEST_SLOT);
+    if (!appicon_hi) return;
+    ag_vdu_fence();
+    appicon_buffer.op = 2;
+    while (appicon_hi) {
+        appicon_buffer.id = --appicon_hi;
+        appicon_buffer.bank = bank;
+        appicon_send(&appicon_buffer, 6);
+        appicon_buffer.bank = (unsigned char)(bank + 1);
+        appicon_send(&appicon_buffer, 6);
+    }
+}
+#endif
+
 /* draw_entry_type: regular IST slot or an APP-owned bitmap. */
 static void draw_entry_type(unsigned char raw, unsigned char x, gb_scan_t y,
                             unsigned char half)
@@ -733,7 +871,11 @@ static void draw_entry_type(unsigned char raw, unsigned char x, gb_scan_t y,
     unsigned char state = icons[raw];
     unsigned char slot = (unsigned char)(state & APPICON_SLOTMASK);
 #ifdef GB_AGON
-    unsigned char base=ag_ybase, line=ag_stamp_y(y);
+    unsigned char base, line;
+    if (slot == ICON_APP && (state & (APPICON_UNKNOWN | APPICON_EMBEDDED))
+        && appicon_draw(raw, x, y, half))
+        return;
+    base = ag_ybase; line = ag_stamp_y(y);
     if (half) gb_icon_half(slot, x, line);
     else gb_icon(slot, x, line);
     ag_ybase=base;
@@ -877,6 +1019,9 @@ static void build_list(void)
 {
     unsigned char n = 0, i, j, v;
     char *p, *e;
+#ifdef GB_AGON
+    appicon_fence = 1;                       /* raw ids now name different files */
+#endif
     gb_set_drive(my_drive);
     p = gb_dir1();
     while (p && n < MAX_ENT) {
@@ -1555,6 +1700,7 @@ static void fm_close(void)
     }
 #endif
 #ifdef GB_AGON
+    appicon_release();
     gb_wm_close();
 #else
     if (gb_doc_close()) {

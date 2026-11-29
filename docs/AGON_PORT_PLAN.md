@@ -78,6 +78,16 @@ the job. Copies stage in the destination directory before publication.
 `make test-agon-shell` exercises the card in both emulator display modes.
 Repeat the copy, cancel and Notepad reopen on a spare physical SD card.
 
+**M5 app icons:** Files shows each application's embedded
+[GBAP icon](APP_ICON_FORMAT.md): v1, or the portable entry of a v2 header,
+in both views. The first repaint after a listing reads a visible APP's header
+once. Full- and half-height bitmaps stay in that window's VDP bank pair
+(`0x68 + 2 x slot`) until it closes; repaints only plot them. A palette change
+reconverts them with the new pens. Headerless apps (PICVIEW and the unchanged
+CPC Calculator) keep their IST icon. Agon builds embed only the four-colour
+icon. The VDP could show the 16-colour codec-7 variant, but no Agon app ships
+one yet.
+
 **M4 appearance and M7 savers:** `DESKFX.MOD` loads the portable artwork
 and renders the Settings pages. Window redraws reuse VDP bitmaps instead
 of reopening theme files. The Agon saver build compiles each shared

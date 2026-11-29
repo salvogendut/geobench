@@ -274,6 +274,7 @@ File Manager. Drag a title bar to move File Manager, Calculator or picture
 preview. Drag the bottom-right square to resize File Manager or picture preview;
 Calculator's keypad is fixed-size. On the keyboard, position the pointer,
 hold **Space**, use the arrows, then release **Space** to place the outline.
+Files shows each application's own icon when the .APP embeds one.
 Click an entry to select it; double-click to open. When Files has focus,
 choose **View > Icons** or **View > List** on the desktop's top bar,
 or press **V** to toggle. Open **PICS** and double-click a picture such as

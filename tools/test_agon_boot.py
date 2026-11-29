@@ -403,6 +403,22 @@ def smoke(card, host):
                     point(216,0); key("space"); word(40,0,"System")
                     point(120,24); key("space"); word(68,0,"View")
                     point(64,40); double_click(); word(36,19,"SD:/GBENCH",True)
+                    def app_icon(name,x,y):
+                        raw=(sd/"GBENCH"/name).read_bytes()
+                        assert raw[3:8]==b"GBAP\x01", f"{name} has no v1 GBAP icon"
+                        art=raw[16:16+256]
+                        pens=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
+                        def matches(im):
+                            im=native(im)
+                            for dy in range(32):
+                                for dx in range(32):
+                                    b=art[dy*8+dx//4]>>(3-dx%4)
+                                    if im.getpixel((x+dx,y+dy))!=pens[((b>>4)&1)|((b&1)<<1)]:
+                                        return False
+                            return True
+                        wait_for(matches,f"{command}: {name} embedded icon missing at {x},{y}",20)
+                    app_icon("MAHJONG.APP",144,75); app_icon("NOTEPAD.APP",220,75)
+                    app_icon("SHELL.APP",144,119)
                     word(48,108,"FORMREF.APP",blue=True); point(64,88); double_click()
                     word(88,63,"GEOBENCH")
                     point(112,104); key("space"); word(84,71,"Name")

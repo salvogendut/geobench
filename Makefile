@@ -147,7 +147,7 @@ $(AGON_PREVIEW): kernel/agon/picview/main.c Makefile tools/build_capp.sh tools/b
 	cp build/agon/PICVIEW.RAW $@
 
 $(AGON_FM): apps/filemgr/main.c Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbwin.c lib/gb/gbdoc.c lib/gb/gbscroll.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
-	APPDEFS=-DGB_AGON APP_CFLAGS=--opt-code-size DATA_LOC=0x7900 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
+	APPDEFS=-DGB_AGON APP_CFLAGS=--opt-code-size DATA_LOC=0x7700 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
 	mkdir -p $(@D)
 	cp build/agon/FILEMGR.RAW $@
 
