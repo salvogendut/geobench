@@ -174,7 +174,7 @@ static void open_requested(void)
     }
     guests[old].rect=live; guests[old].base=ag_ybase; guests[old].hhi=ag_hhi; ws_store(old);
     kind=ag_load(app);
-    if (kind>7 || (expected!=1 && kind!=(expected==5?1:expected)) ||
+    if ((kind>7 && kind!=10) || (expected!=1 && kind!=(expected==5?1:expected)) ||
         (expected==1 && kind==2)) { ws_fetch(old); ws_error(); return; }
     guests[id].kind=kind; guests[id].base=guests[id].hhi=0;
     if(kind==1) strcpy(guests[id].path,"/");

@@ -281,7 +281,7 @@ static void chrome(u8 base) {
     while(w>=4) { plot(base+4,x,y); x+=16; w-=4; }
     if(w) plot(base+w,x,y);
     plot(base+5,(X+W-3)*4,y+2);
-    if(MODE==1 || MODE==2 || MODE==3 || MODE==6)
+    if(MODE==1 || MODE==2 || MODE==3 || MODE==6 || MODE==10)
         plot(base+6,(X+W-7)*4,y+2);
 }
 static void button(u8 x,u8 y,u8 w,const char *s) {

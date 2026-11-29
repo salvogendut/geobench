@@ -6,6 +6,23 @@
  * by the app bank. */
 #include "gb.h"
 
+#ifdef GB_AGON
+#include "gbagon.h"
+#include "agon_viewport.h"
+#include <string.h>
+#define WIN_X       3
+#define WIN_Y       16
+#define WIN_W       74
+#define WIN_H       192
+#define LEFT        gb_wm_x()
+#define WIDTH       gb_wm_w()
+#define OUT_Y       (gb_wm_y() + 16)
+#define INPUT_Y     (gb_wm_y() + gb_wm_h() - 16)
+#define TEXT_X      (LEFT + 5)
+#define SCROLL_X    (LEFT + 1)
+static unsigned char view_rows;
+#define VIEW_ROWS   view_rows
+#else
 #define WIN_X       0
 #define WIN_Y       8
 #define WIN_W       GB_COLS
@@ -14,9 +31,19 @@
 #define INPUT_Y     (GB_LINES - 10)
 #define TEXT_X      5
 #define SCROLL_X    1
-#define SCROLL_W    3
+#define LEFT        0
+#define WIDTH       GB_COLS
 #define VIEW_ROWS   ((INPUT_Y - OUT_Y - 2) / 8)
+#endif
+#define SCROLL_W    3
 
+#ifdef GB_AGON
+#define TERM_COLS   80
+#define HIST_LINES  50
+static unsigned char display_cols;
+#define DISPLAY_COLS display_cols
+#else
+#define DISPLAY_COLS TERM_COLS
 #ifdef GB_MSX2
 #define TERM_COLS   80
 #define HIST_LINES  34
@@ -26,6 +53,7 @@
 #else
 #define TERM_COLS   49
 #define HIST_LINES  44
+#endif
 #endif
 
 #define LINE_SIZE   (TERM_COLS + 1)
@@ -44,8 +72,10 @@
 #define IO_CHUNK    1024
 #endif
 
+#ifndef GB_AGON
 #define FS_LOAD_OFS ((volatile unsigned char *)0x144C)
 #define FS_XFLAGS   (*(volatile unsigned char *)0x144F)
+#endif
 
 static char history[HIST_LINES * LINE_SIZE];
 static char pending[LINE_SIZE];
@@ -54,7 +84,11 @@ static char input_draw[LINE_SIZE];
 static char prompt[28];
 static char arg_one[PATH_MAX], arg_two[PATH_MAX];
 static char cmd_history[CMD_HISTORY * (INPUT_MAX + 1)];
+#ifdef GB_AGON
+static char cwd[PATH_MAX];
+#else
 static char cwd[3 * PATH_MAX];
+#endif
 static char path_a[PATH_MAX], path_b[PATH_MAX], path_c[PATH_MAX];
 static char component[14];
 static char name_a[11], name_b[11];
@@ -70,13 +104,16 @@ static unsigned char active_drive, close_requested;
 static unsigned char cmd_hist_start, cmd_hist_count, cmd_hist_pos;
 static unsigned char caret_tick, caret_on, key_cool;
 #ifdef GB_PREEMPTIVE
-static unsigned char io_job, io_src_drive, io_dst_drive;
+static unsigned char io_job;
+#ifndef GB_AGON
+static unsigned char io_src_drive, io_dst_drive;
 static unsigned char io_hi, io_first, io_wrote;
 static unsigned int io_lo, io_got, io_pos;
 #endif
+#endif
 
 static void redraw_output(void);
-#ifdef GB_PREEMPTIVE
+#if defined(GB_PREEMPTIVE) && !defined(GB_AGON)
 static void io_release(void);
 #endif
 
@@ -168,7 +205,7 @@ static void output_char(unsigned char c)
     }
     if (c < 32 || c >= 127) c = '.';
     pending[pending_len++] = (char)c;
-    if (pending_len >= TERM_COLS) output_flush(0);
+    if (pending_len >= DISPLAY_COLS) output_flush(0);
 }
 
 static void output_text(const char *s)
@@ -189,6 +226,7 @@ static void output_error(const char *what, const char *path)
     output_flush(1);
 }
 
+#ifndef GB_AGON
 static unsigned char drive_letter(unsigned char drive)
 {
 #ifdef GB_MSX2
@@ -218,6 +256,7 @@ static unsigned char drive_from_letter(unsigned char c, unsigned char *drive)
     return 1;
 #endif
 }
+#endif
 
 static unsigned char valid_name_char(unsigned char c)
 {
@@ -311,10 +350,15 @@ static unsigned char normalize_path(const char *src, unsigned char *out_drive,
 {
     path_ptr = src;
     path_drive = active_drive;
+#ifdef GB_AGON
+    if (upper(path_ptr[0])=='S' && upper(path_ptr[1])=='D' && path_ptr[2]==':')
+        path_ptr += 3;
+#else
     if (path_ptr[0] && path_ptr[1] == ':') {
         if (!drive_from_letter((unsigned char)path_ptr[0], &path_drive)) return 0;
         path_ptr += 2;
     }
+#endif
     if (*path_ptr == '/' || *path_ptr == '\\') {
         out[0] = '/'; out[1] = 0;
         while (*path_ptr == '/' || *path_ptr == '\\') path_ptr++;
@@ -334,6 +378,9 @@ static unsigned char normalize_path(const char *src, unsigned char *out_drive,
     return 1;
 }
 
+#ifdef GB_AGON
+#include "agon_io.h"
+#else
 static unsigned char find_entry(const char *raw)
 {
     char *p = gb_dir1();
@@ -806,6 +853,7 @@ static void io_step(void)
     else if (io_job == IO_JOB_LS) ls_step();
 }
 #endif
+#endif
 
 static void command_help(void)
 {
@@ -819,7 +867,11 @@ static void command_help(void)
     output_line("  clear           clear the window");
     output_line("  help            show this help");
     output_line("  exit            close the shell");
+#ifdef GB_AGON
+    output_line("SD:/ paths, 8.3 names. Ctrl-C cancels.");
+#else
     output_line("Paths use A:/, B:/ or C:/ and 8.3 names.");
+#endif
 }
 
 static void clear_output(void)
@@ -853,6 +905,7 @@ static unsigned char parse_token(char *dst, unsigned char max)
         c = (unsigned char)*parse_ptr;
         parse_ptr++;
         if (n < max) { *dst = (char)c; dst++; n++; }
+        else { *dst = 0; return 2; }
     }
     *dst = 0;
     return 1;
@@ -864,9 +917,12 @@ static void execute_command(void)
     output_text(prompt); output_line(input);
     remember_command(input);
     parse_ptr = input;
-    if (!parse_token(component, sizeof(component) - 1)) return;
+    has_arg1 = parse_token(component, sizeof(component) - 1);
+    if (!has_arg1) return;
+    if (has_arg1 == 2) { output_line("command too long"); return; }
     has_arg1 = parse_token(arg_one, PATH_MAX - 1);
     has_arg2 = parse_token(arg_two, PATH_MAX - 1);
+    if (has_arg1 == 2 || has_arg2 == 2) { output_line("argument too long"); return; }
     if (same_word(component, "ls")) {
         if (has_arg1) command_ls(arg_one); else command_ls(0);
     } else if (same_word(component, "cd")) {
@@ -892,7 +948,12 @@ static void build_prompt(void)
     const char *path = CWD_AT(active_drive);
     const char *tail = path;
     unsigned char plen = text_len(path), i = 0, keep = 17;
-    prompt[i++] = (char)drive_letter(active_drive); prompt[i++] = ':';
+#ifdef GB_AGON
+    prompt[i++] = 'S'; prompt[i++] = 'D';
+#else
+    prompt[i++] = (char)drive_letter(active_drive);
+#endif
+    prompt[i++] = ':';
     if (plen <= keep) {
         while (*path && i < sizeof(prompt) - 3) prompt[i++] = *path++;
     } else {
@@ -905,20 +966,24 @@ static void build_prompt(void)
 
 static void draw_scrollbar(void)
 {
-    gb_vscroll(SCROLL_X, OUT_Y, SCROLL_W, (unsigned char)(VIEW_ROWS * 8),
+    gb_vscroll(SCROLL_X, OUT_Y, SCROLL_W, (gb_scan_t)(VIEW_ROWS * 8),
                view_top, hist_count, VIEW_ROWS, GB_WIDGET_ARROWS);
 }
 
 static void draw_output(void)
 {
     unsigned char row, rel;
-    gb_fill((unsigned char)(TEXT_X - 1), OUT_Y, (unsigned char)(GB_COLS - TEXT_X),
-            (unsigned char)(VIEW_ROWS * 8), 0);
+    gb_fill(TEXT_X - 1, OUT_Y, WIDTH - 5, (gb_scan_t)(VIEW_ROWS * 8), 0);
     draw_scrollbar();
     for (row = 0; row < VIEW_ROWS; row++) {
         rel = (unsigned char)(view_top + row);
         if (rel >= hist_count) break;
+#ifdef GB_AGON
+        copy_text(input_draw, history_line(rel), DISPLAY_COLS);
+        gb_text(TEXT_X, OUT_Y + row * 8, input_draw);
+#else
         gb_text(TEXT_X, (unsigned char)(OUT_Y + row * 8), history_line(rel));
+#endif
     }
 }
 
@@ -930,33 +995,42 @@ static void draw_input(void)
         if (io_job == IO_JOB_CAT) copy_text(input_draw, "Reading...", TERM_COLS);
         else if (io_job == IO_JOB_CP) copy_text(input_draw, "Copying...", TERM_COLS);
         else copy_text(input_draw, "Listing...", TERM_COLS);
-        gb_fill((unsigned char)(TEXT_X - 1), (unsigned char)INPUT_Y,
-                (unsigned char)(GB_COLS - TEXT_X), 10, 0);
-        gb_text(TEXT_X, (unsigned char)INPUT_Y, input_draw);
+        gb_fill(TEXT_X - 1, (gb_scan_t)INPUT_Y, WIDTH - 5, 10, 0);
+        gb_text(TEXT_X, (gb_scan_t)INPUT_Y, input_draw);
         return;
     }
 #endif
     build_prompt();
-    while (prompt[i] && i < TERM_COLS) { input_draw[i] = prompt[i]; i++; }
-    avail = (unsigned char)(TERM_COLS - i);
+    while (prompt[i] && i < DISPLAY_COLS) { input_draw[i] = prompt[i]; i++; }
+    avail = (unsigned char)(DISPLAY_COLS - i);
     start = input_len > avail ? (unsigned char)(input_len - avail) : 0;
-    while (input[start] && i < TERM_COLS) input_draw[i++] = input[start++];
+    while (input[start] && i < DISPLAY_COLS) input_draw[i++] = input[start++];
     input_draw[i] = 0;
-    gb_fill((unsigned char)(TEXT_X - 1), (unsigned char)INPUT_Y,
-            (unsigned char)(GB_COLS - TEXT_X), 10, 0);
-    gb_text(TEXT_X, (unsigned char)INPUT_Y, input_draw);
+    gb_fill(TEXT_X - 1, (gb_scan_t)INPUT_Y, WIDTH - 5, 10, 0);
+    gb_text(TEXT_X, (gb_scan_t)INPUT_Y, input_draw);
     j = text_len(input_draw);
     if (caret_on) gb_fill((unsigned char)(TEXT_X + ((unsigned int)j * 3) / 2),
-                          (unsigned char)(INPUT_Y + 8), 2, 1, 3);
+                          (gb_scan_t)(INPUT_Y + 8), 2, 1, 3);
 }
 
 static void draw_content(void)
 {
     gb_curhide();
-    gb_fill(1, OUT_Y, (unsigned char)(GB_COLS - 2), (unsigned char)(GB_LINES - OUT_Y - 1), 0);
+#ifdef GB_AGON
+    display_cols = (WIDTH - 7) * 2 / 3;
+    if (display_cols > TERM_COLS) display_cols = TERM_COLS;
+    view_rows = (gb_wm_h() - 34) / 8;
+    if (view_top + VIEW_ROWS > hist_count) scroll_bottom();
+    gb_fill(LEFT + 1, OUT_Y, WIDTH - 2, gb_wm_h() - 17, 0);
+#else
+    gb_fill(LEFT + 1, OUT_Y, WIDTH - 2, (gb_scan_t)(GB_LINES - OUT_Y - 1), 0);
+#endif
     draw_output();
-    gb_fill(1, (unsigned char)(INPUT_Y - 2), (unsigned char)(GB_COLS - 2), 1, 1);
+    gb_fill(LEFT + 1, (gb_scan_t)(INPUT_Y - 2), WIDTH - 2, 1, 1);
     draw_input();
+#ifdef GB_AGON
+    gb_draw_grip(LEFT, gb_wm_y(), WIDTH, gb_wm_h());
+#endif
     gb_curshow();
 }
 
@@ -995,6 +1069,9 @@ static void handle_keys(void)
             input[0] = 0; input_len = 0; cmd_hist_pos = 0xFF;
             caret_on = 1; caret_tick = 0;
             if (close_requested) { gb_wm_close(); return; }
+#ifdef GB_AGON
+            if (io_job) { redraw_input(); return; } /* output is painted once, on completion */
+#endif
             redraw_output(); return;
         }
         if (c == 0x10) { recall_command(1); return; } /* Ctrl-P / Ctrl-N history */
@@ -1010,14 +1087,19 @@ static void handle_keys(void)
     if (changed) {
         cmd_hist_pos = 0xFF; caret_on = 1; caret_tick = 0; redraw_input();
     } else if (++caret_tick >= 18) {
-        caret_tick = 0; caret_on ^= 1; redraw_input();
+        caret_tick = 0; caret_on ^= 1;
+#ifdef GB_AGON
+        gb_fill(TEXT_X + (unsigned)text_len(input_draw)*3/2, INPUT_Y+8, 2,1,caret_on ? 3 : 0);
+#else
+        redraw_input();
+#endif
     }
 }
 
 static void handle_click(void)
 {
     unsigned char part = gb_vscroll_hit(
-        SCROLL_X, OUT_Y, SCROLL_W, (unsigned char)(VIEW_ROWS * 8),
+        SCROLL_X, OUT_Y, SCROLL_W, (gb_scan_t)(VIEW_ROWS * 8),
         view_top, hist_count, VIEW_ROWS, gb_mx(), gb_my(), GB_WIDGET_ARROWS);
     if (part == GB_SCROLL_NONE || part == GB_SCROLL_THUMB) return;
     if (part == GB_SCROLL_UP) {
@@ -1050,17 +1132,31 @@ static void shell_proc(void)
 #ifdef GB_PREEMPTIVE
             if (io_job != IO_JOB_NONE) io_cancel(0);
 #endif
-            FS_XFLAGS = 0; gb_wm_close(); break;
+#ifndef GB_AGON
+            FS_XFLAGS = 0;
+#endif
+            gb_wm_close(); break;
         case GB_MSG_DRAG:  break;
     }
 }
 
 static const gb_mwin_t shell_window = {
+#ifdef GB_AGON
+    WIN_X, WIN_Y, WIN_W, WIN_H, 48, 80, shell_proc, "Shell"
+#else
     WIN_X, WIN_Y, WIN_W, WIN_H, 0, 0, shell_proc, "Shell"
+#endif
 };
 
 void main(void)
 {
+#ifdef GB_AGON
+    strcpy(cwd,"/");
+    display_cols = (WIN_W - 7) * 2 / 3;
+    view_rows = (WIN_H - 34) / 8;
+    gb_wm_managed(&shell_window);
+    cmd_hist_pos = 0xFF; caret_on = 1;
+#else
     unsigned char i;
     for (i = 0; i < 3; i++) { CWD_AT(i)[0] = '/'; CWD_AT(i)[1] = 0; }
     gb_wm_managed(&shell_window);
@@ -1072,6 +1168,7 @@ void main(void)
 #endif
     restore_cwd();
     cmd_hist_pos = 0xFF; caret_on = 1; key_cool = 3;
+#endif
     output_line("GEOBENCH Shell");
     output_line("Type 'help' for commands.");
     gb_restore_parent();

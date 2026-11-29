@@ -277,6 +277,73 @@ def smoke(card, host):
                 raise AssertionError(f"could not select {name!r}")
 
             time.sleep(3)  # MOS and the VDP boot independently
+            if os.environ.get("AGON_SHELL_ONLY"):
+                data=b"Test document\n"*100+b"Last shell line\n"
+                binary=bytes(range(256))*265
+                pics=sd/"PICS"
+                (pics/"SCRATCH.TXT").write_bytes(data)
+                (pics/"BLOCK.BIN").write_bytes(binary)
+                (pics/"LONG.BIN").write_bytes(binary*20)
+                (pics/"EMPTY.TXT").touch()
+                for command,w,h in (("geobench",320,240),("gbvga",640,480)):
+                    def has(im,x,y,text,selected=False,blue=False):
+                        return label_matches(im.resize((w,h),Image.Resampling.NEAREST)
+                                             .crop((x,y,x+320,y+240)),font,0,0,text,selected,blue)
+                    def cmd(text):
+                        run("xdotool","type","--delay","100",text)
+                        key("Return")
+                    def output(text):
+                        return wait_for(lambda s:any(has(s,32,y,text,blue=True)
+                                                for y in range(32,184,8)), f"Shell: missing {text}",25)
+                    pos=[16,16]
+                    def point(x,y):
+                        for i,v in enumerate((x,y)):
+                            steps=(v-pos[i])//8
+                            if steps: move_keys((("Left","Right"),("Up","Down"))[i][steps>0],abs(steps))
+                            pos[i]=v
+                    launch(command); wait_for(lambda s:has(s,40,0,"System"),"no desktop")
+                    key("f"); wait_for(lambda s:has(s,36,19,"SD:",True),"no Files")
+                    point(64,40); double_click()
+                    wait_for(lambda s:has(s,124,152,"SHELL.APP",blue=True),"no packaged Shell")
+                    point(144,128); double_click(); output("GEOBENCH Shell")
+                    if w==640:
+                        point(288,24); key("shift+space")
+                        wait_for(lambda s:has(s,20,455,"SD:/>",blue=True),"no VGA prompt after maximize")
+                        point(608,16); key("shift+space")
+                        wait_for(lambda s:has(s,32,192,"SD:/>",blue=True),"no prompt after restore")
+                    cmd("cd sd:/pics")
+                    wait_for(lambda s:has(s,32,192,"SD:/PICS>",blue=True),"Space or cd failed")
+                    cmd("ls"); output("SCRATCH.TXT")
+                    cmd("cat scratch.txt"); output("Last shell line")
+                    cmd("cp block.bin /copy.bin")
+                    wait_for(lambda _: (sd/"COPY.BIN").is_file() and (sd/"COPY.BIN").read_bytes()==binary,
+                             "multi-chunk binary copy differed",30)
+                    cmd("cp empty.txt /copy.bin"); output("cp: destination not free")
+                    assert (sd/"COPY.BIN").read_bytes()==binary
+                    cmd("rm /copy.bin"); output("removed /copy.bin")
+                    assert not (sd/"COPY.BIN").exists()
+                    cmd("cp empty.txt /copy.txt"); output("copied empty.txt")
+                    assert (sd/"COPY.TXT").read_bytes()==b""
+                    cmd("rm /copy.txt"); output("removed /copy.txt")
+                    cmd("cp long.bin /partial.bin")
+                    wait_for(lambda _: (sd/"GBSHCOPY.TMP").exists(),"copy never started")
+                    key("ctrl+c"); output("cancelled")
+                    assert not (sd/"GBSHCOPY.TMP").exists() and not (sd/"PARTIAL.BIN").exists()
+                    cmd("cp scratch.txt /note.txt"); output("copied scratch.txt")
+                    assert (sd/"NOTE.TXT").read_bytes()==data
+                    if w==640:
+                        cmd("cp long.bin /partial.bin")
+                        wait_for(lambda _: (sd/"GBSHCOPY.TMP").exists(),"copy never started")
+                        key("Escape")
+                    else: cmd("exit")
+                    wait_for(lambda s:has(s,36,19,"SD:/GBENCH",True),"parent not restored")
+                    assert not (sd/"GBSHCOPY.TMP").exists() and not (sd/"PARTIAL.BIN").exists()
+                    point(64,40); double_click(); wait_for(lambda s:has(s,200,64,"NOTE.TXT",blue=True),"copy missing in Files")
+                    point(224,40); double_click(); wait_for(lambda s:has(s,16,30,"Test document",blue=True),"copy did not open in Notepad")
+                    key("Escape"); key("Escape"); key("Escape"); time.sleep(.7)
+                    (sd/"NOTE.TXT").unlink()
+                    print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
+                return
             if os.environ.get("AGON_ART_VARIANTS_ONLY"):
                 from agon_effects_smoke import variants
                 variants(sd,launch,key,move_keys,screen,wait_for,label_matches)
@@ -452,7 +519,7 @@ def smoke(card, host):
                 word(368,320,"GBENCH",blue=True)
                 move_keys("Down",2); double_click()
                 word(356,275,"SD:/GBENCH",True)
-                shot=word(520,408,"XAOS.APP",blue=True)
+                shot=word(520,408,"VIEWER.APP",blue=True)
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     folder=Path(os.environ["AGON_CAPTURE_DIR"]); folder.mkdir(parents=True,exist_ok=True)
                     shot.save(folder/"agon-vga-files.png")
@@ -615,6 +682,11 @@ def smoke(card, host):
                 wait_for(lambda s:s.resize((320,240),Image.Resampling.NEAREST)
                          .crop((144,111,224,167)).tobytes()==expected,
                          f"XAOS output differs from reference at step {step}",timeout)
+            def open_xaos():
+                # SHELL now occupies a visible cell; XAOS is on the next row.
+                filename(200,152,"VIEWER.APP")
+                at(40,176); key("space"); filename(48,152,"XAOS.APP")
+                at(64,128); double_click()
             def xaos_files():
                 def action(n):
                     key("space"); label(44,58,"Export PIC"); key(str(n))
@@ -626,7 +698,7 @@ def smoke(card, host):
                 view=sd/"VIEW.TXT"; exported=sd/"FRACTAL.PIC"
                 key("f"); title("SD:")
                 at(64,40); double_click(); title("SD:/GBENCH")
-                at(224,128); double_click()
+                open_xaos()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
                 key("ctrl+w"); title("SD:/GBENCH"); key("v"); key("v"); key("ctrl+w")
                 xaos_picture(160)
@@ -672,8 +744,7 @@ def smoke(card, host):
                 # is opened through Files and is not auto-started by the card.
                 key("f"); title("SD:")
                 move_keys("Right",6); move_keys("Down",3); double_click()
-                title("SD:/GBENCH"); filename(200,152,"XAOS.APP")
-                move_keys("Right",20); move_keys("Down",11); double_click()
+                title("SD:/GBENCH"); open_xaos()
                 def window():
                     wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
                 def complete():
@@ -696,7 +767,7 @@ def smoke(card, host):
                          "reset did not start a new job")
                 key("Escape"); label(116,92,"Save"); key("2"); title("SD:/GBENCH")
                 wait_for(lambda s:not label_matches(s,font,200,0,"Task "),"worker survived close")
-                double_click(); window()
+                open_xaos(); window()
                 wait_for(complete(),"reopened XAOS did not complete",90); xaos_picture(160)
                 key("Escape"); title("SD:/GBENCH"); key("Escape"); key("Escape")
                 time.sleep(.5); launch(); wait_wallpaper()
@@ -708,7 +779,7 @@ def smoke(card, host):
                 key("f"); title("SD:")
                 at(216,40); double_click(); filename(164,116,"Worker never yields")
                 key("ctrl+w"); title("SD:"); at(64,40); double_click(); title("SD:/GBENCH")
-                at(224,128); double_click()
+                open_xaos()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no fallback XAOS")
                 xaos_picture(160,120)
                 key("Escape"); title("SD:/GBENCH")
@@ -1146,7 +1217,7 @@ def smoke(card, host):
             double_click()
             title("SD:/GBENCH")
             icon(20, 144, 31)
-            filename(200, 152, "XAOS.APP")
+            filename(200, 152, "VIEWER.APP")
             # These draws are submitted consecutively. Check the whole set in
             # one frame, not just the last glyph to reach the display.
             def folder_frame(s):
@@ -1160,8 +1231,8 @@ def smoke(card, host):
                                                    (124, 108, "MAHJONG.APP"),
                                                    (200, 108, "NOTEPAD.APP"),
                                                    (48, 152, "PICVIEW.APP"),
-                                                   (124, 152, "VIEWER.APP"),
-                                                   (200, 152, "XAOS.APP"))))
+                                                   (124, 152, "SHELL.APP"),
+                                                   (200, 152, "VIEWER.APP"))))
             wait_for(folder_frame, "corrupt File Manager title, controls or directory labels")
             capture = os.environ.get("AGON_CAPTURE_DIR")
             if capture:

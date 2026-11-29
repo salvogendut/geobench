@@ -336,6 +336,15 @@ Notepad accepts up to 4096 bytes. For board tests use a spare writable card.
 If a failed replacement leaves `GBSAVE.BAK` or `GBSAVE.TMP`, inspect it in
 MOS before removing it; the editor won't overwrite a recovery file.
 
+Open **GBENCH/SHELL.APP** in Files for the GEOBENCH command shell (not a
+MOS command prompt). It starts at `SD:/`; paths accept 8.3 names, `/`,
+`.` and `..`. Try `cd /gbench`, `ls`, `cat welcome.txt`, then
+`cp welcome.txt /sample.txt`. Open `SAMPLE.TXT` from Files to check it
+in Notepad. Copy refuses to overwrite a file. Ctrl-C cancels the current
+job; `exit` closes Shell. Space types a space, Shift+Space clicks, and
+Ctrl-P/Ctrl-N recall commands. Use `make test-agon-shell` with the same
+host options as `test-agon` to check both display modes on a scratch card.
+
 Open **GBENCH/XAOS.APP** to explore the Mandelbrot set. Click to recenter,
 use **+** or **-** to zoom and **R** to reset. A render continues while you
 browse Files (**Ctrl+W** to switch). **File > Save As** saves a small

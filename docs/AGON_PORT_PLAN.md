@@ -71,6 +71,13 @@ Both basic Kana sets, the enlarged glyph and pronunciation, hints, matching
 and undo are available. The guest caches its tile faces in VDP memory and
 recomposes only the two exposed tile rectangles after a match.
 
+**M5 Shell:** The shared terminal and command parser use a per-window MOS
+storage backend on Agon. Directory reads, text output and copies advance
+on foreground frame callbacks, not in an interrupt; switching away pauses
+the job. Copies stage in the destination directory before publication.
+`make test-agon-shell` exercises the card in both emulator display modes.
+Repeat the copy, cancel and Notepad reopen on a spare physical SD card.
+
 **M4 appearance and M7 savers:** `DESKFX.MOD` loads the portable artwork
 and renders the Settings pages. Window redraws reuse VDP bitmaps instead
 of reopening theme files. The Agon saver build compiles each shared

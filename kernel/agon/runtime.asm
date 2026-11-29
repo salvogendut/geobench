@@ -188,6 +188,8 @@ guest_footer    ld a,(AG_FILEMODE)
                 cp 3
                 ld hl,note_setup
                 jr z,footer
+                cp 10                 ; Shell accepts Space as text too
+                jr z,footer
                 cp 2
                 ld hl,pic_setup
                 jr z,footer

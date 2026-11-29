@@ -24,7 +24,7 @@ u8 win_gesture(AgBox *r,const u8 *min,u8 mode)
         if(!mode || !min[0] || !min[1] || dx<old.w-GRIP_W-1 || dy<(int)old.h-GRIP_H-1) return 1;
     } else {
         if(dx>=old.w-3) return 2;
-        if(mode==1 || mode==2 || mode==3 || mode==6) {
+        if(mode==1 || mode==2 || mode==3 || mode==6 || mode==10) {
             int left=old.w-7;
             if(dx>=left && dx<left+3) return AG_MAXIMIZE(r);
         }
@@ -34,7 +34,7 @@ u8 win_gesture(AgBox *r,const u8 *min,u8 mode)
         if(resize) {
             unsigned w=right-old.x,h=bottom-old.y;
             /* Only document apps implement the large viewport contract. */
-            if(mode!=1 && mode!=2 && mode!=3 && mode!=6) {
+            if(mode!=1 && mode!=2 && mode!=3 && mode!=6 && mode!=10) {
                 if(w>79) w=79;
                 if(h>231-(old.y-ag_ybase)) h=231-(old.y-ag_ybase);
             }

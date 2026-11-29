@@ -43,6 +43,24 @@ _ag_worker_stop::
         jp _ws_menu             ; a05a: copy this guest's top-bar definition
         .globl _ag_maximize
         jp _ag_maximize         ; a05d: toggle size, retaining the per-guest restore box
+        .globl _ag_new, _ag_publish, _ws_path_changed, _ws_path_busy
+        jp _ag_stat             ; a060: root-callback-only storage calls
+        jp _ag_dopen
+        jp _ag_dread
+        jp _ag_dclose
+        jp _ag_read_open
+        jp _ag_new
+        jp _ag_close
+        jp _ag_read
+        jp _ag_write
+        jp select_handle
+        jp _ag_delete
+        jp _ag_publish
+        jp _ws_path_changed
+        jp _ws_path_busy
+select_handle:
+        ld (_ag_handle),a
+        ret
 get_name:
         call _ag_name
         ex de,hl
