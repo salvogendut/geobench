@@ -148,6 +148,11 @@ static unsigned char native_row[APPICON7_WB * CELL_H * CELL_H];
 static char fbase[14];                     /* "NAME.EXT" from gb_doc_name() (title) */
 static char wtitle[18];                    /* fbase + " *" when modified           */
 static unsigned char u_valid, u_cx, u_cy, u_pen;  /* single-level undo of last paint */
+#ifdef GB_AGON
+/* The two-plane cursor stores only pens 0, 1 and 3; pen 2 would save as
+ * transparent, so it is not offered while a cursor is open. */
+#define pen_off(p) (mode == M_CURSOR && (p) == 2)
+#endif
 static unsigned char pressed_btn;          /* one-frame shared-button feedback     */
 static unsigned char save_active;          /* keep long CPC writes visibly alive   */
 static unsigned char save_title_repaint;   /* Save changes chrome, not the editor body */
@@ -551,6 +556,9 @@ static void decode_cursor(void)
     gw = 16; gh = 16;
     doc_read(0, CURSOR_LEN);
     cur_hx = buf[0]; cur_hy = buf[1];
+#ifdef GB_AGON
+    if (selpen == 2) selpen = 1;
+#endif
     for (y = 0; y < 16; y++)
         for (x = 0; x < 16; x++) {
             idx = (unsigned char)((x < 8 ? 0 : 16) + y);
@@ -773,6 +781,12 @@ static void draw_canvas(void)
 static void draw_swatch(unsigned char pen, unsigned char x,
                         unsigned char y, unsigned char w)
 {
+#ifdef GB_AGON
+    if (pen_off(pen)) {
+        gb_fill(x, (unsigned char)(y - 1), w, SW_H + 2, 0);
+        return;
+    }
+#endif
 #ifdef GB_MSX2
     if (native_app_icon())
         native_solid(x, y, w, SW_H, pen);
@@ -1139,6 +1153,9 @@ static void do_undo(void)
     t = gget(u_cy, u_cx);
     gset(u_cy, u_cx, u_pen);
     u_pen = t;
+#ifdef GB_AGON
+    gb_doc_dirty();                       /* e.g. Undo after Save: the file has the paint */
+#endif
     cell_redraw(u_cx, u_cy);
 }
 
@@ -1272,6 +1289,9 @@ static void ie_click(void)
             } else
 #endif
             if (mx >= PANEL_X && mx < PANEL_X + SW_W) {
+#ifdef GB_AGON
+                if (pen_off(row)) return;
+#endif
                 selpen = row;
                 gb_curhide(); draw_palette(); gb_curshow();
                 return;

@@ -351,7 +351,8 @@ Double-click an `.IST` icon set or an `.SPR` cursor in Files to edit it in
 on the right and click a cell to paint; **UNDO** reverts the last cell (press
 it again to redo). The arrows step through the icons of a set, and each icon
 keeps its edits until you save. Cursors use the Agon 66-byte format: white
-outline, red fill, and **T** marks the transparent pen; the hotspot is kept.
+outline, red fill, and **T** marks the transparent pen. Black has no plane in
+a cursor, so its slot stays empty there; the hotspot is kept.
 **File > Save As** keeps the document's extension. **Save** writes a
 verified sibling copy first, then replaces the file; if `GBICON.TMP` or
 `GBICON.BAK` is left over, Save refuses until you inspect and remove it.

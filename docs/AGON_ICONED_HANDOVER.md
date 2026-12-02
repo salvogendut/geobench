@@ -27,6 +27,7 @@ shipped apps and boot assets usable throughout.
   to start after it, and `off <= end && length <= end - off` for both the
   declared extent and available bytes. Reject to the IST fallback. Apply the
   same rules to ICONED's `sniff_app` / `add_app_resource` before allowing edits.
+  (Done for File Manager; the CPC/MSX/PCW editor is tracked in #510.)
 
 ## Port in this order
 
@@ -111,15 +112,24 @@ shipped apps and boot assets usable throughout.
 
 Done on `port/agonlight2-iconed`:
 - The GBAP bounds fix: `lib/gb/gbap.h`, host-tested by `tools/test_gbap.c`
-  and used by File Manager. ICONED doesn't parse APPs on Agon yet.
+  and used by the Agon File Manager. ICONED doesn't parse APPs on Agon yet.
+  The CPC/MSX/PCW ICONED still has its own `sniff_app` checks, which accept
+  wrapped offsets and bitmaps over the header or directory (confirmed with
+  the unchanged code under `ucsim_z80`). Fixing them is outside the Agon
+  port and is tracked in #510.
 - ICONED as window class 11, launched from Files for `.IST`/`.SPR`.
   Documents live in 32 KiB of private user RAM per guest slot (`gbagon.h`).
   Open stages a file in the spare half and validates it before swapping.
   Owned I/O (`GBDOC_OWNED_IO`) keeps the shared File menu and dirty-close
   flow. The resident `ag_doc_path` gives it the picked file or Save target,
   and Save As keeps the document's extension.
+- Undo or redo marks the document unsaved, so Undo after Save prompts on
+  close. A cursor has no plane for pen 2: its swatch is an empty slot that
+  ignores clicks, and opening a cursor with pen 2 selected switches to pen 1.
+  CPC/MSX/PCW share the Undo bug and MSX the pen-2 bug; see #510.
 - `make test-agon-iconed` covers the acceptance flows above at both
-  resolutions, including dragging below line 255.
+  resolutions, including dragging below line 255, Undo after Save with
+  a reopen, and pen 2 in an IST versus a cursor.
 
 Open: writable APP icons (step 5), and the board check on a spare SD.
 
