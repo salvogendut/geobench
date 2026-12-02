@@ -88,6 +88,8 @@ CPC Calculator) keep their IST icon. Agon builds embed only the four-colour
 icon. The VDP could show the 16-colour codec-7 variant, but no Agon app ships
 one yet.
 
+Next editor milestone: [ICONED port handover and acceptance tests](AGON_ICONED_HANDOVER.md).
+
 **M4 appearance and M7 savers:** `DESKFX.MOD` loads the portable artwork
 and renders the Settings pages. Window redraws reuse VDP bitmaps instead
 of reopening theme files. The Agon saver build compiles each shared
