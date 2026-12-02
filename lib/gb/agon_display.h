@@ -6,6 +6,9 @@ static __at(0x17eb) volatile unsigned char ag_vga;
 static __at(0x17ec) volatile unsigned char ag_ybase;
 static __at(0x17ed) volatile unsigned ag_mouse_y;
 static __at(0x17e7) volatile unsigned char ag_hhi;
+/* Low word of the MOS clock, refreshed before every frame. It adds 2 per
+ * vertical blank, so it runs at 120 a second in the 60 Hz modes. */
+static __at(0x17e8) volatile unsigned ag_now;
 #define AG_HEIGHT16(lo) (((unsigned)ag_hhi << 8) | (lo))
 #define AG_PHYS_Y(y) ((unsigned)(y) + ag_ybase)
 /* Resident theme tables, shared by VDP vector, icon and glyph renderers. */

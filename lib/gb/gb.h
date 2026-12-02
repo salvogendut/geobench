@@ -247,7 +247,11 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
  * SOUND=1 links the target backend into this application only. It adds no
  * resident-kernel code or ABI entry. CPC/MSX use PSG channel A. PCW probes for
  * the DK'tronics AY and falls back to its fixed 3.75 kHz beeper when absent.
- * Apps own duration and call gb_sound_stop() from frame/close handlers.
+ * Agon uses VDP audio channel 0 (square tone, simple noise without a rate).
+ * Apps own duration and call gb_sound_stop() from frame/close handlers. An
+ * Agon guest gets no frames while another window has focus, so there each
+ * tone or noise also stops by itself after GB_SOUND_AGON_MS; a new call
+ * replaces the current sound.
  *
  * Notes cover C3..B6 as a zero-based chromatic index. Build them from a pitch
  * and octave with GB_SOUND_NOTE(), or use the common aliases below. */
@@ -270,6 +274,7 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
 #define GB_NOTE_C5 GB_SOUND_NOTE(GB_PITCH_C, 5)
 #define GB_NOTE_C6 GB_SOUND_NOTE(GB_PITCH_C, 6)
 #define GB_SOUND_VOLUME_MAX 15
+#define GB_SOUND_AGON_MS    1000
 #define GB_SOUND_CAP_PITCH  0x01
 #define GB_SOUND_CAP_NOISE  0x02
 #define GB_SOUND_CAP_VOLUME 0x04

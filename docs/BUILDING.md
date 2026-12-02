@@ -441,6 +441,16 @@ Hiragana; switching scripts starts a fresh deal. N, U, H, Q and K are also
 available as shortcuts. Both apps use
 movable, fixed-size windows at either resolution.
 
+**SNDTEST.APP** plays through VDP audio channel 0. **Scale** (or T) plays
+C4 to C5, **Noise** (N) plays half a second of noise and **Stop** (S)
+silences it. Closing the window also stops the sound, and so does raising
+another window, moving it or resizing it: the window then shows "Stopped".
+While a modal menu or accessory is open the app receives no frames, so each
+note also ends by itself after one second. `make test-agon-sound` records
+Fab's audio output and checks the pitches, the noise and each of those
+silences at both resolutions. On the board, listen for eight rising notes,
+then noise, and check that Stop, close and Ctrl+W to Files silence it.
+
 When updating a physical SD, copy the card contents together. The launcher
 checks each executable against the Agon catalogue's length and CRC before
 entering it; changing an app requires updating the catalogue, not rebuilding

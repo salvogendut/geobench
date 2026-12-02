@@ -14,6 +14,21 @@
 #define STATE_SCALE 1
 #define STATE_NOISE 2
 
+#ifdef GB_AGON
+#include "agon_display.h"
+/* Every MOS interrupt is a frame here, including the VDP's reply to each
+ * audio command, so notes are timed by the MOS clock instead. It counts 2
+ * per vertical blank: these match the MSX's 60 Hz frame counts. */
+#define NOTE_LEN  14
+#define NOISE_LEN 60
+static unsigned int started;
+#define STAMP() (started = ag_now)
+#else
+#define NOTE_LEN  7
+#define NOISE_LEN 30
+#define STAMP()
+#endif
+
 static unsigned char win_x = DEF_X, win_y = DEF_Y;
 static unsigned char state, step, ticks;
 static const unsigned char scale[8] = {
@@ -60,6 +75,9 @@ static void draw_app(void)
     else
         gb_textbw((unsigned char)(win_x + 3), (unsigned char)(win_y + 18),
                   "PCW fixed beeper");
+#elif defined(GB_AGON)
+    gb_textbw((unsigned char)(win_x + 3), (unsigned char)(win_y + 18),
+              "VDP audio channel 0");
 #else
     gb_textbw((unsigned char)(win_x + 3), (unsigned char)(win_y + 18),
               "PSG channel A");
@@ -91,14 +109,16 @@ static void start_scale(void)
 {
     state = STATE_SCALE;
     step = 0;
-    ticks = 7;
+    ticks = NOTE_LEN;
+    STAMP();
     gb_sound_tone(scale[0], 12);
 }
 
 static void start_noise(void)
 {
     state = STATE_NOISE;
-    ticks = 30;
+    ticks = NOISE_LEN;
+    STAMP();
     gb_sound_noise(5, 11);
 }
 
@@ -132,7 +152,11 @@ static void app_frame(void)
         else if (key == 'n' || key == 'N') choose_action(1);
         else if (key == 's' || key == 'S') choose_action(2);
     }
+#ifdef GB_AGON
+    if (state == STATE_IDLE || (unsigned int)(ag_now - started) < ticks) return;
+#else
     if (state == STATE_IDLE || !ticks || --ticks) return;
+#endif
     if (state == STATE_NOISE) {
         stop_sound();
         redraw_status();
@@ -145,7 +169,8 @@ static void app_frame(void)
         return;
     }
     gb_sound_tone(scale[step], 12);
-    ticks = 7;
+    ticks = NOTE_LEN;
+    STAMP();
 }
 
 static void app_drag(void)
@@ -161,7 +186,14 @@ static void app_drag(void)
 static void app_proc(void)
 {
     switch (gb_msg.type) {
-        case GB_MSG_DRAW:  draw_app();  break;
+        case GB_MSG_DRAW:
+#ifdef GB_AGON
+            /* A repaint during a sound means the window was restacked,
+             * moved or resized, with no frames meanwhile: end the test. */
+            if (state != STATE_IDLE) stop_sound();
+#endif
+            draw_app();
+            break;
         case GB_MSG_CLICK: app_click(); break;
         case GB_MSG_FRAME: app_frame(); break;
         case GB_MSG_CLOSE:

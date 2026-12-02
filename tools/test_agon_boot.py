@@ -143,6 +143,15 @@ def smoke(card, host):
                "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
+        audio = None
+        if os.environ.get("AGON_SOUND_ONLY"):
+            # Record the VDP's sound: SDL's disk driver writes Fab's mix in real time.
+            audio = Path(temp, "audio")
+            audio.mkdir()
+            cmd[cmd.index("--env=SDL_AUDIODRIVER=dummy")] = "--env=SDL_AUDIO_DRIVER=disk"
+            app = cmd.index("io.github.tomm.fab_agon_emulator")
+            cmd[app:app] = [f"--env=SDL_AUDIO_DISK_OUTPUT_FILE={audio}/fab.raw",
+                            f"--filesystem={audio}:rw"]
         vdp = os.environ.get("AGON_VDP")
         if vdp:  # e.g. the board-ordered VDP from tools/build_fab_deferred_vdp.sh
             app = cmd.index("io.github.tomm.fab_agon_emulator")
@@ -353,6 +362,11 @@ def smoke(card, host):
                 from agon_viewer_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
                          move_keys,close_matches)
+                return
+            if os.environ.get("AGON_SOUND_ONLY"):
+                from agon_sndtest_smoke import exercise
+                exercise(sd,audio/"fab.raw",launch,key,run,screen,wait_for,label_matches,font,
+                         double_click,move_keys,close_matches)
                 return
             if os.environ.get("AGON_POINTER_ONLY"):
                 from agon_pointer_smoke import exercise
@@ -737,10 +751,11 @@ def smoke(card, host):
                          .crop((144,111,224,167)).tobytes()==expected,
                          f"XAOS output differs from reference at step {step}",timeout)
             def open_xaos():
-                # ICONED and SHELL occupy visible cells; XAOS is on the next row.
+                # ICONED and SHELL occupy visible cells; XAOS is on the next
+                # row, after SNDTEST and VIEWER.
                 filename(200,152,"SHELL.APP")
-                at(40,176); key("space"); filename(124,152,"XAOS.APP")
-                at(144,128); double_click()
+                at(40,176); key("space"); filename(200,152,"XAOS.APP")
+                at(224,128); double_click()
                 at(64,128)  # keep the pointer sprite off the rendered picture
             def xaos_files():
                 def action(n):

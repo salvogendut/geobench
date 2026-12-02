@@ -19,6 +19,7 @@ AGON_FORM := $(AGON_CARD)/GBENCH/FORMREF.APP
 AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
 AGON_SHELL := $(AGON_CARD)/GBENCH/SHELL.APP
 AGON_ICONED := $(AGON_CARD)/GBENCH/ICONED.APP
+AGON_SOUND := $(AGON_CARD)/GBENCH/SNDTEST.APP
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
 agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
@@ -28,7 +29,7 @@ $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	cp $< $@
 
 include kernel/agon/effects.mk
-AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_SOUND) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
 $(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
 $(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
 	python3 $< $@ $(AGON_GUESTS)
@@ -43,6 +44,12 @@ $(AGON_GAME): apps/mahjong/main.c apps/mahjong/agon_tiles.h apps/mahjong/kana.h 
 	APP_ICON=apps/mahjong/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x7900 DIALOGS=1 GBWIN=0 bash tools/build_capp.sh apps/mahjong build/agon/MAHJONG.APP
 	mkdir -p $(@D)
 	cp build/agon/MAHJONG.APP $@
+
+# Class 7 delivers frames while focused; the VDP backend is linked into this app.
+$(AGON_SOUND): apps/sndtest/main.c lib/gb/gbsound.c lib/gb/agon_display.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbwidgets.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/crt0.s
+	APPDEFS=-DGB_AGON DATA_LOC=0x6200 BUTTON=1 SOUND=1 bash tools/build_capp.sh apps/sndtest build/agon/SNDTEST.APP
+	mkdir -p $(@D)
+	cp build/agon/SNDTEST.APP $@
 
 $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll.c lib/gb/agon_viewport.h lib/gb/agon_display.h lib/gb/crt0.s lib/gb/gblib.s
 	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6500 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
@@ -92,6 +99,9 @@ $(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/build_fab_deferred_vdp.sh
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-sound
+test-agon-sound: agon
+	AGON_SOUND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-pointer
 test-agon-pointer: agon $(AGON_DEFER_VDP)
 	AGON_POINTER_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
