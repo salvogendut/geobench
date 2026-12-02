@@ -366,7 +366,7 @@ def smoke(card, host):
             if os.environ.get("AGON_SOUND_ONLY"):
                 from agon_sndtest_smoke import exercise
                 exercise(sd,audio/"fab.raw",launch,key,run,screen,wait_for,label_matches,font,
-                         double_click,move_keys,close_matches)
+                         double_click,move_keys,close_matches,drag)
                 return
             if os.environ.get("AGON_POINTER_ONLY"):
                 from agon_pointer_smoke import exercise

@@ -22,10 +22,10 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    resolutions and listen on the board. A status label alone is not a sound test.
    **Status:** emulator-verified on `port/agonlight2-sndtest`; board listening
    pending. `make test-agon-sound` records Fab's audio. At both resolutions
-   it measures the eight scale pitches (262-524 Hz), aperiodic noise, and
-   silence after Stop, close and Ctrl+W to Files. With the System menu open,
-   the guest gets no frames, so it also checks that the one-second VDP
-   duration ends the noise.
+   it measures the eight scale pitches (262-524 Hz) and aperiodic noise. It
+   checks that a quick move keeps the scale going, and that Stop and close
+   silence it at once. Ctrl+W to Files and the System menu leave the note to
+   its one-second VDP duration, and the test must not restart afterwards.
 
 2. **Files and desktop: drag-and-drop and Trash.** Start with the drag/drop
    stub in [the Agon runtime](../kernel/agon/runtime.asm) and the existing

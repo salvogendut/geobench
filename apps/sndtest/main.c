@@ -21,6 +21,11 @@
  * per vertical blank: these match the MSX's 60 Hz frame counts. */
 #define NOTE_LEN  14
 #define NOISE_LEN 60
+/* No frames arrive during a menu, an accessory or a drag, or while another
+ * window has focus, but the VDP ends each sound after GB_SOUND_AGON_MS. In
+ * MOS counts this is no later than that at 100 or 120 counts a second, so
+ * a sound held this long has ended: the test stops instead of resuming. */
+#define HELD_MAX  (GB_SOUND_AGON_MS / 10)
 static unsigned int started;
 #define STAMP() (started = ag_now)
 #else
@@ -147,17 +152,22 @@ static void app_click(void)
 static void app_frame(void)
 {
     unsigned char key;
+#ifdef GB_AGON
+    unsigned int held;
+#endif
     while ((key = gb_getkey()) != 0) {
         if (key == 't' || key == 'T') choose_action(0);
         else if (key == 'n' || key == 'N') choose_action(1);
         else if (key == 's' || key == 'S') choose_action(2);
     }
 #ifdef GB_AGON
-    if (state == STATE_IDLE || (unsigned int)(ag_now - started) < ticks) return;
+    held = ag_now - started;
+    if (state == STATE_IDLE || held < ticks) return;
+    if (state == STATE_NOISE || held >= HELD_MAX) {
 #else
     if (state == STATE_IDLE || !ticks || --ticks) return;
-#endif
     if (state == STATE_NOISE) {
+#endif
         stop_sound();
         redraw_status();
         return;
@@ -186,14 +196,7 @@ static void app_drag(void)
 static void app_proc(void)
 {
     switch (gb_msg.type) {
-        case GB_MSG_DRAW:
-#ifdef GB_AGON
-            /* A repaint during a sound means the window was restacked,
-             * moved or resized, with no frames meanwhile: end the test. */
-            if (state != STATE_IDLE) stop_sound();
-#endif
-            draw_app();
-            break;
+        case GB_MSG_DRAW:  draw_app();  break;
         case GB_MSG_CLICK: app_click(); break;
         case GB_MSG_FRAME: app_frame(); break;
         case GB_MSG_CLOSE:

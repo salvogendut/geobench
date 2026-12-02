@@ -102,16 +102,17 @@ def summary(spans):
 
 
 def exercise(sd, recording, launch, key, run, screen, wait, matches, font, double_click, move,
-             close_matches):
+             close_matches, drag):
     from PIL import Image
     from agon_effects_smoke import exit_to_mos
     audio = Recording(recording)
     cfg = sd / "GBENCH/AGON.CFG"
-    x, y, w, h = WIN
-    buttons = {name: ((x + 3 + i * 13) * 4 + 22, y + 55) for i, name in
-               enumerate(("Scale", "Noise", "Stop"))}
-    close = ((x + w - 2) * 4 + 2, y + 6)
+
+    def button(name):
+        return (x + 3 + ("Scale", "Noise", "Stop").index(name) * 13) * 4 + 22, y + 55
+
     for vga in (False, True):
+        x, y, w, h = WIN
         cfg.write_bytes(config(vga))
         W, H = (640, 480) if vga else (320, 240)
         mode = f"{W}x{H}"
@@ -193,7 +194,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         quiet()
 
         # Scale: eight distinct, rising notes, then silence.
-        go(*buttons["Scale"])
+        go(*button("Scale"))
         start = audio.mark()
         key("space")
         spans = heard(start, 2.0)
@@ -205,7 +206,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         quiet()
 
         # Noise: aperiodic sound for about half a second, then silence.
-        go(*buttons["Noise"])
+        go(*button("Noise"))
         start = audio.mark()
         key("space")
         spans = heard(start, 1.5)
@@ -228,26 +229,65 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
                 f"{mode}: {what} at {at:.2f}s left {summary(spans)}"
 
         # Stop during the scale.
-        go(*buttons["Stop"])
+        go(*button("Stop"))
         cut_short(lambda: key("space"), "Stop")
         status("Stopped")
 
-        # Files takes focus: the window manager restacks and repaints SNDTEST,
-        # which ends the interrupted test at once and keeps it ended.
-        cut_short(lambda: key("ctrl+w"), "Files taking focus")
-        word(36, 19, "SD:/GBENCH", True)
-        key("ctrl+w")
+        # Moving the window: no frames arrive during the drag, so the note is
+        # held, then the scale goes on. The repaint has no audio effect.
+        go((x + 25) * 4, y + 6)               # title bar, right of the text
+        start = audio.mark()
+        key("t")
+        drag(1, 0)
+        x += 2
+        word((x + 1) * 4, y + 3, "Sound Test", True)
+        spans = heard(start, 2.5)
+        moved = max(scale_heard(spans, "Scale while moving")) / RATE
         status("Stopped")
         quiet()
 
-        # The System menu is modal: SNDTEST gets no frames and no repaint, so
-        # only the VDP lease ends the sound. Noise would stop by itself after
-        # half a second; here it lasts the whole lease.
+        # Files takes focus: SNDTEST gets no frames, so the scale cannot step
+        # and the VDP ends the held note. Raised again long after, the test
+        # stays stopped instead of resuming.
+        start = audio.mark()
+        key("t")
+        time.sleep(.3)
+        at = (audio.mark() - start) / RATE
+        key("ctrl+w")
+        word(36, 19, "SD:/GBENCH", True)
+        spans = heard(start, 3.0)
+        tones = [f for s in spans for _, _, f in s["tones"]]
+        assert spans and len(tones) < 8 and spans[-1]["end"] <= at + LEASE + .3, \
+            f"{mode}: Ctrl+W to Files at {at:.2f}s left {summary(spans)}"
+        unfocused = spans[-1]["end"] - at
+        start = audio.mark()
+        key("ctrl+w")
+        status("Stopped")
+        spans = heard(start, 1.5)
+        assert not spans, f"{mode}: the scale resumed after Files: {summary(spans)}"
+
+        # The System menu is modal: SNDTEST gets no frames and only the VDP
+        # ends the sound. Dismissed later, the scale must not start a note.
         go(12, 3)
+        start = audio.mark()
+        key("t")
+        key("space")
+        word(4, 46, "About GEOBENCH")      # the pointer covers the first row
+        spans = heard(start, 2.5)
+        tones = [f for s in spans for _, _, f in s["tones"]]
+        assert len(spans) == 1 and len(tones) <= 2 and spans[0]["end"] <= LEASE + .3, \
+            f"{mode}: scale under the System menu: {summary(spans)}"
+        start = audio.mark()
+        key("Escape")
+        status("Stopped")
+        spans = heard(start, 1.5)
+        assert not spans, f"{mode}: dismissing the menu restarted the scale: {summary(spans)}"
+        # Noise would stop by itself after half a second; here it lasts the
+        # whole lease.
         start = audio.mark()
         key("n")
         key("space")
-        word(4, 46, "About GEOBENCH")      # the pointer covers the first row
+        word(4, 46, "About GEOBENCH")
         spans = heard(start, 2.5)
         held = spans[0]["end"] - spans[0]["start"] if spans else 0
         assert len(spans) == 1 and spans[0]["tonal"] < .2 and \
@@ -258,13 +298,15 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         quiet()
 
         # Close during the scale: the window goes and the sound with it.
-        go(*close)
+        go((x + w - 2) * 4 + 2, y + 6)        # the close gadget
         cut_short(lambda: key("space"), "closing")
         word(36, 19, "SD:/GBENCH", True)
         key("Escape")
         word(40, 0, "System")
         exit_to_mos(key, wait)
         print(f"Agon Sound Test {mode}: scale {', '.join(str(f) for f in SCALE)} Hz "
-              f"({note * 1000:.0f} ms notes), noise {noise:.2f}s, Stop, close and focus "
-              f"loss silent; {held:.2f}s lease under a modal menu", flush=True)
+              f"({note * 1000:.0f} ms notes), noise {noise:.2f}s; Stop and close silent; "
+              f"scale kept through a move (note held {moved:.2f}s); Files and the System "
+              f"menu end it ({unfocused:.2f}s after Ctrl+W) without a restart; "
+              f"{held:.2f}s noise lease", flush=True)
     cfg.unlink()

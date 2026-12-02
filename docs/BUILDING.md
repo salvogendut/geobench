@@ -443,13 +443,17 @@ movable, fixed-size windows at either resolution.
 
 **SNDTEST.APP** plays through VDP audio channel 0. **Scale** (or T) plays
 C4 to C5, **Noise** (N) plays half a second of noise and **Stop** (S)
-silences it. Closing the window also stops the sound, and so does raising
-another window, moving it or resizing it: the window then shows "Stopped".
-While a modal menu or accessory is open the app receives no frames, so each
-note also ends by itself after one second. `make test-agon-sound` records
-Fab's audio output and checks the pitches, the noise and each of those
-silences at both resolutions. On the board, listen for eight rising notes,
-then noise, and check that Stop, close and Ctrl+W to Files silence it.
+silences it, as does closing the window. The app gets frames only while it
+has focus, so each note also ends by itself after one second. That happens
+when another window takes focus, or when a menu, accessory or drag outlasts
+the note. A test interrupted that long stays stopped. A shorter
+interruption, such as a quick move, only holds the current note.
+`make test-agon-sound` records Fab's audio output. At both resolutions it
+checks the pitches, the noise and a move during the scale. It also checks
+for silence after Stop, close, Ctrl+W to Files and the System menu. On the
+board, listen for eight rising notes, then noise. Stop and close should
+silence it at once. Ctrl+W to Files should end it within a second, and it
+must not restart when you come back.
 
 When updating a physical SD, copy the card contents together. The launcher
 checks each executable against the Agon catalogue's length and CRC before
