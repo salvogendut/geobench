@@ -304,8 +304,8 @@ def smoke(card, host):
                     launch(command); wait_for(lambda s:has(s,40,0,"System"),"no desktop")
                     key("f"); wait_for(lambda s:has(s,36,19,"SD:",True),"no Files")
                     point(64,40); double_click()
-                    wait_for(lambda s:has(s,124,152,"SHELL.APP",blue=True),"no packaged Shell")
-                    point(144,128); double_click(); output("GEOBENCH Shell")
+                    wait_for(lambda s:has(s,200,152,"SHELL.APP",blue=True),"no packaged Shell")
+                    point(224,128); double_click(); output("GEOBENCH Shell")
                     if w==640:
                         point(288,24); key("shift+space")
                         wait_for(lambda s:has(s,20,455,"SD:/>",blue=True),"no VGA prompt after maximize")
@@ -343,6 +343,10 @@ def smoke(card, host):
                     key("Escape"); key("Escape"); key("Escape"); time.sleep(.7)
                     (sd/"NOTE.TXT").unlink()
                     print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
+                return
+            if os.environ.get("AGON_ICONED_ONLY"):
+                from agon_iconed_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
             if os.environ.get("AGON_ART_VARIANTS_ONLY"):
                 from agon_effects_smoke import variants
@@ -417,8 +421,8 @@ def smoke(card, host):
                                         return False
                             return True
                         wait_for(matches,f"{command}: {name} embedded icon missing at {x},{y}",20)
-                    app_icon("MAHJONG.APP",144,75); app_icon("NOTEPAD.APP",220,75)
-                    app_icon("SHELL.APP",144,119)
+                    app_icon("ICONED.APP",144,75); app_icon("MAHJONG.APP",220,75)
+                    app_icon("NOTEPAD.APP",68,119); app_icon("SHELL.APP",220,119)
                     word(48,108,"FORMREF.APP",blue=True); point(64,88); double_click()
                     word(88,63,"GEOBENCH")
                     point(112,104); key("space"); word(84,71,"Name")
@@ -430,7 +434,7 @@ def smoke(card, host):
                     wait_for(lambda im:native(im).crop((72,48,256,142)).tobytes()==parent.tobytes(),
                              "Cancel did not restore the entire form footprint")
                     key("Escape"); word(36,19,"SD:/GBENCH",True)
-                    word(124,108,"MAHJONG.APP",blue=True); point(144,88); double_click()
+                    word(200,108,"MAHJONG.APP",blue=True); point(224,88); double_click()
                     word(4,13,"Kana Mahjong",True); word(280,28,"144",blue=True)
                     word(40,0,"Game"); word(68,0,"Tiles")
                     point(216,0); key("space"); word(40,0,"System")
@@ -535,7 +539,7 @@ def smoke(card, host):
                 word(368,320,"GBENCH",blue=True)
                 move_keys("Down",2); double_click()
                 word(356,275,"SD:/GBENCH",True)
-                shot=word(520,408,"VIEWER.APP",blue=True)
+                shot=word(520,408,"SHELL.APP",blue=True)
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     folder=Path(os.environ["AGON_CAPTURE_DIR"]); folder.mkdir(parents=True,exist_ok=True)
                     shot.save(folder/"agon-vga-files.png")
@@ -699,10 +703,11 @@ def smoke(card, host):
                          .crop((144,111,224,167)).tobytes()==expected,
                          f"XAOS output differs from reference at step {step}",timeout)
             def open_xaos():
-                # SHELL now occupies a visible cell; XAOS is on the next row.
-                filename(200,152,"VIEWER.APP")
-                at(40,176); key("space"); filename(48,152,"XAOS.APP")
-                at(64,128); double_click()
+                # ICONED and SHELL occupy visible cells; XAOS is on the next row.
+                filename(200,152,"SHELL.APP")
+                at(40,176); key("space"); filename(124,152,"XAOS.APP")
+                at(144,128); double_click()
+                at(64,128)  # keep the pointer sprite off the rendered picture
             def xaos_files():
                 def action(n):
                     key("space"); label(44,58,"Export PIC"); key(str(n))
@@ -1233,7 +1238,7 @@ def smoke(card, host):
             double_click()
             title("SD:/GBENCH")
             icon(20, 144, 31)
-            filename(200, 152, "VIEWER.APP")
+            filename(200, 152, "SHELL.APP")
             # These draws are submitted consecutively. Check the whole set in
             # one frame, not just the last glyph to reach the display.
             def folder_frame(s):
@@ -1244,11 +1249,11 @@ def smoke(card, host):
                                 for x, y, name in ((124, 64, "CALC.APP"),
                                                    (200, 64, "FILEMGR.APP"),
                                                    (48, 108, "FORMREF.APP"),
-                                                   (124, 108, "MAHJONG.APP"),
-                                                   (200, 108, "NOTEPAD.APP"),
-                                                   (48, 152, "PICVIEW.APP"),
-                                                   (124, 152, "SHELL.APP"),
-                                                   (200, 152, "VIEWER.APP"))))
+                                                   (124, 108, "ICONED.APP"),
+                                                   (200, 108, "MAHJONG.APP"),
+                                                   (48, 152, "NOTEPAD.APP"),
+                                                   (124, 152, "PICVIEW.APP"),
+                                                   (200, 152, "SHELL.APP"))))
             wait_for(folder_frame, "corrupt File Manager title, controls or directory labels")
             capture = os.environ.get("AGON_CAPTURE_DIR")
             if capture:

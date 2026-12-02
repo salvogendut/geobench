@@ -30,4 +30,19 @@ typedef unsigned char (*gb_agon_validator)(const void *,unsigned);
 #define gb_sd_publish ((unsigned char (*)(const char *,const char *,const char *))0xa081)
 #define gb_sd_changed ((void (*)(const char *))0xa084)
 #define gb_sd_busy ((unsigned char (*)(const char *))0xa087)
+/* Private user RAM: 32 KiB per guest slot, slot s at offset s*0x8000 from
+ * segment MB+2 (MOS user RAM ends at &0AFFFF). It belongs to the guest in
+ * that slot for its lifetime and is undefined at launch; reach it with
+ * LIL block copies. GEOBENCH itself uses only segments MB and MB+1. */
+#define AG_GUEST_RAM_SEGMENT 2        /* private RAM starts at segment MB+2 */
+/* Documents opened by an app that performs its own I/O (class 11). The
+ * window's current document path is writable: update it after a load or
+ * save commits. gb_agon_doc_path(0) is the file chosen by File > Open, or
+ * the current document; (1) is the Save target after Save As's folder and
+ * name prompts, or the current document. Either consumes the pick; NULL
+ * means no usable path. SDCC needs typedefs for pointer-returning casts. */
+typedef char *(*gb_agon_path_fn)(void);
+typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
+#define gb_agon_path ((gb_agon_path_fn)0xa036)
+#define gb_agon_doc_path ((gb_agon_doc_path_fn)0xa08a)
 #endif

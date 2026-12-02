@@ -107,6 +107,22 @@ shipped apps and boot assets usable throughout.
   check on a spare physical SD. Keep unrelated PCW/network edits and MSX
   card files out of the port.
 
+## Status (2026-12-02)
+
+Done on `port/agonlight2-iconed`:
+- The GBAP bounds fix: `lib/gb/gbap.h`, host-tested by `tools/test_gbap.c`
+  and used by File Manager. ICONED doesn't parse APPs on Agon yet.
+- ICONED as window class 11, launched from Files for `.IST`/`.SPR`.
+  Documents live in 32 KiB of private user RAM per guest slot (`gbagon.h`).
+  Open stages a file in the spare half and validates it before swapping.
+  Owned I/O (`GBDOC_OWNED_IO`) keeps the shared File menu and dirty-close
+  flow. The resident `ag_doc_path` gives it the picked file or Save target,
+  and Save As keeps the document's extension.
+- `make test-agon-iconed` covers the acceptance flows above at both
+  resolutions, including dragging below line 255.
+
+Open: writable APP icons (step 5), and the board check on a spare SD.
+
 Review baseline (2026-12-02): Fab compared **every pixel** of the shipped
 Mahjongg, Notepad and Shell full-size icons successfully in both resolutions.
 The first broader guest run later timed out waiting for the Mahjongg filename

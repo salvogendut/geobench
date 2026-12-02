@@ -163,7 +163,9 @@ char *fm_document(const char *handler)
     if (fs.opened && !fm_isdir() &&
         (((!memcmp(handler,"VIEWER  APP",11) || !memcmp(handler,"PICVIEW APP",11)) &&
            !memcmp(fs.raw+8,"PIC",3)) ||
-         (!memcmp(handler,"NOTEPAD APP",11) && !memcmp(fs.raw+8,"TXT",3)))) p=current_path();
+         (!memcmp(handler,"NOTEPAD APP",11) && !memcmp(fs.raw+8,"TXT",3)) ||
+         (!memcmp(handler,"ICONED  APP",11) &&
+          (!memcmp(fs.raw+8,"IST",3) || !memcmp(fs.raw+8,"SPR",3))))) p=current_path();
     fm_end();
     return p;
 }

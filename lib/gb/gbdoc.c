@@ -546,7 +546,9 @@ static void do_load(void)
 static void do_load(void)
 {
     char nm[11];
+#ifndef GBDOC_OWNED_IO
     unsigned int len;
+#endif
 #ifdef GB_AGON
     char old[11];
     memcpy(old,g_name,11);
@@ -561,6 +563,10 @@ static void do_load(void)
         return;
     }
 #endif
+#ifdef GBDOC_OWNED_IO
+    if (!g_doc->io(0)) set_name(old);         /* failed Open keeps the old document */
+    else g_dirty = 0;
+#else
 #ifdef GBUI_APPICON_PICKER
     len = gb_doc_stream_load();
 #else
@@ -574,6 +580,7 @@ static void do_load(void)
 #endif
     if (g_doc->on_open) g_doc->on_open(len);
     g_dirty = 0;
+#endif
 }
 #endif
 
@@ -590,7 +597,9 @@ static void do_save(void)
     if (g_name[8]==' ') { saved_ok=0; do_saveas(); return; }
 #endif
     unsigned int n  = g_doc->on_save();
-#ifdef GBUI_APPICON_PICKER
+#ifdef GBDOC_OWNED_IO
+    unsigned char ok = n && g_doc->io(1);
+#elif defined(GBUI_APPICON_PICKER)
     unsigned char ok = gb_doc_stream_save(n);
 #else
     unsigned char ok = gb_fs_save(g_doc->buf, n);

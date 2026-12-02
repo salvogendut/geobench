@@ -18,6 +18,7 @@ AGON_VIEWER := $(AGON_CARD)/GBENCH/VIEWER.APP
 AGON_FORM := $(AGON_CARD)/GBENCH/FORMREF.APP
 AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
 AGON_SHELL := $(AGON_CARD)/GBENCH/SHELL.APP
+AGON_ICONED := $(AGON_CARD)/GBENCH/ICONED.APP
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
 agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
@@ -27,7 +28,7 @@ $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	cp $< $@
 
 include kernel/agon/effects.mk
-AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 10:$(AGON_SHELL) $(AGON_EFFECT_GUESTS)
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
 $(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
 $(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
 	python3 $< $@ $(AGON_GUESTS)
@@ -47,6 +48,12 @@ $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefi
 	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6500 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
 	mkdir -p $(@D)
 	cp build/agon/SHELL.APP $@
+
+# Class 11: documents live in this slot's private RAM (apps/iconed/agon_doc.h).
+$(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gbwidgets.c lib/gb/gblib.s lib/gb/crt0.s
+	APP_ICON=apps/iconed/icon.asm APPDEFS='-DGB_AGON -DGBDOC_OWNED_IO' APP_CFLAGS='--max-allocs-per-node 100000' DATA_LOC=0x7000 GBWIN=0 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/iconed build/agon/ICONED.APP
+	mkdir -p $(@D)
+	cp build/agon/ICONED.APP $@
 
 $(AGON_NOTE): apps/notepad/main.c apps/notepad/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh lib/gb/gb.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/gbwin.c
 	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS=--opt-code-size DATA_LOC=0x6c00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
@@ -82,6 +89,9 @@ test-agon-resolution: agon
 .PHONY: test-agon-shell
 test-agon-shell: agon-vga
 	AGON_SHELL_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-iconed
+test-agon-iconed: agon-vga
+	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
 .PHONY: test-agon-effects
 test-agon-effects: agon-vga
 	AGON_EFFECTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)

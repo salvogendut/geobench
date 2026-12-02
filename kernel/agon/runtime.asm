@@ -202,6 +202,8 @@ guest_footer    ld a,(AG_FILEMODE)
                 cp 7
                 ld hl,guest_setup
                 jr z,footer
+                cp 11                 ; icon editor: fixed-size guest controls
+                jr z,footer
                 ld hl,fm_setup
                 jr footer
 unsupported     ld hl,no_handler

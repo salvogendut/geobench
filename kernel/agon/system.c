@@ -228,7 +228,7 @@ u8 sys_event(u8 key)
     }
     clock_read(0);
     if (page==CLOCK && valid_time) agon_clock_tick(prefs.flags & SECONDS);
-    if (!key) return page==DESK && ((guest>=3 && guest<=7) || guest==10) ? 253 : 0;
+    if (!key) return page==DESK && ((guest>=3 && guest<=7) || guest>=10) ? 253 : 0;
     x=gb_mx(); y=gb_my();
     if (key==' ' && ag_mouse_y<8) {
         if(x<8 || (ag_bar_owner==BAR_SYSTEM && x>=10 && x<19)) {

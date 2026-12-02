@@ -440,6 +440,13 @@ typedef struct {
     unsigned char flags;
 #ifdef GB_AGON
     unsigned char (*validate)(const void *,unsigned int); /* before committing Open */
+#ifdef GBDOC_OWNED_IO
+    /* The app reads (save=0) or writes (save=1) the whole document itself,
+     * from gb_agon_doc_path(save); returns 1 when committed. Open restores
+     * the previous name on failure; Save marks the document clean only on
+     * success. buf is not filled or written by the framework. */
+    unsigned char (*io)(unsigned char save);
+#endif
 #endif
 } gb_doc_t;
 #define GB_DOC_LOAD_NOCONFIRM 0x01

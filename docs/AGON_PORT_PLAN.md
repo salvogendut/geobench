@@ -88,7 +88,16 @@ CPC Calculator) keep their IST icon. Agon builds embed only the four-colour
 icon. The VDP could show the 16-colour codec-7 variant, but no Agon app ships
 one yet.
 
-Next editor milestone: [ICONED port handover and acceptance tests](AGON_ICONED_HANDOVER.md).
+**M5 ICONED:** Files opens `.IST` sets and 66-byte `.SPR` cursors in the
+shared editor (window class 11). The open document lives in that guest
+slot's private user RAM, so a whole set never has to fit beside the code;
+Open validates every slot before replacing the current document. Save
+writes and verifies a create-new `GBICON.TMP`, then publishes it with a
+backup; `/GBENCH/DEFAULT.IST` is refused. The canvas outline is a 1-pixel
+VDP line so the outer icon columns stay visible. `.APP` icons stay
+read-only until APP identity is resolved; see the
+[handover](AGON_ICONED_HANDOVER.md). `make test-agon-iconed` checks both
+display modes; repeat the save and reopen on a spare physical SD.
 
 **M4 appearance and M7 savers:** `DESKFX.MOD` loads the portable artwork
 and renders the Settings pages. Window redraws reuse VDP bitmaps instead

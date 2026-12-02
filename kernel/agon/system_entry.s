@@ -58,6 +58,8 @@ _ag_worker_stop::
         jp _ag_publish
         jp _ws_path_changed
         jp _ws_path_busy
+        .globl _ag_doc_path
+        jp _ag_doc_path         ; a08a: picked Open file / Save target (class 11)
 select_handle:
         ld (_ag_handle),a
         ret

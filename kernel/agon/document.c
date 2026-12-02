@@ -67,9 +67,18 @@ static u8 validchar(u8 c)
            c=='_' || c=='-';
 }
 
+/* Text documents are TXT. The icon editor (class 11) writes only the type it
+ * opened: a cursor stays SPR and anything else, including New, is an IST. */
+static const char *doc_ext(void)
+{
+    if (mode!=11) return "TXT";
+    return memcmp(ag_name()+8,"SPR",3) ? "IST" : "SPR";
+}
+
 static u8 leaf(char *out,const char *raw)
 {
     u8 i,n=0;
+    const char *ext=doc_ext();
     for (i=0;i<8 && raw[i]!=' ';i++) {
         if (!validchar(raw[i])) return 0;
         out[n++]=raw[i];
@@ -79,7 +88,7 @@ static u8 leaf(char *out,const char *raw)
     for (i=8;i<11;i++) {
         char c=raw[i];
         if (c>='a' && c<='z') c-=32;
-        if (c!="TXT"[i-8]) return 0;
+        if (c!=ext[i-8]) return 0;
         out[n++]=c;
     }
     out[n]=0; return 1;
@@ -174,16 +183,28 @@ static u8 replace(void)
     ag_delete(tmp); return 0;
 }
 
-u8 ag_doc_save(const void *buf,unsigned n)
+/* The file chosen by Open, or the Save target: the picked folder plus the
+ * prompted name, otherwise the current document. Consumes the pick, so a
+ * cancelled or failed operation falls back to the unchanged document path.
+ * Class 11 performs its own bounded I/O against this path. */
+char *ag_doc_path(u8 save)
 {
     char name[13];
-    u8 ok=!memcmp(ag_name()+8,"TXT",3);
+    u8 ok=1;
+    if (picked) {
+        if (save) ok=leaf(name,ag_name()) && ag_join(pathbuf,folder,name);
+    } else if (*ag_path()) strcpy(pathbuf,ag_path()); else ok=0;
+    picked=0;
+    return ok ? pathbuf : 0;
+}
+
+u8 ag_doc_save(const void *buf,unsigned n)
+{
+    char *path;
     if(mode!=3 && mode!=5) return 0;
     save_buf=buf; save_len=n;
-    if (picked) ok=leaf(name,ag_name()) && ag_join(pathbuf,folder,name);
-    else if (*ag_path()) strcpy(pathbuf,ag_path()); else ok=0;
-    picked=0;
-    if (ok && n<=4096 && replace()) {
+    path=ag_doc_path(1);
+    if (path && !memcmp(ag_name()+8,"TXT",3) && n<=4096 && replace()) {
         strcpy(ag_path(),pathbuf);
         if(mode==5) ws_path_changed(folder);
         return 1;
@@ -225,7 +246,8 @@ char *ag_filename(const char *caption,u8 text)
 {
     u8 k,n=0;
     char *dot;
-    const char *ext=text==2?".PIC":".TXT";
+    char ext[5];
+    ext[0]='.'; strcpy(ext+1,text==2?"PIC":doc_ext());
     ag_panel(18,82,44,32); gb_textbw(20,85,caption);
     gb_frame(20,96,38,14,2);
     NAME[0]=0;

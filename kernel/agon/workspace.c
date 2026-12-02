@@ -151,14 +151,16 @@ void ws_request_app(const char *name)
 void ws_request_doc(const char *name)
 {
     launch=ws_document(name);
-    want=!memcmp(name,"NOTEPAD APP",11) ? 3 : !memcmp(name,"VIEWER  APP",11) ? 6 : 2;
+    want=!memcmp(name,"NOTEPAD APP",11) ? 3 : !memcmp(name,"VIEWER  APP",11) ? 6 :
+         !memcmp(name,"ICONED  APP",11) ? 11 : 2;
 }
 
 static void open_requested(void)
 {
     u8 id, old=slot, kind, expected=want;
     const char *app=expected==5 ? "/GBENCH/FILEMGR.APP" : expected==3 ? "/GBENCH/NOTEPAD.APP" :
-                    expected==2 ? "/GBENCH/PICVIEW.APP" : expected==6 ? "/GBENCH/VIEWER.APP" : launch;
+                    expected==2 ? "/GBENCH/PICVIEW.APP" : expected==6 ? "/GBENCH/VIEWER.APP" :
+                    expected==11 ? "/GBENCH/ICONED.APP" : launch;
     want=0;
     if(expected==8) { if(launch) sys_saver_file(launch); else ws_error(); return; }
     if (count>=MAX_GUESTS) { gb_textbw(1,232,"Close a window first (3 open)"); return; }
@@ -174,7 +176,7 @@ static void open_requested(void)
     }
     guests[old].rect=live; guests[old].base=ag_ybase; guests[old].hhi=ag_hhi; ws_store(old);
     kind=ag_load(app);
-    if ((kind>7 && kind!=10) || (expected!=1 && kind!=(expected==5?1:expected)) ||
+    if ((kind>7 && kind<10) || (expected!=1 && kind!=(expected==5?1:expected)) ||
         (expected==1 && kind==2)) { ws_fetch(old); ws_error(); return; }
     guests[id].kind=kind; guests[id].base=guests[id].hhi=0;
     if(kind==1) strcpy(guests[id].path,"/");

@@ -346,6 +346,22 @@ job; `exit` closes Shell. Space types a space, Shift+Space clicks, and
 Ctrl-P/Ctrl-N recall commands. Use `make test-agon-shell` with the same
 host options as `test-agon` to check both display modes on a scratch card.
 
+Double-click an `.IST` icon set or an `.SPR` cursor in Files to edit it in
+**ICONED** (or open `GBENCH/ICONED.APP` and use **File > Open**). Pick a pen
+on the right and click a cell to paint; **UNDO** reverts the last cell (press
+it again to redo). The arrows step through the icons of a set, and each icon
+keeps its edits until you save. Cursors use the Agon 66-byte format: white
+outline, red fill, and **T** marks the transparent pen; the hotspot is kept.
+**File > Save As** keeps the document's extension. **Save** writes a
+verified sibling copy first, then replaces the file; if `GBICON.TMP` or
+`GBICON.BAK` is left over, Save refuses until you inspect and remove it.
+`/GBENCH/DEFAULT.IST` is protected because GEOBENCH checks it at startup:
+for a custom set, copy `REFINED.IST` to a new name, edit it, then select it in
+Settings. `.APP` icons are not editable on Agon yet, because changing one
+alters the app's `AGON.CAT` fingerprint and stops it launching. Run
+`make test-agon-iconed` (same host options as `test-agon`) to check both
+display modes on a scratch card.
+
 Open **GBENCH/XAOS.APP** to explore the Mandelbrot set. Click to recenter,
 use **+** or **-** to zoom and **R** to reset. A render continues while you
 browse Files (**Ctrl+W** to switch). **File > Save As** saves a small

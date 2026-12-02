@@ -1343,6 +1343,7 @@ static void open_entry(const char *name)
     if (ext_is(e,'A','P','P')) gb_wm_open(e);
     else if (ext_is(e,'T','X','T')) gb_wm_launch_as("NOTEPAD APP");
     else if (ext_is(e,'P','I','C')) gb_wm_launch_as("VIEWER  APP");
+    else if (ext_is(e,'I','S','T') || ext_is(e,'S','P','R')) gb_wm_launch_as("ICONED  APP");
 #else
     if (ext_is(e, 'A', 'P', 'P') || ext_is(e, 'S', 'A', 'V'))
         gb_wm_open(e);                          /* #234: run the app/screensaver image itself */

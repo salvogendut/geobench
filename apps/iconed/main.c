@@ -64,6 +64,7 @@
    this area. Keeping an open document here lets a parent repaint corrupt it. The
    persistent copy lives in one borrowed app-pool page and is moved through this
    buffer only while an operation is active. */
+#ifndef GB_AGON
 #define BUFSZ     7168
 #define buf       ((unsigned char *)0x2200)
 #define APP_NPAGES    (*(volatile unsigned char *)0x1437)
@@ -76,11 +77,12 @@
 #define FS_XFLAGS     (*(volatile unsigned char *)0x144F)
 #define KCFG_ICONNAME ((volatile unsigned char *)0x1202)
 #define FS_BOOT_DRIVE (*(volatile unsigned char *)0x1336)
+#endif
 #define CUR_W     4            /* cursor: 4 bytes/row x 16 rows, phase = 64 bytes */
 #define CUR_H     16
 #define PHASE     64
-#ifdef GB_MSX2
-#define CURSOR_LEN 66          /* MSX2: V9938 hardware sprite (hotspot + 2 planes) */
+#if defined(GB_MSX2) || defined(GB_AGON)
+#define CURSOR_LEN 66          /* MSX2/Agon: hotspot + outline and fill planes */
 #define CURSOR_FILE_MAX CURSOR_LEN
 #else
 #define CURSOR_LEN 256         /* CPC: 2 interleaved, pre-shifted masked phases */
@@ -126,7 +128,9 @@ static unsigned char stream_save_ok;
 static unsigned char canvas_y, canvas_x;
 static unsigned int canvas_pos;
 static unsigned char canvas_repeat;
-#ifdef GB_PCW
+#ifdef GB_AGON
+static unsigned char canvas_pen;
+#elif defined(GB_PCW)
 static const unsigned char canvas_solid[4] = { 0x55, 0xFF, 0x00, 0xAA };
 #elif defined(GB_MSX2)
 static const unsigned char canvas_solid[4] = { 0x00, 0x55, 0xAA, 0xFF };
@@ -186,6 +190,18 @@ static void gset(unsigned char y, unsigned char x, unsigned char pen)
 
 /* ---- persistent document page --------------------------------------------- */
 
+#ifdef GB_AGON
+#include "agon_doc.h"
+
+static void adopt_document(unsigned int len)
+{
+    filelen = len;
+    mode = M_NONE;
+    if (!len || len > BUFSZ) return;
+    doc_write(0, len);
+    sniff();
+}
+#else
 static unsigned char alloc_doc_page(void)
 {
     unsigned char i;
@@ -240,6 +256,7 @@ static void adopt_document(unsigned int len)
     doc_write(0, len);
     sniff();
 }
+#endif
 
 #ifdef GBUI_APPICON_PICKER
 /* Applications can occupy nearly their full 16 KiB page, while ICONED's shared
@@ -401,6 +418,7 @@ static void encode_icon(unsigned char k)   /* current grid -> buf at icon k */
     doc_write(icon_off, (unsigned int)icon_wb * icon_h);
 }
 
+#ifndef GB_AGON
 static void decode_app_icon(unsigned char k)
 {
     unsigned char y, bx, i, b;
@@ -515,9 +533,10 @@ static unsigned char sniff_app(void)
     decode_app_icon(0);
     return 1;
 }
+#endif
 
 /* ---- .SPR cursor ----------------------------------------------------------- */
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON)
 /* MSX2: a 66-byte V9938 hardware-sprite cursor - +0/+1 hotspot, +2..33 outline
  * plane, +34..65 fill plane. Each plane is a 16x16 pattern: 16 bytes for the left
  * 8-px column (rows 0..15, bit7 = leftmost), then 16 for the right. Grid convention
@@ -642,8 +661,10 @@ static void sniff(void)
         mode = M_ICON; count = buf[5]; idx = 0;
         if (count == 0) { mode = M_NONE; return; }
         decode_icon(0);
+#ifndef GB_AGON
     } else if (sniff_app()) {
         return;
+#endif
     } else if (filelen >= CURSOR_LEN && filelen <= CURSOR_FILE_MAX) {
         mode = M_CURSOR; count = 1; idx = 0;
         decode_cursor();
@@ -693,6 +714,26 @@ static void native_solid(unsigned char x, unsigned char y, unsigned char w,
 
 static void draw_canvas(void)
 {
+#ifdef GB_AGON
+    /* Clear the largest canvas and its outline: slots in one set differ in
+       size. draw() repaints the palette column afterwards. */
+    gb_fill(CANVAS_X, (unsigned char)(CANVAS_Y0 - 1), APPICON_WB * 4 + 1,
+            APPICON_H * CELL_H + 2, 0);
+    if (mode == M_NONE) { gb_text(CANVAS_X, CANVAS_Y0, "Empty - File>Open"); return; }
+    /* One fill per run of equal pens. Statics keep SDCC from carrying loop
+       state across the drawing ABI (see the staging note below). */
+    for (canvas_y = 0; canvas_y < gh; canvas_y++)
+        for (canvas_x = 0; canvas_x < gw; canvas_x += canvas_repeat) {
+            canvas_pen = gget(canvas_y, canvas_x);
+            for (canvas_repeat = 1; canvas_x + canvas_repeat < gw
+                 && gget(canvas_y, (unsigned char)(canvas_x + canvas_repeat)) == canvas_pen;
+                 canvas_repeat++) ;
+            gb_fill((unsigned char)(CANVAS_X + canvas_x),
+                    (unsigned char)(CANVAS_Y0 + canvas_y * CELL_H),
+                    canvas_repeat, CELL_H, canvas_pen);
+        }
+    canvas_outline(CANVAS_X, CANVAS_Y0, gw, (unsigned char)(gh * CELL_H));
+#else
     if (mode == M_NONE) { gb_text(CANVAS_X, CANVAS_Y0, "Empty - File>Load"); return; }
 #ifdef GB_MSX2
     if (native_app_icon()) {
@@ -726,6 +767,7 @@ static void draw_canvas(void)
     gb_restorerect(CANVAS_X, CANVAS_Y0, gw,
                    (unsigned char)(gh * CELL_H), buf);
     gb_frame(CANVAS_X, CANVAS_Y0, gw, gh * CELL_H, 2);
+#endif
 }
 
 static void draw_swatch(unsigned char pen, unsigned char x,
@@ -791,7 +833,9 @@ static void draw_preview(void)
         return;
     }
 #endif
-#if !defined(GB_MSX2) && !defined(GB_PCW)
+#ifdef GB_AGON
+    preview_show(px, py);
+#elif !defined(GB_MSX2) && !defined(GB_PCW)
     {
         unsigned int i, length = (unsigned int)wbytes * gh;
 
@@ -862,11 +906,18 @@ static void draw_undo(void)
 
 static void status_line(void)
 {
+#ifdef GB_AGON
+    /* Agon I/O completes within the File action that started it. */
+    gb_fill(win_x + 1, win_y + winh - 12, winw - 2, 10, 0);
+    gb_text(win_x + 1, win_y + winh - 11,
+            save_active ? "Saving..." : "Pick a pen, click to paint");
+#else
     unsigned char busy = gb_doc_busy();
     gb_fill(win_x + 1, win_y + winh - 12, winw - 2, 10, 0);
     gb_text(win_x + 1, win_y + winh - 11,
             busy == 1 ? "Loading..." :
             (busy == 2 || save_active) ? "Saving..." : "Pick a pen, click to paint");
+#endif
 }
 
 static void draw(void)            /* content only; the WM drew the frame/title (#146) */
@@ -919,7 +970,11 @@ static const char *win_title(void)
  * gb_doc stages a .IST set, icon-bearing .APP, or .SPR cursor in buf. The hooks
  * immediately move it to the borrowed document page; Save copies it back just
  * before the framework writes it. */
+#ifdef GB_AGON
+static const char *const ie_exts[] = { "IST", "SPR", 0 };
+#else
 static const char *const ie_exts[] = { "IST", "SPR", "APP", 0 };
+#endif
 
 /* ie_new: a blank single 24x24 icon set (GBIS v2) so New gives something to draw. */
 static void ie_new(void)
@@ -960,16 +1015,19 @@ static unsigned int ie_save(void)
     status_line();
     gb_curshow();
     if (mode == M_ICON) encode_icon(idx);
+#ifndef GB_AGON
     else if (mode == M_APP) encode_app_icon(idx);
+#endif
     else encode_cursor();
-#ifdef GBUI_APPICON_PICKER
-    return filelen;
+#if defined(GBUI_APPICON_PICKER) || defined(GB_AGON)
+    return filelen;                 /* saved straight from the document page */
 #else
     doc_read(0, filelen);
     return filelen;
 #endif
 }
 
+#ifndef GB_AGON
 static unsigned char active_icon_set(void)
 {
     const char *name = gb_doc_name();
@@ -980,6 +1038,7 @@ static unsigned char active_icon_set(void)
         if ((unsigned char)name[i] != KCFG_ICONNAME[i]) return 0;
     return 1;
 }
+#endif
 
 static void ie_saved(void)
 {
@@ -987,6 +1046,9 @@ static void ie_saved(void)
     save_title_repaint = 1;
     gb_curhide();
     status_line();
+#ifdef GB_AGON
+    /* Settings applies a saved set; Agon has no live icon-set reload. */
+#else
 #ifdef GBUI_APPICON_PICKER
     if (stream_save_ok && active_icon_set()) {
 #else
@@ -998,6 +1060,7 @@ static void ie_saved(void)
         gb_reload();
         icons_reloaded = 1;
     }
+#endif
     gb_curshow();
 }
 
@@ -1008,6 +1071,7 @@ static void recalc_origin(void)
     oy = (unsigned char)(win_y + (winh - WIN_H) / 2);
 }
 
+#ifndef GB_AGON
 /* ie_fullscreen: View > Fullscreen - cover the screen (grid + panel recenter) and back. */
 static void ie_fullscreen(unsigned char on)
 {
@@ -1016,11 +1080,19 @@ static void ie_fullscreen(unsigned char on)
     gb_wm_damage(0, 8, GB_COLS, GB_LINES - 8); /* repaint ONCE in on_frame, clipped to the toggle area;
                                      repainting here too double-paints (the flicker, #153) */
 }
+#endif
 
+#ifdef GB_AGON
+static const gb_doc_t iedoc = {
+    (char *)buf, BUFSZ, ie_new, ie_open, ie_save, ie_saved, 0, 0, 0, ie_exts,
+    0, 0, 0, 0, 0, 0, 0, ie_io
+};
+#else
 static const gb_doc_t iedoc = {
     buf, BUFSZ, ie_new, ie_open, ie_save, ie_saved, 0, 0, 0, ie_exts,
     0, 0, ie_fullscreen, 0, 0
 };
+#endif
 
 /* ---- WM callbacks ----------------------------------------------------------- */
 
@@ -1072,12 +1144,20 @@ static void do_undo(void)
 
 static void switch_icon(unsigned char next)
 {
+#ifdef GB_AGON
+    encode_icon(idx);
+#else
     if (mode == M_APP) encode_app_icon(idx);
     else               encode_icon(idx);
+#endif
     if (next) idx = (idx + 1 == count) ? 0 : idx + 1;
     else      idx = (idx == 0) ? count - 1 : idx - 1;
+#ifdef GB_AGON
+    decode_icon(idx);
+#else
     if (mode == M_APP) decode_app_icon(idx);
     else               decode_icon(idx);
+#endif
     gb_curhide();
     draw();
     gb_curshow();
@@ -1086,7 +1166,9 @@ static void switch_icon(unsigned char next)
 /* on_frame (#146): the WM handled close/drag; run the menu framework. */
 static void ie_frame(void)
 {
+#ifndef GB_AGON
     unsigned char doc_result, was_busy, busy;
+#endif
     sync_rect();
     win_title();                                      /* keep wtitle fresh for the WM title */
     if (pressed_btn != BTN_NONE) {
@@ -1096,6 +1178,13 @@ static void ie_frame(void)
         draw_undo();
         gb_curshow();
     }
+#ifdef GB_AGON
+    if (gb_doc_frame()) {                      /* a File action or dialog ran */
+        save_title_repaint = 0;
+        win_title();
+        gb_restore_parent();
+    }
+#else
     was_busy = gb_doc_busy();
     doc_result = gb_doc_frame();
     if (doc_result) {
@@ -1122,18 +1211,24 @@ static void ie_frame(void)
         }
         return;
     }
+#endif
 }
 
 /* on_close (#146): offer to save, then close (or repaint on cancel). */
 static void ie_close(void)
 {
     if (gb_doc_close()) {
+#ifdef GB_AGON
+        preview_release();
+#else
         release_doc_page();
+#endif
         gb_wm_close();
     }
     else gb_restore_parent();
 }
 
+#ifndef GB_AGON
 /* on_drag (#146): a title-bar press -> move the window. */
 static void ie_drag(void)
 {
@@ -1143,6 +1238,7 @@ static void ie_drag(void)
         gb_restore_parent();
     }
 }
+#endif
 
 /* on_click (#146): a content press - canvas paint, palette, Prev/Next, or UNDO. */
 static void ie_click(void)
@@ -1214,7 +1310,9 @@ static void ie_proc(void)
         case GB_MSG_CLICK: ie_click(); break;
         case GB_MSG_FRAME: ie_frame(); break;
         case GB_MSG_CLOSE: ie_close(); break;
+#ifndef GB_AGON
         case GB_MSG_DRAG:  ie_drag();  break;
+#endif
         case GB_MSG_MENU:
         case GB_MSG_DROP:  on_menu();  break;
     }
@@ -1231,7 +1329,10 @@ void main(void)
 
     gb_wm_managed(&iemw);                    /* register FIRST (no draw): captures our file arg */
     gb_doc(&iedoc);                          /* standard File menu; adopts the launch name */
-#ifdef GBDOC_BOUNDED_IO
+#ifdef GB_AGON
+    mode = M_NONE;
+    if (*gb_agon_path()) (void)ie_io(0);      /* opened from Files with a document */
+#elif defined(GBDOC_BOUNDED_IO)
     mode = M_NONE;
     gb_doc_startup_load();
 #elif defined(GBUI_APPICON_PICKER)
