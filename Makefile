@@ -146,7 +146,7 @@ $(AGON_PREVIEW): kernel/agon/picview/main.c Makefile tools/build_capp.sh tools/b
 	mkdir -p $(@D)
 	cp build/agon/PICVIEW.RAW $@
 
-$(AGON_FM): apps/filemgr/main.c Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbwin.c lib/gb/gbdoc.c lib/gb/gbscroll.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
+$(AGON_FM): apps/filemgr/main.c lib/gb/gbap.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbwin.c lib/gb/gbdoc.c lib/gb/gbscroll.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
 	APPDEFS=-DGB_AGON APP_CFLAGS=--opt-code-size DATA_LOC=0x7700 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
 	mkdir -p $(@D)
 	cp build/agon/FILEMGR.RAW $@
@@ -210,11 +210,16 @@ build/agon/test_saver_screen: tools/test_agon_saver_screen.c kernel/agon/saver_s
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 $^ -o $@
 
+build/agon/test_gbap: tools/test_gbap.c lib/gb/gbap.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall $< -o $@
+
 build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window.c lib/gb/gb.h
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap
+	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
 	build/agon/test_glyphs
 	build/agon/test_saver_screen
 	build/agon/test_window

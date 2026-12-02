@@ -17,6 +17,7 @@
 #ifdef GB_AGON
 #include "agon_viewport.h"
 #include "gbagon.h"
+#include "gbap.h"
 #endif
 #include <string.h>
 
@@ -749,10 +750,6 @@ static struct { unsigned char vdu[3], id, bank; } appicon_select = { {23, 27, 0x
 static struct { unsigned char vdu[3]; unsigned int w, h; unsigned char rgba2222; } appicon_create = {
     {23, 27, 0x21}, APPICON_WB * 4, 0, 1 };
 static struct { unsigned char vdu[3]; unsigned int x, y; } appicon_plot = { {23, 27, 3}, 0, 0 };
-/* Bytes 3..14 of a v1 header, and a v2 directory's codec-1 fallback entry. */
-static const unsigned char appicon_v1[] = {
-    'G', 'B', 'A', 'P', 1, APPICON_MODE1, APPICON_WB, APPICON_H, 0, 1, APPICON_OFF, 0 };
-static const unsigned char appicon_v2[] = { APPICON_MODE1, APPICON_WB, APPICON_H, 0, 0, 1 };
 
 static void appicon_send(const void *p, unsigned int n) __naked
 {
@@ -780,14 +777,9 @@ static unsigned char appicon_read(unsigned char raw)
     gb_sd_select(h);
     got = gb_sd_read(d, APPICON_READ);
     gb_sd_close(h);
-    if (got < APPICON_OFF || d[0] != 0xC3 || memcmp(d + 3, appicon_v1, 4)) return 0;
-    if (!memcmp(d + 7, appicon_v1 + 4, 8)) appicon_off = APPICON_OFF;
-    else if (d[7] == 2 && d[8] && d[8] <= 2 && d[9] == 8 && d[12] == APPICON_OFF && !d[13]
-             && !memcmp(d + APPICON_OFF, appicon_v2, sizeof appicon_v2)) {
-        appicon_off = *(unsigned int *)(d + APPICON_OFF + 6);
-        if (appicon_off + APPICON_LEN > *(unsigned int *)(d + 10)) return 0;
-    } else return 0;
-    return (unsigned char)(appicon_off + APPICON_LEN <= got);
+    /* Only the bytes actually read are trusted; the rest still hold the path. */
+    appicon_off = gbap_bitmap(d, got, 0);
+    return (unsigned char)(appicon_off != 0);
 }
 
 /* Define the selected id/bank from `rows` icon rows starting at `row`, with the
