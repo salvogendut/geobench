@@ -313,11 +313,16 @@ Paste never overwrites an existing file. Use **M** to open the menu from
 the keyboard, or **O/N/R/C/P** for New window/New folder/Rename/Copy/Paste.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
+A picture opens at normal size in a window that fits it, moved up or left
+if needed. Only a picture larger than the desktop needs scrollbars, and only
+in the direction that doesn't fit. Resizing the window afterwards is up to you.
 Use the boxed **+** and **-** or the keyboard to choose half, normal,
 double or quadruple size. Use the left and bottom scrollbars to pan;
 with the keyboard pointer, **Space** clicks the track. Each picture window
 keeps its own zoom and scroll position. **File > Open** changes the picture
-in that window. You can also launch `GBENCH/VIEWER.APP` directly.
+in that window and fits the window to it. You can also launch
+`GBENCH/VIEWER.APP` directly. `make test-agon-viewer` checks the fitting at
+both resolutions.
 For a fit-to-window preview instead, select the picture in Files and use
 **File > Quick preview** or press **Q**.
 

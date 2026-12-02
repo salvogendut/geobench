@@ -5,9 +5,10 @@
         jp _win_open
         jp _win_click
         jp _win_close
-        .globl _win_fill16, _win_backdrop
+        .globl _win_fill16, _win_backdrop, _win_place
         jp _win_fill16
         jp _win_backdrop
+        jp _win_place           ; 0912: move/resize the active window, 0 if refused
 _win_send::
         ld b,d
         ld c,e

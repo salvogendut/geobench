@@ -23,6 +23,7 @@ static u8 pending[7], allocated[7], current, selected;
  * pointer[id]: that save-under holds a copy of the pointer. */
 static u8 visible = 1, drawn = 1, pointer[7], ghosts;
 static u8 timeout;
+static unsigned sends;
 
 static void execute(void)
 {
@@ -49,6 +50,7 @@ static void submit(u8 op, u8 id)
 void win_send(const void *packet, unsigned len)
 {
     const u8 *p = packet, *end = p+len;
+    ++sends;
     while (p < end) {
         if (p[0] == 18) { p += 3; continue; }       /* GCOL: drag outline */
         if (p[0] == 25) { p += 6; continue; }       /* PLOT: grab corners, outline */
@@ -121,6 +123,23 @@ static void run(u8 defer)
     assert(win_click()==4 && live.w==159 && AG_HEIGHT16(live.h)==463);
     gesture_x=158; ag_mouse_y=470; dest_x=39; dest_y=107;
     assert(win_click()==4 && live.w==40 && live.h==100 && !ag_hhi);
+    /* The Viewer sizes its window to a picture (#512): a 640x480 window
+     * taller than 255 lines keeps its 16-bit height and physical top. */
+    {
+        AgBox fit={9,67,17,333}, bad[]={{9,9,17,100},{9,67,7,100},{100,60,17,100},{9,67,140,333}};
+        u8 i;
+        for (i=0;i<sizeof bad/sizeof *bad;i++) {   /* below min, bar, right, footer */
+            sends=0;
+            assert(!win_place(&bad[i]) && !sends && live.w==40);
+        }
+        assert(win_place(&fit) && current==1);
+        assert(live.x==9 && live.w==67 && AG_PHYS_Y(live.y)==17 && AG_HEIGHT16(live.h)==333);
+        ag_vga=0;                                   /* 320x240: the whole workspace */
+        fit=(AgBox){0,79,8,223};
+        assert(win_place(&fit) && AG_PHYS_Y(live.y)==8 && AG_HEIGHT16(live.h)==223 && !ag_hhi);
+        fit.x=1; assert(!win_place(&fit));
+        ag_vga=1;
+    }
     /* Every save-under was grabbed with the pointer off screen, and the
      * pointer is back on once the queue has run. */
     win_sync();
@@ -135,6 +154,6 @@ int main(void)
 {
     run(0);                       /* Fab: each queued command runs at once */
     run(1);                       /* board: the queue runs at the next frame */
-    puts("Agon windows: pointer-free save-unders, delayed VDP plots on dismiss, move and timeout OK");
+    puts("Agon windows: pointer-free save-unders, placement, delayed VDP plots on dismiss, move and timeout OK");
     return 0;
 }

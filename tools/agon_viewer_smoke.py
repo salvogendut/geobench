@@ -1,0 +1,189 @@
+"""Viewer windows fit the picture at 1:1 (#512): run inside the Fab harness
+(make test-agon-viewer), on its disposable card only.
+
+Each fixture opens from Files at 320x240 and 640x480. The expected window
+follows the issue: at 1:1, the picture's own size plus the Viewer's chrome,
+at least the minimum window. Only a dimension that can't fit the workspace is
+clamped and scrolls, and the window moves up or left only as far as it must.
+The checks read the title, the close gadget, the picture's pixels at the
+expected view origin (a vertical scrollbar would shift it) and whether the
+horizontal scrollbar strip is drawn. Coordinates are native pixels."""
+from functools import reduce
+from operator import xor
+from struct import pack
+import time
+from PIL import Image
+
+CORNER = (9, 17)                 # the Viewer's registered top-left
+CHROME_W, CHROME_H = 3, 33       # frame and gap columns; title, zoom row lines
+MIN_W, MIN_H, SB_W = 30, 72, 3
+# name, width, height, GBPC mode
+FIXTURES = (("SMALL.PIC", 40, 20, 1), ("ODD.PIC", 113, 77, 1), ("TALL.PIC", 150, 300, 1),
+            ("WIDE.PIC", 400, 60, 7), ("HUGE.PIC", 512, 512, 1))
+
+
+def pen(x, y, mode):
+    return (x + 3 * y + (x // 17) ^ (y // 13)) % (16 if mode == 7 else 4)
+
+
+def fixture(path, w, h, mode):
+    raw = bytearray(b"GBPC" + bytes((2, mode)) + pack("<HH", w, h) + bytes((1, 26, 0, 6)))
+    ppb = 2 if mode == 7 else 4
+    for y in range(h):
+        for x in range(0, w, ppb):
+            b = 0
+            for i in range(ppb):
+                p = pen(x + i, y, mode) if x + i < w else 0
+                if mode == 1:
+                    b |= (p & 1) << (7 - i) | (p >> 1) << (3 - i)
+                else:
+                    b = (b << (8 // ppb)) | p
+            raw.append(b)
+    path.write_bytes(raw)
+
+
+def fitted(w, h, vga, corner=CORNER):
+    """The window the issue asks for: (x, y, w, h, vertical scrollbar)."""
+    right, bottom = (159, 471) if vga else (79, 231)
+    wh = max(h + CHROME_H, MIN_H)
+    vsb = wh > bottom - 8
+    if vsb:
+        wh = bottom - 8
+    ww = min(max((w + 3) // 4 + CHROME_W + (SB_W if vsb else 0), MIN_W), right)
+    return min(corner[0], right - ww), min(corner[1], bottom - wh), ww, wh, vsb
+
+
+def config(vga):
+    s = bytes((0, 3, 2 if vga else 0, 0, 0, 0, 0, 0, 0, 0, 0,
+               4, 15, 0, 9, 64, 4, 15, 2, 120, 0, 2, 10))
+    return b"GBA2" + s + bytes([reduce(xor, s, 0xa5)])
+
+
+def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches):
+    from agon_effects_smoke import exit_to_mos
+    folder = sd / "VFIT"
+    folder.mkdir()
+    for name, w, h, mode in FIXTURES:
+        fixture(folder / name, w, h, mode)
+    cfg = sd / "GBENCH/AGON.CFG"
+    for vga in (False, True):
+        cfg.write_bytes(config(vga))
+        W, H = (640, 480) if vga else (320, 240)
+        mode_name = f"{W}x{H}"
+        rest = (0, H - 8)                 # the footer's left corner
+        pos = [16, 16]
+
+        def native(s):
+            return s.resize((W, H), Image.Resampling.NEAREST)
+
+        def has(s, x, y, text, selected=False, blue=False):
+            return matches(native(s).crop((x, y, x + 320, y + 240)), font, 0, 0, text,
+                           selected, blue)
+
+        def word(x, y, text, selected=False, blue=False):
+            return wait(lambda s: has(s, x, y, text, selected, blue),
+                        f"{mode_name}: missing {text!r} at {x},{y}", 30)
+
+        def point(x, y):
+            """Clamp at the top-left first: an app launch puts the pointer
+            back at (16,16), and a missed tap would make the position drift."""
+            move("Left", pos[0] // 8 + 3)
+            move("Up", pos[1] // 8 + 3)
+            for i, v in enumerate((x, y)):
+                k = ("Right", "Down")[i]
+                if v // 8:
+                    move(k, v // 8)
+                if v % 8:
+                    run("xdotool", "key", "--repeat", str(v % 8), "--delay", "60", k)
+                pos[i] = v
+
+        def parked(check, message):
+            """Park the pointer, then check. GEOBENCH drops arrow taps while it
+            builds a large bitmap, so park again until the check passes."""
+            for attempt in range(4):
+                point(*rest)
+                try:
+                    return wait(check, message, 15)
+                except AssertionError:
+                    if attempt == 3:
+                        raise
+
+        def cell(name):
+            def find(s):
+                return next(((x, y) for y in (64, 108, 152) for x in (48, 124, 200)
+                             if has(s, x, y, name, blue=True)), None)
+            return find(wait(find, f"{mode_name}: {name} missing from Files"))
+
+        def picture(s, vx, vy, dw, dh, w, mode, scale=1, sx=0, sy=0):
+            data = native(s).crop((vx, vy, vx + dw, vy + dh)).load()
+            colours = {}
+            for j in range(dh):
+                for i in range(dw):
+                    rgb = data[i, j]
+                    if colours.setdefault(pen(sx + int(i / scale), sy + int(j / scale), mode),
+                                          rgb) != rgb:
+                        return False
+            return len(set(colours.values())) >= (8 if mode == 7 else 4)
+
+        def viewer(name, w, h, mode, corner=CORNER):
+            """Check the fitted window; return its geometry."""
+            x, y, ww, wh, vsb = fitted(w, h, vga, corner)
+            view_w, view_h = ww - CHROME_W - (SB_W if vsb else 0), wh - CHROME_H
+            vx, vy = (x + ww - 1 - view_w) * 4, y + 15
+            hsb = (w + 3) // 4 > view_w
+            dw, dh = min(w, view_w * 4), min(h, view_h)
+            zoom_x = x + ww - 14
+            bar = ((vx // 4 - 1) * 4, y + wh - 13, zoom_x * 4 - 4, y + wh - 7)
+            what = f"{mode_name}: {name} ({w}x{h})"
+            point(*rest)
+            word((x + 1) * 4, y + 3, name, True)
+            wait(lambda s: close_matches(s, sd, (x + ww) * 4 - 12, y + 3, (W, H)),
+                 f"{what}: window not {ww} columns wide at column {x}", 30)
+            parked(lambda s: picture(s, vx, vy, dw, dh, w, mode),
+                   f"{what}: picture not shown at 1:1 from ({vx},{vy}), {dw}x{dh}")
+            strip = native(screen()).crop(bar)
+            assert (len(set(strip.getdata())) > 1) == hsb, \
+                f"{what}: horizontal scrollbar {'missing' if hsb else 'unexpected'}"
+            return x, y, ww, wh, vsb
+
+        launch()
+        word(40, 0, "System")
+        key("f")
+        word(36, 19, "SD:", True)
+        point(*(c + d for c, d in zip(cell("VFIT"), (16, -24))))
+        double_click()
+        word(36, 19, "SD:/VFIT", True)
+        for name, w, h, mode in FIXTURES:
+            point(*(c + d for c, d in zip(cell(name), (16, -24))))
+            double_click()
+            x, y, ww, wh, vsb = viewer(name, w, h, mode)
+            if name == "ODD.PIC":
+                # The fit is made once: zoom and File > Open still work.
+                zoom_x, zoom_y = x + ww - 14, y + wh - 17
+                point((zoom_x + 5) * 4 + 8, zoom_y + 8)
+                key("space")
+                vsb2 = 2 * h > wh - CHROME_H
+                view_w = ww - CHROME_W - (SB_W if vsb2 else 0)
+                vx = (x + ww - 1 - view_w) * 4
+                parked(lambda s: picture(s, vx, y + 15, min(2 * w, view_w * 4),
+                                         min(2 * h, wh - CHROME_H), w, mode, 2),
+                       f"{mode_name}: {name} did not zoom in its fitted window")
+                point(48, 3)
+                key("space")
+                key("1")
+                def row(s):
+                    return next((i + 1 for i in range(8)
+                                 if has(s, 56, 67 + 12 * i, f"{i + 1}  SMALL.PIC")), 0)
+                key(str(row(wait(row, f"{mode_name}: SMALL.PIC not offered by Open"))))
+                viewer("SMALL.PIC", 40, 20, 1, (x, y))
+            key("Escape")
+            word(36, 19, "SD:/VFIT", True)
+        key("Escape")
+        word(40, 0, "System")
+        exit_to_mos(key, wait)
+        print(f"Agon Viewer {mode_name}: small, odd-width, tall, wide and oversized pictures "
+              "open fitted at 1:1; zoom and File > Open still work", flush=True)
+    cfg.unlink()
+    for p in folder.iterdir():
+        p.unlink()
+    folder.rmdir()

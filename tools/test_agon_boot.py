@@ -349,6 +349,11 @@ def smoke(card, host):
                     (sd/"NOTE.TXT").unlink()
                     print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
                 return
+            if os.environ.get("AGON_VIEWER_FIT_ONLY"):
+                from agon_viewer_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
+                         move_keys,close_matches)
+                return
             if os.environ.get("AGON_POINTER_ONLY"):
                 from agon_pointer_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
@@ -558,16 +563,13 @@ def smoke(card, host):
                 wait_for(lambda s:not label_matches(region(s,0,0),font,40,0,"File"),
                          "VGA saver did not start",20)
                 key("Escape"); word(356,275,"SD:/GBENCH",True)
-                # Open PICS/1984.PIC from this moved Files window. Its source
-                # is taller than the viewport, so there is a left scrollbar.
+                # Open PICS/1984.PIC from this moved Files window. At 640x480 its
+                # window fits the whole 320x264 picture at 1:1 (#512): the
+                # bottom row, below scanline 255, shows without scrolling.
                 move_keys("Right",48); move_keys("Down",37); double_click()
                 word(356,275,"SD:",True)
                 move_keys("Right",10); double_click(); word(356,275,"SD:/PICS",True)
                 double_click(); word(40,20,"1984.PIC",True)
-                move_keys("Left",60); move_keys("Up",40)
-                grip_from_origin(); drag(39,31)
-                wait_for(lambda s:close_matches(s,sd,584,20,(640,480)),"Viewer did not enlarge")
-                # Operate the enlarged window's + button below scanline 255.
                 raw=(sd/"PICS/1984.PIC").read_bytes()
                 colours=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
                 def patch(left,top,scale,x,y,w,h):
@@ -575,29 +577,36 @@ def smoke(card, host):
                                  for sx in [(i-left)//scale]
                                  for b in [raw[14+80*((j-top)//scale)+sx//4]>>(3-sx%4)]
                                  for c in colours[((b>>4)&1)|((b&1)<<1)])
-                original=patch(44,32,1,200,260,32,16)
-                wait_for(lambda s:region(s,200,260).crop((0,0,32,16)).tobytes()==original,
-                         "enlarged Viewer did not show additional 1:1 rows",35)
-                move_keys("Left",4); move_keys("Up",1); key("space")
+                def whole(left,top):
+                    expected=patch(left,top,1,left,top,320,264)
+                    return lambda s:s.resize((640,480),Image.Resampling.NEAREST).crop(
+                        (left,top,left+320,top+264)).tobytes()==expected
+                shot=wait_for(lambda s:close_matches(s,sd,356,20,(640,480)) and whole(44,32)(s),
+                              "Viewer did not open 1984.PIC fitted at 1:1",35)
+                if os.environ.get("AGON_CAPTURE_DIR"):
+                    shot.save(folder/"agon-vga-viewer-fitted.png")
+                # Resize still works: enlarge from the fitted window's grip,
+                # then operate the + button below scanline 255.
+                move_keys("Left",60); move_keys("Up",40)
+                move_keys("Right",45); move_keys("Down",38)
+                for _ in range(5):
+                    run("xdotool","keydown","Down","sleep",".025","keyup","Down")
+                drag(28,18)
+                wait_for(lambda s:close_matches(s,sd,580,20,(640,480)),"Viewer did not enlarge")
+                move_keys("Left",3); key("space")
                 expected_patch=patch(56,32,2,420,305,48,32)
                 shot=wait_for(lambda s:region(s,420,305).crop((0,0,48,32)).tobytes()==expected_patch,
                               "enlarged Viewer bitmap or zoom button failed",35)
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     shot.save(folder/"agon-vga-viewer-enlarged.png")
                 key("minus")
-                move_keys("Right",4); move_keys("Down",1); drag(-39,-31)
-                wait_for(lambda s:close_matches(s,sd,272,20,(640,480)),"Viewer did not shrink")
-                move_keys("Left",36); move_keys("Up",24)
-                move_keys("Right",8); move_keys("Down",3); drag(40,32)
+                move_keys("Right",3); drag(-28,-18)
+                wait_for(lambda s:close_matches(s,sd,356,20,(640,480)),"Viewer did not shrink")
+                move_keys("Left",60); move_keys("Up",40)
+                move_keys("Right",8); move_keys("Down",3); drag(17,19)
                 move_keys("Up",40)  # clear the pointer sprite from the title
-                word(360,276,"1984.PIC",True)
-                raw=(sd/"PICS/1984.PIC").read_bytes()
-                colours=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
-                expected=bytes(c for y in range(120) for x in range(212)
-                               for v in [raw[14+80*y+x//4]>>(3-x%4)]
-                               for c in colours[((v>>4)&1)|((v&1)<<1)])
-                shot=wait_for(lambda s:region(s,376,288).crop((0,0,212,120)).tobytes()==expected,
-                              "VGA Viewer pixels wrapped or differ from the PIC")
+                word(176,172,"1984.PIC",True)
+                shot=wait_for(whole(180,184),"VGA Viewer pixels wrapped or differ from the PIC")
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     shot.save(folder/"agon-vga-viewer.png")
                 key("Escape"); word(356,275,"SD:/PICS",True)
@@ -662,14 +671,21 @@ def smoke(card, host):
                                 else: b=(b<<(8//ppb))|p
                             raw.append(b)
                     (folder/name).write_bytes(raw)
-                def check(name,w,h,mode,level,sx=0,sy=0):
+                from agon_viewer_smoke import fitted
+                def check(name,w,h,mode,level,sx=0,sy=0,win=None):
+                    # Each picture opens in a window fitted to it at 1:1 (#512);
+                    # zoom and scrolling then happen inside that window.
+                    x,y,ww,wh,_=win or fitted(w,h,False)
                     scale=2**(level-1)
-                    dh=min(133,int((h*scale)+.5))
-                    left=56 if h*scale>133 else 44
-                    dw=min(280-left,int(w*scale+.5))
+                    view_h=wh-33
+                    rows=int(h*scale+.5)
+                    view_w=ww-3-(3 if rows>view_h else 0)
+                    left=(x+ww-1-view_w)*4
+                    dh=min(view_h,rows)
+                    dw=min(view_w*4,int(w*scale+.5))
                     def matches(s):
-                        if not label_matches(s,font,40,20,name,True): return False
-                        crop=s.resize((320,240),Image.Resampling.NEAREST).crop((left,32,left+dw,32+dh))
+                        if not label_matches(s,font,(x+1)*4,y+3,name,True): return False
+                        crop=s.resize((320,240),Image.Resampling.NEAREST).crop((left,y+15,left+dw,y+15+dh))
                         colors={0:(0,0,170),1:(255,255,255),2:(0,0,0),3:(255,0,0)}
                         data=crop.load()
                         for i in range(dw*dh):
@@ -678,31 +694,40 @@ def smoke(card, host):
                             if colors.setdefault(p,rgb)!=rgb: return False
                         return len(set(colors.values()))>=(8 if mode==7 else 4)
                     wait_for(matches,f"Viewer: {name} at zoom {scale}, source ({sx},{sy})",35)
+                def to(x,y):
+                    at(x-x%8,y-y%8)
+                    for _ in range(x%8): tap_arrow("Right")
+                    for _ in range(y%8): tap_arrow("Down")
                 fixture("A.PIC",113,77,1); fixture("B.PIC",273,510,7); fixture("C.PIC",59,15,6)
                 (folder/"BAD.PIC").write_bytes((folder/"B.PIC").read_bytes()[:2000])
+                ax,ay,aw,ah,_=a=fitted(113,77,False)
                 key("f"); title("SD:"); at(64,40); double_click(); title("SD:/AAA")
                 at(144,40); double_click()
                 at(48,0); check("A.PIC",113,77,1,1)
                 key("minus"); check("A.PIC",113,77,1,0)
                 key("equal"); key("equal"); check("A.PIC",113,77,1,2)
-                at(256,176); key("space"); check("A.PIC",113,77,1,3)
-                at(216,176); key("space")  # far right of horizontal track
-                at(48,160); key("space"); at(48,0)
-                check("A.PIC",113,77,1,3,57,43)
+                zoom_x,zoom_y=ax+aw-14,ay+ah-17
+                to((zoom_x+5)*4+8,zoom_y+8); key("space"); check("A.PIC",113,77,1,3)
+                to((zoom_x-2)*4,zoom_y+7); key("space")  # last column of the horizontal track
+                to((ax+1)*4+4,ay+15+(ah-33)-1); key("space"); at(48,0)  # last line of the left track
+                a_end=(113-(aw-6),77-((ah-33+3)>>2))     # both scrolled to their ends at 4x
+                check("A.PIC",113,77,1,3,*a_end)
+                bx,by,bw,bh,_=fitted(273,510,False)
                 key("ctrl+w"); title("SD:/AAA"); at(224,40); key("space"); key("i")
-                at(48,160); key("space"); at(48,0)
-                check("B.PIC",273,510,7,1,0,377)
+                to((bx+1)*4+4,by+15+(bh-33)-1); key("space"); at(48,0)
+                check("B.PIC",273,510,7,1,0,510-(bh-33))
                 key("Escape"); title("SD:/AAA"); key("ctrl+w")
-                check("A.PIC",113,77,1,3,57,43)
+                check("A.PIC",113,77,1,3,*a_end)
                 key("space"); key("1"); pick_row(" C.PIC")
-                check("C.PIC",59,15,6,1)
+                c_win=fitted(59,15,False,(ax,ay))
+                check("C.PIC",59,15,6,1,win=c_win)
                 key("space"); key("1"); pick_row(" BAD.PIC")
-                filename(44,32,"Invalid picture")
+                filename((c_win[0]+2)*4,c_win[1]+15,"Invalid picture")
                 key("space"); key("1"); pick_row(" A.PIC"); check("A.PIC",113,77,1,1)
                 key("Escape"); title("SD:/AAA"); key("Escape")
                 for p in folder.iterdir(): p.unlink()
                 folder.rmdir(); at(16,16); same_screen(desktop)
-                print("Agon Viewer: four zoom levels, clipped scrolling, two windows and GBPC 1/6/7 OK",flush=True)
+                print("Agon Viewer: fitted 1:1 windows, four zoom levels, clipped scrolling, two windows and GBPC 1/6/7 OK",flush=True)
             if os.environ.get("AGON_VIEWER_ONLY"):
                 viewer()
                 return

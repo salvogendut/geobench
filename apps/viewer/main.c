@@ -778,6 +778,28 @@ static void v_click(void)
    tells the desktop to blank its top bar; we cover the WHOLE screen (so v_draw's blue fill
    paints over the WM's chrome) and centre the image. Off restores the exact prior window. */
 #ifdef GB_AGON
+/* Open a picture at 1:1 in a window that shows all of it (#512). Only a
+ * dimension that can't fit the workspace is clamped and scrolls. The window
+ * keeps its corner unless it has to move up or left to fit, and the bar and
+ * footer stay clear. Zoom, scroll and resize remain the user's afterwards. */
+static ag_box fit;
+static void fit_picture(void)
+{
+    unsigned char vsb = 0, right = ag_vga ? 159 : 79;
+    unsigned bottom = ag_vga ? 471 : 231;
+    if (!have_pic()) return;
+    fit.h = pic_h + BODY_PAD;
+    if (fit.h < MIN_H) fit.h = MIN_H;
+    if (fit.h > bottom - 8) { fit.h = bottom - 8; vsb = SB_W; }
+    fit.w = pic_wb + 3 + vsb;
+    if (fit.w < MIN_W) fit.w = MIN_W;
+    if (fit.w > right) fit.w = right;
+    fit.x = gb_wm_x();
+    if (fit.x > right - fit.w) fit.x = right - fit.w;
+    fit.y = AG_PHYS_Y(gb_wm_y());
+    if (fit.y > bottom - fit.h) fit.y = bottom - fit.h;
+    ag_place(&fit);
+}
 static void v_proc(void)
 {
     static const char *const menu[]={"Open","Close"};
@@ -795,7 +817,7 @@ static void v_proc(void)
     case GB_MSG_MENU:
         k=gb_popup(10,8,menu,2);
         if(k==0 && gb_pickfile(name,pics)) {
-            agon_open(); gb_restore_parent();
+            agon_open(); fit_picture(); gb_restore_parent();
         }
         if(k!=1) break;
         /* fall through */
@@ -805,7 +827,7 @@ static void v_proc(void)
 static const gb_mwin_t vmw={9,17,62,166,MIN_W,MIN_H,v_proc,vtitle};
 void main(void) {
     static const unsigned char menu[]={1,10,'F','i','l','e',0,0,0,0};
-    gb_wm_managed(&vmw); gb_menu(menu); agon_open(); loaded=1;
+    gb_wm_managed(&vmw); gb_menu(menu); agon_open(); fit_picture(); loaded=1;
 }
 #else
 static void v_fullscreen(unsigned char on)

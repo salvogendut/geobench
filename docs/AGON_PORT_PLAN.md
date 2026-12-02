@@ -64,7 +64,10 @@ MOS/VDP backend: four zoom levels, scrollbars, File > Open and per-window
 viewport caching for GBPC v2 modes 1, 6 and 7. The user confirmed the Viewer
 trial on AgonLight2 hardware. Double-clicking a picture in Files now opens
 Viewer; **File > Quick preview** retains the fit-to-window PICVIEW. Fullscreen
-and directory cycling are not part of this first port.
+and directory cycling are not part of this first port. A picture opens at
+1:1 in a window fitted to it, scrolling only in a direction that exceeds the
+desktop (#512); the window manager's `win_place` (`0x0912`) moves and resizes
+the active window for it.
 
 **M5 Kana Mahjongg:** Files launches the shared game as an ordinary guest.
 Both basic Kana sets, the enlarged glyph and pronunciation, hints, matching
