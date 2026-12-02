@@ -15,10 +15,11 @@
 #define STATE_NOISE 2
 
 #ifdef GB_AGON
-#include "agon_display.h"
 /* Every MOS interrupt is a frame here, including the VDP's reply to each
  * audio command, so notes are timed by the MOS clock instead. It counts 2
- * per vertical blank: these match the MSX's 60 Hz frame counts. */
+ * per vertical blank: these match the MSX's 60 Hz frame counts. Its full
+ * 32 bits are needed: an absence of a whole 16-bit wrap (nine minutes)
+ * must not look like a short one. */
 #define NOTE_LEN  14
 #define NOISE_LEN 60
 /* No frames arrive during a menu, an accessory or a drag, or while another
@@ -26,8 +27,8 @@
  * MOS counts this is no later than that at 100 or 120 counts a second, so
  * a sound held this long has ended: the test stops instead of resuming. */
 #define HELD_MAX  (GB_SOUND_AGON_MS / 10)
-static unsigned int started;
-#define STAMP() (started = ag_now)
+static unsigned long started;
+#define STAMP() (started = gb_sound_clock())
 #else
 #define NOTE_LEN  7
 #define NOISE_LEN 30
@@ -153,7 +154,7 @@ static void app_frame(void)
 {
     unsigned char key;
 #ifdef GB_AGON
-    unsigned int held;
+    unsigned long held;
 #endif
     while ((key = gb_getkey()) != 0) {
         if (key == 't' || key == 'T') choose_action(0);
@@ -161,7 +162,7 @@ static void app_frame(void)
         else if (key == 's' || key == 'S') choose_action(2);
     }
 #ifdef GB_AGON
-    held = ag_now - started;
+    held = gb_sound_clock() - started;
     if (state == STATE_IDLE || held < ticks) return;
     if (state == STATE_NOISE || held >= HELD_MAX) {
 #else

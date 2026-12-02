@@ -55,6 +55,46 @@ static void agon_play(unsigned char wave, unsigned int hz, unsigned char volume)
     vdu(play, sizeof play);
 }
 
+/* sysvar_time: MOS adds 2 to all 32 bits at each vertical blank. */
+static volatile unsigned long mos_clock;
+static void read_mos_clock(void) __naked
+{
+__asm
+    .db  0x5b                           ; PUSH.LIL IX: keep all 24 bits
+    push ix
+    ld   a,#8                           ; mos_sysvars: IXU = system variables
+    .db  0x49
+    rst  0x08
+09301$:
+    .db  0x5b
+    ld   a,0 (ix)
+    ld   (_mos_clock),a
+    .db  0x5b
+    ld   a,1 (ix)
+    ld   (_mos_clock+1),a
+    .db  0x5b
+    ld   a,2 (ix)
+    ld   (_mos_clock+2),a
+    .db  0x5b
+    ld   a,3 (ix)
+    ld   (_mos_clock+3),a
+    .db  0x5b
+    ld   a,0 (ix)                       ; a vertical blank during the copy
+    ld   hl,#_mos_clock                 ; changed the low byte: copy again
+    cp   (hl)
+    jr   nz,09301$
+    .db  0x5b
+    pop  ix
+    ret
+__endasm;
+}
+
+unsigned long gb_sound_clock(void)
+{
+    read_mos_clock();
+    return mos_clock;
+}
+
 unsigned char gb_sound_caps(void)
 {
     return GB_SOUND_CAP_PITCH | GB_SOUND_CAP_NOISE | GB_SOUND_CAP_VOLUME;

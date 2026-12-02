@@ -26,6 +26,8 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    checks that a quick move keeps the scale going, and that Stop and close
    silence it at once. Ctrl+W to Files and the System menu leave the note to
    its one-second VDP duration, and the test must not restart afterwards.
+   A host test of SNDTEST's frame handler (`build/agon/test_sndtest`, run
+   first) repeats this after whole 16-bit wraps of the clock.
 
 2. **Files and desktop: drag-and-drop and Trash.** Start with the drag/drop
    stub in [the Agon runtime](../kernel/agon/runtime.asm) and the existing

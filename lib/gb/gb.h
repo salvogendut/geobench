@@ -282,6 +282,12 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
     (GB_SOUND_CAP_PITCH | GB_SOUND_CAP_NOISE | GB_SOUND_CAP_VOLUME)
 
 unsigned char gb_sound_caps(void);
+#ifdef GB_AGON
+/* All 32 bits of the MOS clock (sysvar_time). It adds 2 per vertical blank,
+ * 120 a second in the 60 Hz modes, so it wraps after 414 days; its low word
+ * alone wraps every nine minutes. Time sounds against GB_SOUND_AGON_MS. */
+unsigned long gb_sound_clock(void);
+#endif
 void gb_sound_tone(unsigned char note, unsigned char volume);
 void gb_sound_noise(unsigned char period, unsigned char volume);
 void gb_sound_stop(void);

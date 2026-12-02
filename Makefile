@@ -100,7 +100,8 @@ test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sound
-test-agon-sound: agon
+test-agon-sound: agon build/agon/test_sndtest
+	build/agon/test_sndtest
 	AGON_SOUND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-pointer
 test-agon-pointer: agon $(AGON_DEFER_VDP)
@@ -252,11 +253,17 @@ build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/ag
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap
+# SNDTEST's frame handler, compiled from the app source with stubbed audio.
+build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
+
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest
 	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
 	build/agon/test_glyphs
 	build/agon/test_saver_screen
 	build/agon/test_window
+	build/agon/test_sndtest
 	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 
 build/agon/system.bin build/agon/window.bin build/agon/files.bin $(AGON_XAOS) $(AGON_VIEWER) $(AGON_PREVIEW) build/agon/test_glyphs build/agon/test_window: lib/gb/agon_display.h
