@@ -114,7 +114,11 @@ across the workspace. They use 16-bit scanlines; fixed-layout guests keep
 the byte-coordinate ABI. The window manager uses physical bounds for
 hit testing, drag outlines and saving the pixels beneath windows. Test on
 the physical board before changing any defaults, particularly saving and
-restoring a full VGA screensaver over overlapping windows. See the separate
+restoring a full VGA screensaver over overlapping windows. The save-under
+grab must not run while the pointer is visible: the board queues VDP drawing
+for the next frame, which stock Fab does not (#511, see
+[the handover](AGON_GHOST_POINTER_HANDOVER.md)). `make test-agon-pointer`
+uses a Fab VDP rebuilt in that order. See the separate
 card and launch instructions in [BUILDING.md](BUILDING.md#experimental-agonlight2-target).
 
 Start with the ABI/memory inventory and a tiny storage probe on a scratch SD card, not another resident accessory. Have File Manager launch a second build of the same Agon app without changing the kernel and reject an incompatible one. Then deliver the **Files -> Notepad -> Save As -> reopen in MOS** path. It is useful on its own and tests the loader, storage and UI contracts before BASIC or Paint starts depending on them.

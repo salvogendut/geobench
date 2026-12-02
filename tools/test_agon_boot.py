@@ -143,6 +143,11 @@ def smoke(card, host):
                "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
+        vdp = os.environ.get("AGON_VDP")
+        if vdp:  # e.g. the board-ordered VDP from tools/build_fab_deferred_vdp.sh
+            app = cmd.index("io.github.tomm.fab_agon_emulator")
+            cmd[app:app] = [f"--filesystem={Path(vdp).parent}:ro"]
+            cmd += ["--vdp", vdp]
         process = subprocess.Popen(cmd)
         try:
             win = run("xdotool", "search", "--sync", "--onlyvisible", "--name",
@@ -343,6 +348,10 @@ def smoke(card, host):
                     key("Escape"); key("Escape"); key("Escape"); time.sleep(.7)
                     (sd/"NOTE.TXT").unlink()
                     print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
+                return
+            if os.environ.get("AGON_POINTER_ONLY"):
+                from agon_pointer_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
             if os.environ.get("AGON_ICONED_ONLY"):
                 from agon_iconed_smoke import exercise

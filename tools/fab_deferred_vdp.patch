@@ -1,0 +1,152 @@
+Fab Agon Emulator 1.2.6, src/vdp: run drawing primitives as the ESP32 VDP does.
+
+Stock Fab executes each VDP primitive as soon as the VDU command is read. On the
+board, vdp-gl queues primitives and a separate task runs them at the next
+vsync, while sprite commands such as 23,27,11/12/13 take effect at once. With
+-DFAB_DEFER this patch queues primitives and runs them at each vblank, or when
+the VDP waits for completion. Built and loaded by tools/build_fab_deferred_vdp.sh
+for make test-agon-pointer (#511).
+
+diff -ruN a/rust_glue.cpp b/rust_glue.cpp
+--- a/rust_glue.cpp
++++ b/rust_glue.cpp
+@@ -36,6 +36,7 @@
+ extern "C" void signal_vblank(void)
+ {
+ 	fabgl::BaseDisplayController::vblankSignal.store(true);
++	fabgl::BaseDisplayController::deferTick.store(true);
+ }
+ 
+ extern "C" void setVdpDebugLogging(bool state)
+diff -ruN a/userspace-vdp-gl/src/displaycontroller.cpp b/userspace-vdp-gl/src/displaycontroller.cpp
+--- a/userspace-vdp-gl/src/displaycontroller.cpp
++++ b/userspace-vdp-gl/src/displaycontroller.cpp
+@@ -1,3 +1,7 @@
++#ifdef FAB_DEFER
++#include <thread>
++#include <vector>
++#endif
+ /*
+   Created by Fabrizio Di Vittorio (fdivitto2013@gmail.com) - <http://www.fabgl.com>
+   Copyright (c) 2019-2022 Fabrizio Di Vittorio.
+@@ -462,6 +466,7 @@
+ 
+ #ifdef USERSPACE
+ std::atomic<bool> BaseDisplayController::vblankSignal;
++std::atomic<bool> BaseDisplayController::deferTick;
+ 
+ void BaseDisplayController::waitVblank() {
+   bool expected = true;
+@@ -537,6 +542,21 @@
+ }
+ 
+ 
++#ifdef FAB_DEFER
++struct RawPrim { alignas(Primitive) unsigned char b[sizeof(Primitive)]; };
++static std::vector<RawPrim> s_deferred;
++static BitmappedDisplayController * s_deferCtrl = nullptr;
++static std::thread::id s_deferThread;
++} // namespace fabgl
++extern "C" void fab_defer_poll()
++{
++  if (fabgl::s_deferCtrl && std::this_thread::get_id() == fabgl::s_deferThread &&
++      fabgl::BaseDisplayController::deferTick.exchange(false))
++    fabgl::s_deferCtrl->drainDeferred();
++}
++namespace fabgl {
++#endif
++
+ void BitmappedDisplayController::addPrimitive(Primitive & primitive)
+ {
+ #if 0
+@@ -551,6 +571,21 @@
+ 
+   } else {
+ #endif /* 0 */
++#ifdef FAB_DEFER
++    /* ESP32 model: the VDU task queues primitives and the exec task runs them
++     * at the next vsync, or when the VDU task waits for completion. Sprite
++     * visibility and position still change immediately, as on the board. */
++    s_deferCtrl = this; s_deferThread = std::this_thread::get_id();
++    switch (primitive.cmd) {
++      case PrimitiveCmd::SwapBuffers: case PrimitiveCmd::FillPath: case PrimitiveCmd::DrawPath:
++      case PrimitiveCmd::DrawTransformedBitmap: case PrimitiveCmd::RenderGlyphsBuffer:
++        drainDeferred();      /* these carry transient buffers: run in order, now */
++        break;
++      default:
++        { RawPrim r; memcpy(r.b, (void *)&primitive, sizeof r.b); s_deferred.push_back(r); }
++        return;
++    }
++#endif
+     Rect updateRect = Rect(SHRT_MAX, SHRT_MAX, SHRT_MIN, SHRT_MIN);
+     execPrimitive(primitive, updateRect, false);
+     showSprites(updateRect);
+@@ -559,6 +594,18 @@
+ #endif /* 0 */
+ }
+ 
++void BitmappedDisplayController::drainDeferred()
++{
++#ifdef FAB_DEFER
++  if (s_deferred.empty()) return;
++  std::vector<RawPrim> q;
++  q.swap(s_deferred);
++  Rect updateRect = Rect(SHRT_MAX, SHRT_MAX, SHRT_MIN, SHRT_MIN);
++  for (auto & r : q) execPrimitive(*reinterpret_cast<Primitive *>(r.b), updateRect, false);
++  showSprites(updateRect);
++#endif
++}
++
+ 
+ // some primitives require additional buffers (like drawPath and fillPath).
+ // this function copies primitive data into an allocated buffer (using LightMemoryPool allocator) that
+@@ -637,6 +684,7 @@
+ {
+ #if USERSPACE
+   waitVblank();
++  drainDeferred();
+ #else /* !USERSPACE */
+   if (m_backgroundPrimitiveExecutionEnabled) {
+     while (uxQueueMessagesWaiting(m_execQueue) > 0)
+@@ -667,6 +715,7 @@
+ // Do not call inside ISR
+ void IRAM_ATTR BitmappedDisplayController::processPrimitives()
+ {
++  drainDeferred();
+ #if 0
+   suspendBackgroundPrimitiveExecution();
+   Rect updateRect = Rect(SHRT_MAX, SHRT_MAX, SHRT_MIN, SHRT_MIN);
+diff -ruN a/userspace-vdp-gl/src/displaycontroller.h b/userspace-vdp-gl/src/displaycontroller.h
+--- a/userspace-vdp-gl/src/displaycontroller.h
++++ b/userspace-vdp-gl/src/displaycontroller.h
+@@ -857,6 +857,7 @@
+ 
+ #ifdef USERSPACE
+   static std::atomic<bool> vblankSignal;
++  static std::atomic<bool> deferTick;
+ 
+   static void waitVblank();
+ #endif /* USERSPACE */
+@@ -922,6 +923,7 @@
+   PaintState & paintState() { return m_paintState; }
+ 
+   void addPrimitive(Primitive & primitive);
++  void drainDeferred();
+ 
+   void primitivesExecutionWait();
+ 
+diff -ruN a/userspace-vdp-gl/src/userspace-platform/HardwareSerial.cpp b/userspace-vdp-gl/src/userspace-platform/HardwareSerial.cpp
+--- a/userspace-vdp-gl/src/userspace-platform/HardwareSerial.cpp
++++ b/userspace-vdp-gl/src/userspace-platform/HardwareSerial.cpp
+@@ -10,7 +10,11 @@
+ // rust_glue.cpp
+ extern bool is_fabgl_terminating;
+ 
++extern "C" void fab_defer_poll();
+ int HardwareSerial::available() {
++#ifdef FAB_DEFER
++	fab_defer_poll();
++#endif
+ 	return m_buf_in.size();
+ }
+ int HardwareSerial::read() {

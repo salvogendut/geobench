@@ -27,12 +27,19 @@ static void coords(u8 *p, unsigned x, unsigned y)
 
 static void capture(void)
 {
-    u8 p[] = {23,27,12,23,27,15, 25,4,0,0,0,0, 25,4,0,0,0,0,
+    u8 hide[] = {23,27,12,23,27,15};
+    u8 p[] = {25,4,0,0,0,0, 25,4,0,0,0,0,
               23,27,0x21,depth,0x46,0,0, 23,27,11,23,27,15};
-    coords(p+8, live.x*4, AG_PHYS_Y(live.y));
+    coords(p+2, live.x*4, AG_PHYS_Y(live.y));
     /* One extra pixel covers the exclusive capture endpoints on VDP 2.2-2.5.
      * The placement limits keep both endpoints inside the workspace. */
-    coords(p+14, (live.x+live.w)*4, AG_PHYS_Y(live.y)+AG_HEIGHT16(live.h));
+    coords(p+8, (live.x+live.w)*4, AG_PHYS_Y(live.y)+AG_HEIGHT16(live.h));
+    /* The VDP applies 23,27,12 and 11 to the sprite at once but runs the
+     * refresh and grab from its queue at the next frame. Sent together, the
+     * pointer is visible again by then and the grab keeps a copy of it,
+     * which reappears when the window closes. Let the hide take effect first. */
+    win_send(hide,sizeof(hide));
+    win_sync();
     win_send(p,sizeof(p));
 }
 

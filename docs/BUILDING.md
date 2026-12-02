@@ -418,7 +418,10 @@ and `GBENCH/` with the guest apps, `DESKFX.MOD`, `AGON.CAT`, the saver
 executables, and the portable theme assets. Copy **all three** to a board;
 leave your own `GBENCH/AGON.CFG` in place when updating. `make test-agon-effects`
 exercises the full saver list, display restoration and themed desktop at
-both resolutions in the emulator.
+both resolutions in the emulator. `make test-agon-pointer` checks that windows,
+menus, drags and the saver leave no pointer copies behind. It rebuilds Fab's
+VDP to run drawing in the board's order, so it needs a Fab 1.2.6 checkout in
+`FAB_SRC` (default `~/Dev/fab-agon-emulator`).
 
 Open **FORMREF.APP** in Files and choose **Open form**. Name accepts spaces;
 Tab moves between fields, and + or - changes the focused Style or Level.

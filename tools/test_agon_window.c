@@ -1,5 +1,11 @@
 /* The hardware queues plots by bitmap pointer; accepting the VDU bytes
- * does not mean that the bitmap can already be freed or replaced. */
+ * does not mean that the bitmap can already be freed or replaced.
+ *
+ * The mock also models the pointer as the VDP on the board handles it:
+ * 23,27,12 and 11 change the sprite's visible flag as soon as they are read,
+ * while refreshes, screen grabs and bitmap plots wait in a queue for the next
+ * frame. A pixel query (win_sync) waits for that queue. Fab runs each queued
+ * command immediately instead, so every check runs in both modes. */
 #include <assert.h>
 #include <stdio.h>
 #define GB_AGON
@@ -9,34 +15,72 @@
 #define AG_MAXIMIZE ag_maximize
 #include "../kernel/agon/gesture.c"
 
-static u8 pending[7], allocated[7], current;
+enum { REFRESH, GRAB, PLOT };
+static struct { u8 op, id; } queue[64];
+static u8 queued, deferred;
+static u8 pending[7], allocated[7], current, selected;
+/* visible: the sprite flag; drawn: the pointer is in the frame buffer.
+ * pointer[id]: that save-under holds a copy of the pointer. */
+static u8 visible = 1, drawn = 1, pointer[7], ghosts;
 static u8 timeout;
+
+static void execute(void)
+{
+    u8 i;
+    for (i=0;i<queued;i++) {
+        u8 id=queue[i].id;
+        switch (queue[i].op) {
+        case REFRESH: drawn=visible; break;
+        case GRAB:    pointer[id]=drawn; break;
+        case PLOT:    ghosts+=pointer[id]; pending[id]=0; break;
+        }
+    }
+    queued=0;
+}
+
+static void submit(u8 op, u8 id)
+{
+    assert(queued < sizeof queue/sizeof *queue);
+    queue[queued].op=op; queue[queued++].id=id;
+    if (op==PLOT) pending[id]=1;
+    if (!deferred) execute();
+}
 
 void win_send(const void *packet, unsigned len)
 {
-    const u8 *p = packet;
-    assert(p[0] == 23 || p[0] == 18);
-    if (p[0] == 18) return; /* drag outline */
-    if (p[1] == 27 && p[2] == 12) {
-        assert(len == 31 && p[20] == 0x21);
-        current = p[21];
-        assert(current && current < sizeof allocated && !pending[current]);
-        allocated[current] = 1;
-    } else if (p[1] == 27 && p[2] == 0x20) {
-        current = p[3];
-        assert(current && current < sizeof allocated && allocated[current]);
-        pending[current] = 1;
-    } else {
-        assert(len == 6 && p[1] == 0 && p[5] == 2);
-        assert(!pending[p[3]]);
-        allocated[p[3]] = 0;
+    const u8 *p = packet, *end = p+len;
+    while (p < end) {
+        if (p[0] == 18) { p += 3; continue; }       /* GCOL: drag outline */
+        if (p[0] == 25) { p += 6; continue; }       /* PLOT: grab corners, outline */
+        assert(p[0] == 23 && p+3 <= end);
+        if (p[1] == 27 && (p[2] == 11 || p[2] == 12)) {
+            visible = p[2] == 11; p += 3;
+        } else if (p[1] == 27 && p[2] == 15) {
+            submit(REFRESH,0); p += 3;
+        } else if (p[1] == 27 && p[2] == 0x21) {     /* grab into 0x46xx */
+            assert(p+7 <= end && p[4] == 0x46 && !p[5] && !p[6]);
+            current = p[3];
+            assert(current && current < sizeof allocated && !pending[current]);
+            allocated[current] = 1;
+            submit(GRAB,current); p += 7;
+        } else if (p[1] == 27 && p[2] == 0x20) {     /* select 0x46xx */
+            assert(p+5 <= end && p[4] == 0x46);
+            selected = p[3]; p += 5;
+        } else if (p[1] == 27 && p[2] == 3) {        /* plot the selected bitmap */
+            assert(p+7 <= end && allocated[selected]);
+            submit(PLOT,selected); p += 7;
+        } else {                                     /* free a save-under */
+            assert(p+6 <= end && p[1] == 0 && p[2] == 0xa0 && p[4] == 0x46 && p[5] == 2);
+            assert(!pending[p[3]]);
+            allocated[p[3]] = 0; p += 6;
+        }
     }
 }
 
 u8 win_sync(void)
 {
     if (timeout) return 255;
-    memset(pending,0,sizeof pending);
+    execute();
     return 0;
 }
 
@@ -44,9 +88,13 @@ static u8 dest_x;
 static unsigned dest_y;
 u8 win_poll(void) { gesture_x=dest_x; ag_mouse_y=dest_y; return 0; }
 
-int main(void)
+static void run(u8 defer)
 {
     const u8 min[] = {10,20};
+    deferred = defer; timeout = 0; ghosts = 0; queued = 0; visible = drawn = 1;
+    memset(allocated,0,sizeof allocated); memset(pointer,0,sizeof pointer);
+    memset(pending,0,sizeof pending);
+    ag_vga = mode = 0;
     win_init();
     live = (Rect){0,8,27,38};
     for (unsigned i=1;i<=6;i++) { win_open(min); assert(current==i); }
@@ -73,9 +121,20 @@ int main(void)
     assert(win_click()==4 && live.w==159 && AG_HEIGHT16(live.h)==463);
     gesture_x=158; ag_mouse_y=470; dest_x=39; dest_y=107;
     assert(win_click()==4 && live.w==40 && live.h==100 && !ag_hhi);
+    /* Every save-under was grabbed with the pointer off screen, and the
+     * pointer is back on once the queue has run. */
+    win_sync();
+    assert(!ghosts && visible && drawn);
+    for (unsigned i=1;i<sizeof pointer;i++) assert(!pointer[i]);
     timeout=1;
     win_close();
     assert(allocated[1]);         /* don't free a potentially live bitmap */
-    puts("Agon windows: delayed VDP plots on dismiss, move and timeout OK");
+}
+
+int main(void)
+{
+    run(0);                       /* Fab: each queued command runs at once */
+    run(1);                       /* board: the queue runs at the next frame */
+    puts("Agon windows: pointer-free save-unders, delayed VDP plots on dismiss, move and timeout OK");
     return 0;
 }
