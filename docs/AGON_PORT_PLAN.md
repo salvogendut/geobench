@@ -1,5 +1,9 @@
 # Bringing the rest of GEOBENCH to AgonLight2
 
+For current assignments after Viewer #512, use the [SNDTEST and desktop gaps
+handover](AGON_REMAINING_PORTS.md). The broader milestones below are historical,
+not the current work queue.
+
 **Baseline:** `port/agonlight2` at `911523f`. This is a proposed sequence, not a list of features already shipped. Use the tracked [MSX card](../QA/MSX/CARD/GBENCH) and [MSX2 behaviour](MSX2.md) as the acceptance reference: 20 applications (including helpers), 16 screensavers and 11 modules. The goal is the same desktop workflows and compatible **data**, not an MSX emulator or a promise that MSX executables run on Agon.
 
 ## What to keep

@@ -1,0 +1,86 @@
+# Agon handover: SNDTEST and desktop gaps
+
+**Start with SNDTEST.** It is the only new application requested. The remaining
+work is to finish workflows in apps already on the Agon card. Start from the
+latest `port/agonlight2`; the reviewed baseline is `9155a99` (Viewer fit, #512).
+Do not take on networking or Browser (including offline browsing), BASIC,
+Paint, or Disk Utility. No network adapter or second storage device is required.
+
+## Work packages
+
+1. **Sound Test: add an Agon audio backend.** Reuse [SNDTEST](../apps/sndtest/main.c)
+   and the opt-in [sound API](../lib/gb/gbsound.c). Add an explicit Agon VDP
+   path for capabilities, tone, noise and stop; do not fall through to CPC PSG
+   I/O. Keep the existing Scale, Noise and Stop controls and label the backend
+   accurately. Use the existing `SOUND=1` [guest build](../tools/build_capp.sh)
+   and add the resulting app to the [Agon card and catalogue build](../Makefile).
+   Keep audio app-linked: no resident sound service or sequencer. Guests stop
+   receiving frame callbacks when unfocused, so a note must have a bounded
+   lifetime even if Files takes focus before the next tick.
+   **Accept:** launch from Files; verify distinct scale pitches, audible noise,
+   Stop, close mid-note and focus loss. Test the controls in Fab at both
+   resolutions and listen on the board. A status label alone is not a sound test.
+
+2. **Files and desktop: drag-and-drop and Trash.** Start with the drag/drop
+   stub in [the Agon runtime](../kernel/agon/runtime.asm) and the existing
+   [MOS file operations](../kernel/agon/fileops.c). Dropping a file into a
+   second directory window should use the existing cancellable copy and
+   no-overwrite rules. Dropping on Trash should name the file and require
+   confirmation before deletion. Keep a plain click or double-click distinct
+   from a drag, including with keyboard arrows and Space. For the Files title,
+   show SD free space only if MOS can report it; unknown is not zero.
+   **Accept:** on a spare card with two folders, verify destination bytes,
+   collision refusal, cancelled copy, and both Cancel and Confirm on Trash.
+   Refresh only affected listings; dragging or scrolling must not reread icons.
+
+3. **Clock and Settings: Set time and restore defaults.** The working Agon
+   clock already reads the MOS RTC and has **Options > Toggle Seconds**.
+   Add **Set time** alongside it, using the [shared Clock](../apps/clock/main.c)
+   as the interaction reference and [Agon System](../kernel/agon/system.c)
+   for integration. Verify RTC write support on the target firmware; do not
+   report success for a display-only change. In the compact
+   [Settings pages](../kernel/agon/effects.c), offer **Return to Defaults** as
+   a draft change: Cancel keeps the old preferences, Save persists the defaults.
+   **Accept:** set and read the time back from MOS, cancel without changing it,
+   and handle an absent RTC. Verify Settings Save/Cancel across a relaunch;
+   preserve the existing seconds control and compact layout.
+
+4. **Viewer: borderless fullscreen and picture cycling.** Use the existing
+   [Viewer fullscreen and navigation behaviour](../apps/viewer/main.c) as the
+   reference. Maximize is not fullscreen. Enter from a fitted or manually
+   resized window, use Space/Right for the next PIC and Left for the previous
+   PIC in the same folder, and wrap at either end. Keep Quick Preview separate.
+   **Accept:** test a single-picture folder, then a folder with multiple PICs
+   and unrelated files. Exit fullscreen to the prior window rectangle, with
+   the top bar, footer and underlying Files window intact. Normal open must
+   still fit at 1:1 as in #512; rerun `make test-agon-viewer`.
+
+5. **Notepad: fullscreen without disturbing an edit.** Wire the Agon
+   [Notepad](../apps/notepad/main.c) fullscreen callback into its existing
+   document menu. Reuse the Viewer window transition where practical, not
+   its image navigation. A previously reported dirty-state problem after
+   cancelling a dialog is a separate regression: reproduce it on the current
+   card before changing shared document code.
+   **Accept:** edit a scratch document, enter fullscreen, type, exit, and
+   verify text, caret, dirty state and original window geometry. Cancel a
+   dialog, type again and close: Save/Discard/Cancel must still be offered.
+
+6. **ICONED and Files: embedded application icons.** Keep two steps separate.
+   First, extend [Files icon rendering](../kernel/agon/icons.c) to show a
+   16-colour codec-7 icon from a dual-variant GBAP fixture, retaining the
+   portable fallback. Second, address the identity decision in the
+   [ICONED handover](AGON_ICONED_HANDOVER.md): editing APP bytes changes the
+   fingerprint in [the loader](../kernel/agon/guest.c). Keep APP writes
+   disabled until an edited, valid app can still launch without weakening
+   rejection of wrong-target or truncated apps.
+   **Accept:** verify both icon views and fallback. On a disposable app copy,
+   edit, save, reopen and launch; failed or cancelled saves must leave the
+   original launchable. Rerun `make test-agon-iconed` for IST/SPR regressions.
+
+## Delivery
+
+Take one package per branch. Add a focused [Fab test](../tools/test_agon_boot.py)
+at **320x240 and 640x480**; for window changes also rerun the pointer/restore
+regression (`make test-agon-pointer`). Build with `make agon` and give the
+tester the matching [QA/AGON/CARD](../QA/AGON/CARD) and a short board procedure.
+Use a spare SD for write tests. Report emulator and board results separately.
