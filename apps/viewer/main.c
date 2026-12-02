@@ -690,8 +690,9 @@ static void change_zoom(unsigned char increase)
     else { --zoom; scroll_x >>= 1; }
     gb_curhide();
     if (!*WM_FS) {
-        /* Erase the old picture and any scrollbars that just disappeared. */
-        gb_fill(win_x + 1, TX_Y0, win_w - 2, win_h - 13, 0);
+        /* Erase the old picture and any scrollbars that just disappeared,
+           down to the line above the bottom frame. */
+        gb_fill(win_x + 1, TX_Y0, win_w - 2, win_h - TITLE_PAD - 1, 0);
     }
     v_draw();
     gb_curshow();

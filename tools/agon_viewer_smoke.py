@@ -11,12 +11,17 @@ horizontal scrollbar strip is drawn. Coordinates are native pixels."""
 from functools import reduce
 from operator import xor
 from struct import pack
+import os
 import time
-from PIL import Image
+from pathlib import Path
+from PIL import Image, ImageChops
 
 CORNER = (9, 17)                 # the Viewer's registered top-left
 CHROME_W, CHROME_H = 3, 33       # frame and gap columns; title, zoom row lines
 MIN_W, MIN_H, SB_W = 30, 72, 3
+# Pixels of GEOBENCH's built-in pointer (black 0, white 255) from its hotspot.
+POINTER = ((0, 0, 0), (0, 1, 0), (1, 2, 255), (2, 2, 0), (2, 3, 255), (3, 3, 0),
+           (1, 6, 255), (1, 7, 0))
 # name, width, height, GBPC mode
 FIXTURES = (("SMALL.PIC", 40, 20, 1), ("ODD.PIC", 113, 77, 1), ("TALL.PIC", 150, 300, 1),
             ("WIDE.PIC", 400, 60, 7), ("HUGE.PIC", 512, 512, 1))
@@ -70,7 +75,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         cfg.write_bytes(config(vga))
         W, H = (640, 480) if vga else (320, 240)
         mode_name = f"{W}x{H}"
-        rest = (0, H - 8)                 # the footer's left corner
+        rest = (0, H - 8)                 # the footer's left corner, no text there
         pos = [16, 16]
 
         def native(s):
@@ -97,16 +102,30 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                     run("xdotool", "key", "--repeat", str(v % 8), "--delay", "60", k)
                 pos[i] = v
 
-        def parked(check, message):
-            """Park the pointer, then check. GEOBENCH drops arrow taps while it
-            builds a large bitmap, so park again until the check passes."""
-            for attempt in range(4):
-                point(*rest)
+        def go(x, y):
+            """GEOBENCH drops arrow taps while it builds a large bitmap. Move
+            until the built-in pointer's own pixels show at (x, y)."""
+            def there(s):
+                im = native(s)
+                return all(im.getpixel((x + dx, y + dy)) == (v,) * 3 for dx, dy, v in POINTER)
+            for attempt in range(5):
+                point(x, y)
                 try:
-                    return wait(check, message, 15)
+                    return wait(there, f"{mode_name}: pointer did not reach {x},{y}", 4)
                 except AssertionError:
-                    if attempt == 3:
+                    if attempt == 4:
                         raise
+
+        def press(x, y):
+            go(x, y)
+            key("space")
+
+        def park():
+            go(*rest)
+
+        def parked(check, message):
+            park()
+            return wait(check, message, 30)
 
         def cell(name):
             def find(s):
@@ -125,6 +144,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                         return False
             return len(set(colours.values())) >= (8 if mode == 7 else 4)
 
+        view = []
+
         def viewer(name, w, h, mode, corner=CORNER):
             """Check the fitted window; return its geometry."""
             x, y, ww, wh, vsb = fitted(w, h, vga, corner)
@@ -135,47 +156,89 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             zoom_x = x + ww - 14
             bar = ((vx // 4 - 1) * 4, y + wh - 13, zoom_x * 4 - 4, y + wh - 7)
             what = f"{mode_name}: {name} ({w}x{h})"
-            point(*rest)
+            park()
             word((x + 1) * 4, y + 3, name, True)
             wait(lambda s: close_matches(s, sd, (x + ww) * 4 - 12, y + 3, (W, H)),
                  f"{what}: window not {ww} columns wide at column {x}", 30)
             parked(lambda s: picture(s, vx, vy, dw, dh, w, mode),
                    f"{what}: picture not shown at 1:1 from ({vx},{vy}), {dw}x{dh}")
+            view[:] = (vx, vy, dw, dh)
             strip = native(screen()).crop(bar)
             assert (len(set(strip.getdata())) > 1) == hsb, \
                 f"{what}: horizontal scrollbar {'missing' if hsb else 'unexpected'}"
             return x, y, ww, wh, vsb
 
+        def maximize(name, x, y, ww):
+            """Use the maximize gadget; the window must fill the workspace."""
+            right = W // 4 - 1
+            press((x + ww - 6) * 4 + 2, y + 6)
+            time.sleep(2)            # an unchanged window must not mean an unread click
+            park()
+            word(4, 11, name, True)
+            wait(lambda s: close_matches(s, sd, right * 4 - 12, 11, (W, H)),
+                 f"{mode_name}: {name} did not maximize to the workspace", 30)
+
         launch()
         word(40, 0, "System")
         key("f")
         word(36, 19, "SD:", True)
-        point(*(c + d for c, d in zip(cell("VFIT"), (16, -24))))
+        go(*(c + d for c, d in zip(cell("VFIT"), (16, -24))))
         double_click()
         word(36, 19, "SD:/VFIT", True)
         for name, w, h, mode in FIXTURES:
-            point(*(c + d for c, d in zip(cell(name), (16, -24))))
+            go(*(c + d for c, d in zip(cell(name), (16, -24))))
             double_click()
             x, y, ww, wh, vsb = viewer(name, w, h, mode)
             if name == "ODD.PIC":
                 # The fit is made once: zoom and File > Open still work.
                 zoom_x, zoom_y = x + ww - 14, y + wh - 17
-                point((zoom_x + 5) * 4 + 8, zoom_y + 8)
-                key("space")
+                press((zoom_x + 5) * 4 + 8, zoom_y + 8)
                 vsb2 = 2 * h > wh - CHROME_H
                 view_w = ww - CHROME_W - (SB_W if vsb2 else 0)
                 vx = (x + ww - 1 - view_w) * 4
                 parked(lambda s: picture(s, vx, y + 15, min(2 * w, view_w * 4),
                                          min(2 * h, wh - CHROME_H), w, mode, 2),
                        f"{mode_name}: {name} did not zoom in its fitted window")
-                point(48, 3)
-                key("space")
+                press(48, 3)
                 key("1")
                 def row(s):
                     return next((i + 1 for i in range(8)
                                  if has(s, 56, 67 + 12 * i, f"{i + 1}  SMALL.PIC")), 0)
                 key(str(row(wait(row, f"{mode_name}: SMALL.PIC not offered by Open"))))
-                viewer("SMALL.PIC", 40, 20, 1, (x, y))
+                sx, sy, sw, _, _ = viewer("SMALL.PIC", 40, 20, 1, (x, y))
+                # Leave a restore box in this slot: HUGE.PIC opens here later.
+                maximize("SMALL.PIC", sx, sy, sw)
+            if name == "HUGE.PIC":
+                vx0, vy0, dw0, dh0 = view
+                # This window ends just above the footer. Zooming repaints
+                # only inside it: the footer's first lines stay intact.
+                footer = (16, H - 9, W, H - 6)
+                park()
+                first = native(screen())
+                before = first.crop(footer).tobytes()
+                key("minus")
+                vsb2 = h > 2 * (wh - CHROME_H)
+                view_w = ww - CHROME_W - (SB_W if vsb2 else 0)
+                parked(lambda s: picture(s, (x + ww - 1 - view_w) * 4, y + 15,
+                                         min(w // 2, view_w * 4), min(h // 2, wh - CHROME_H),
+                                         w, mode, .5),
+                       f"{mode_name}: {name} did not zoom out")
+                park()
+                after = native(screen())
+                if after.crop(footer).tobytes() != before:
+                    capture = os.environ.get("AGON_CAPTURE_DIR")
+                    if capture:
+                        first.save(Path(capture, "footer-before.png"))
+                        after.save(Path(capture, "footer-after.png"))
+                    box = ImageChops.difference(first.crop(footer), after.crop(footer)).getbbox()
+                    raise AssertionError(f"{mode_name}: zooming {name} painted over the "
+                                         f"footer at {box} (from x=16, y={H - 9})")
+                key("equal")
+                parked(lambda s: picture(s, vx0, vy0, dw0, dh0, w, mode),
+                       f"{mode_name}: {name} did not return to 1:1")
+                # At 320x240 it already fills the workspace. Its gadget must
+                # not restore the closed window's size (#512 review).
+                maximize(name, x, y, ww)
             key("Escape")
             word(36, 19, "SD:/VFIT", True)
         key("Escape")

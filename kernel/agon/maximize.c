@@ -12,3 +12,10 @@ u8 ag_maximize(AgBox *r)
     else { *prev=*r; r->x=0; r->y=8; r->w=right; r->h=bottom-8; }
     return 4;
 }
+/* A guest window starts with no restore box. Otherwise a window that opens
+ * at the maximized size (a fitted Viewer, #512) would restore the size of
+ * the slot's previous, closed window. */
+void ag_maximize_reset(void)
+{
+    if(size_slot<3) normal[size_slot].w=0;
+}

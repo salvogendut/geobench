@@ -113,12 +113,15 @@ u8 win_click(void)
 }
 
 /* A document window sizes itself to new content (the Viewer, #512). Refuse
- * a rectangle below the window's minimum or outside the workspace. */
+ * a rectangle below the window's minimum or outside the workspace, before
+ * touching the screen. unsigned is 16 bits here: compare h with the room
+ * below y rather than y+h with the bottom, which could wrap. */
 u8 win_place(const AgBox *r)
 {
     unsigned right=ag_vga ? 159 : 79, bottom=ag_vga ? 471 : 231;
     if(!depth || r->w<minimum[depth-1].w || r->h<minimum[depth-1].h ||
-       r->y<TOP || r->x+r->w>right || r->y+r->h>bottom || !restore()) return 0;
+       r->y<TOP || r->y>bottom || r->h>bottom-r->y || r->x+r->w>right ||
+       !restore()) return 0;
     place(r); return 1;
 }
 

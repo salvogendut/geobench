@@ -20,6 +20,7 @@ extern void ws_store(u8), ws_fetch(u8), layer_open(const u8 *), layer_close(void
 extern char *ws_target(const char *), *ws_document(const char *);
 extern void ag_doc_reset(void);
 extern void ag_worker_stop(void);
+extern void ag_maximize_reset(void);
 extern u8 ag_text_ok(const char *);
 extern void sys_saver_file(const char *);
 typedef struct {
@@ -116,7 +117,7 @@ static void activate(u8 id)
 
 void ws_register(const gb_mwin_t *d)
 {
-    ag_doc_reset();
+    ag_doc_reset(); ag_maximize_reset();
     menus[slot][0]=0; bar_pending=1;
     guests[slot].desc=d; titleptr=&d->title;
     memcpy((void *)&live,d,sizeof live);

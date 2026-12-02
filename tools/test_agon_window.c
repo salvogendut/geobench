@@ -126,7 +126,8 @@ static void run(u8 defer)
     /* The Viewer sizes its window to a picture (#512): a 640x480 window
      * taller than 255 lines keeps its 16-bit height and physical top. */
     {
-        AgBox fit={9,67,17,333}, bad[]={{9,9,17,100},{9,67,7,100},{100,60,17,100},{9,67,140,333}};
+        AgBox fit={9,67,17,333}, bad[]={{9,9,17,100},{9,67,7,100},{100,60,17,100},{9,67,140,333},
+                                       {9,67,0xff00,0x200},{9,67,8,0xfff8}}; /* y+h wraps at 16 bits */
         u8 i;
         for (i=0;i<sizeof bad/sizeof *bad;i++) {   /* below min, bar, right, footer */
             sends=0;
@@ -139,6 +140,27 @@ static void run(u8 defer)
         assert(win_place(&fit) && AG_PHYS_Y(live.y)==8 && AG_HEIGHT16(live.h)==223 && !ag_hhi);
         fit.x=1; assert(!win_place(&fit));
         ag_vga=1;
+    }
+    /* A new window in a slot gets no restore box from the slot's previous
+     * window: maximize one, close it, then open a window that is already
+     * full-size (a fitted Viewer) and use its maximize gadget. */
+    {
+        const u8 doc[]={30,72};
+        AgBox full={0,79,8,223};
+        u8 old_mode=mode;
+        ag_vga=0; mode=6;
+        win_open(doc); ag_maximize_reset();
+        assert(win_place(&(AgBox){9,30,17,72}));
+        gesture_x=9+30-6; ag_mouse_y=17+2;        /* the maximize gadget */
+        assert(win_click()==4 && !live.x && live.w==79 && AG_HEIGHT16(live.h)==223);
+        win_close();
+        win_open(doc); ag_maximize_reset();     /* what ws_register does */
+        assert(win_place(&full));
+        gesture_x=79-6; ag_mouse_y=8+2;
+        assert(win_click()==4);
+        assert(!live.x && live.w==79 && AG_PHYS_Y(live.y)==8 && AG_HEIGHT16(live.h)==223);
+        win_close();
+        mode=old_mode; ag_vga=1;
     }
     /* Every save-under was grabbed with the pointer off screen, and the
      * pointer is back on once the queue has run. */
@@ -154,6 +176,6 @@ int main(void)
 {
     run(0);                       /* Fab: each queued command runs at once */
     run(1);                       /* board: the queue runs at the next frame */
-    puts("Agon windows: pointer-free save-unders, placement, delayed VDP plots on dismiss, move and timeout OK");
+    puts("Agon windows: pointer-free save-unders, placement, fresh restore boxes, delayed VDP plots on dismiss, move and timeout OK");
     return 0;
 }
