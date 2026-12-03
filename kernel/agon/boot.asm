@@ -41,6 +41,10 @@ start
                 ld de,#f240
                 ld bc,gesture_end-gesture_image
                 ldir
+                ld hl,drop_image
+                ld de,#f700
+                ld bc,drop_end-drop_image
+                ldir
                 ld hl,runtime_image
                 ld de,GB_KERNEL
                 ld bc,runtime_end-runtime_image
@@ -221,6 +225,17 @@ desktop_disk    ld a,(icons_loaded)
                 ld a,(clock_col)
                 ld b,a
                 ld c,50
+                call GB_TEXT
+                ld a,(clock_col)      ; Trash: a drop target for Files (drop.c)
+                ld b,a
+                ld c,62
+                ld a,2                ; portable Trash slot
+                call GB_ICON
+                ld hl,trash_text
+                ld de,#0100
+                ld a,(clock_col)
+                ld b,a
+                ld c,96
                 call GB_TEXT
 disk_caption    ld hl,disk_text
                 ld de,#0100
@@ -437,6 +452,7 @@ logo_header     db "GBPC",2,1
                 db 1,26,0,6
 disk_text       db "SD:",0
 clock_text      db "Clock",0
+trash_text      db "Trash",0
 screen_setup    db 22,9
                 db 23,1,0             ; hide text cursor
                 db 17,132,12          ; blue paper, CLS
@@ -509,6 +525,9 @@ probe_image
 probe_end
 gesture_image   incbin "../../build/agon/gesture.bin"
 gesture_end
+drop_image      incbin "../../build/agon/drop.bin"
+drop_end
+                assert drop_end < GB_KERNEL
                 assert gesture_end < GB_KERNEL
                 assert probe_end < GB_KERNEL
 ; The bootstrap is live below the app-visible low-RAM contracts. The temporary

@@ -38,13 +38,13 @@ PREEMPTIVE      equ 0
                 jp AG_FILES+18
                 jp AG_FILES+21
                 jp entry_name
-                jp no_result         ; no drag/drop
+                jp AG_SYSTEM+141     ; GB_DRAGSTART: Files drag-and-drop
                 defs GB_GETDRIVE-$,#c9
                 jp no_result         ; single SD volume
                 defs GB_WMLAUNCHAS-$,#c9
                 jp AG_SYSTEM+33
                 defs GB_FSFREE-$,#c9
-                jp no_result         ; free space unknown
+                jp fs_free
                 jp icon_half
                 defs GB_CLIPSET-$,#c9
                 jp clip_set
@@ -140,6 +140,54 @@ entry_name      call AG_FILES+12
 no_read         ld bc,0
 no_result       xor a
                 ret
+; GB_FSFREE: HL = free KiB (65535 means at least that), carry set only when
+; MOS reports it. ffs_getfree is MOS 3; older MOS answers 23 (not
+; implemented) and Fab's host-folder card an error. Unknown is not zero.
+; MOS gives free clusters and the cluster size in 512-byte sectors.
+fs_free         ld hl,free_drive
+                ld de,free_clusters
+                ld bc,free_sectors
+                ld a,#a2
+                db #49               ; RST.LIS 08h
+                rst #08
+                or a
+                ret nz               ; OR cleared the carry
+                ld bc,(free_sectors)
+                ld a,(free_sectors+2)
+                or b
+                ret nz               ; a FAT cluster is 1..128 sectors
+                ld a,c
+                or a
+                ret z
+                cp 129
+                ret nc
+                dec a
+                and c
+                ret nz               ; and a power of two
+                ld hl,(free_clusters)
+                ld de,(free_clusters+2)
+fs_scale        ld a,c               ; 2 sectors make 1 KiB
+                cp 2
+                jr z,fs_kib
+                jr c,fs_half
+                srl c                ; half the cluster, twice the count
+                add hl,hl
+                rl e
+                rl d
+                jr fs_scale
+fs_half         srl d                ; 512-byte clusters
+                rr e
+                rr h
+                rr l
+fs_kib          ld a,d
+                or e
+                jr z,fs_known
+                ld hl,#ffff
+fs_known        scf
+                ret
+free_drive      db 0                 ; "": the current volume
+free_clusters   ds 4
+free_sectors    ds 4
 clip_set        ld a,d
                 cp 2
                 jr c,clip_set_n

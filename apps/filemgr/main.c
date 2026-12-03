@@ -1621,8 +1621,9 @@ static void fm_frame(void)
         static const char *const actions[]={"New window","New folder","Rename","Copy","Paste","Quick preview"};
         static const char *const layouts[]={"Icons","List"};
         unsigned char k=gb_getkey(),sel;
-        if(k==252) {
-            build_list(); nsel=dc_timer=0; clamp_top(); return;
+        if(k==252) {               /* this folder changed: a drop, Paste or Trash */
+            build_list(); nsel=dc_timer=0; clamp_top();
+            free_known=gb_fs_free_kib(&free_kib); win_title(); return;
         }
         k|=32;
         if(pending_menu==VIEW_MENU_X) {
@@ -1803,7 +1804,9 @@ static void fm_click(void)
            the Trash (#62); a plain click (no move) falls through to select/open */
         name = NAME_AT(order[idx]);
         if (gb_drag_start(name)) {           /* takes an explicit name; no disk seek on selection */
-#ifdef GB_PREEMPTIVE
+#ifdef GB_AGON
+            dc_timer = 0;                     /* the desktop refreshes only the folder that changed */
+#elif defined(GB_PREEMPTIVE)
             if (!gb_drop_claimed()) relist(); /* an async target owns focus + its own repaint */
 #else
             relist();                         /* refresh (a move changes this dir) */

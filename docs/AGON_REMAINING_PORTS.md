@@ -40,6 +40,12 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** on a spare card with two folders, verify destination bytes,
    collision refusal, cancelled copy, and both Cancel and Confirm on Trash.
    Refresh only affected listings; dragging or scrolling must not reread icons.
+   **Status:** emulator-verified on `port/agonlight2-files-dnd`; board test
+   pending. `make test-agon-dnd` covers these checks at both resolutions.
+   It watches an app's file with inotify to prove that dragging and scrolling
+   don't reread its icon, and it reads free space from FAT16 and FAT32 card
+   images. Fab can't report free space for a host-folder card, so the title
+   shows none there.
 
 3. **Clock and Settings: Set time and restore defaults.** The working Agon
    clock already reads the MOS RTC and has **Options > Toggle Seconds**.

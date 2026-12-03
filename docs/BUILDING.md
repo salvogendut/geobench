@@ -312,6 +312,20 @@ choose **Paste**. **Esc** or the **Cancel** button stops an active copy.
 Paste never overwrites an existing file. Use **M** to open the menu from
 the keyboard, or **O/N/R/C/P** for New window/New folder/Rename/Copy/Paste.
 
+You can also drag a file. Hold the mouse button or **Space** on it, move
+with the mouse or the arrow keys, and release. An outline follows the
+pointer. Drop the file on another Files window to copy it into that window's
+folder, with the same progress, Cancel and no-overwrite rules as Paste. Drop
+it on the desktop **Trash**, under the Clock, to delete it: a menu names the
+file, **Delete** (D) removes it and **Cancel** (C or Esc) keeps it. A file
+open in another app is not deleted. Only the listing whose folder changed is
+read again. A press without movement is still a click or double-click. On
+MOS 3, a Files title also shows the card's free space, such as `SD: 62MiB
+free`; it shows nothing when MOS cannot report it. Above 63 MiB it shows
+`>63MiB free`. `make test-agon-dnd` runs the drag, copy, refusal, cancel and
+Trash checks at both resolutions on two folders. It also reads free space
+from FAT16 and FAT32 card images.
+
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left
 if needed. Only a picture larger than the desktop needs scrollbars, and only

@@ -60,6 +60,8 @@ _ag_worker_stop::
         jp _ws_path_busy
         .globl _ag_doc_path
         jp _ag_doc_path         ; a08a: picked Open file / Save target (class 11)
+        .globl _ag_drag
+        jp _ag_drag             ; a08d: GB_DRAGSTART, HL = 8.3 name; A = 0 for a click
 select_handle:
         ld (_ag_handle),a
         ret

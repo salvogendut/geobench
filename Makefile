@@ -66,7 +66,7 @@ $(AGON_NOTE): apps/notepad/main.c apps/notepad/icon.asm Makefile tools/build_cap
 	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS=--opt-code-size DATA_LOC=0x6c00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
 	cp build/agon/NOTEPAD.RAW $@
 
-$(AGON_CARD)/GEOBENCH.BIN: kernel/agon/boot.asm kernel/agon/video.asm kernel/agon/input.asm kernel/agon/input.inc kernel/lowram.inc lib/gbapp.inc build/agon/runtime.bin build/agon/files.bin build/agon/window.bin build/agon/gesture.bin build/agon/system.bin build/agon/worker.bin build/agon/ist.inc
+$(AGON_CARD)/GEOBENCH.BIN: kernel/agon/boot.asm kernel/agon/video.asm kernel/agon/input.asm kernel/agon/input.inc kernel/lowram.inc lib/gbapp.inc build/agon/runtime.bin build/agon/files.bin build/agon/window.bin build/agon/gesture.bin build/agon/system.bin build/agon/drop.bin build/agon/worker.bin build/agon/ist.inc
 	mkdir -p $(@D)
 	$(RASM) $< -ob $@
 
@@ -99,6 +99,11 @@ $(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/build_fab_deferred_vdp.sh
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-dnd
+test-agon-dnd: agon
+	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sound
 test-agon-sound: agon build/agon/test_sndtest
 	build/agon/test_sndtest
@@ -124,7 +129,7 @@ test-agon-guests: agon-vga
 	AGON_GUESTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
 
 # Resident accessories, input and window dispatch; the artwork and savers live on SD.
-build/agon/system.bin: kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
+build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/system_entry.rel kernel/agon/system_entry.s
 	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
@@ -138,19 +143,21 @@ build/agon/system.bin: kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
-	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel) -o $(@D)/system.ihx
-	python3 -c 'import re; s=open("$(@D)/system.map").read(); a,n=(int(x,16) for x in re.search(r"^_DATA\s+(\w+)\s+(\w+)",s,re.M).groups()); assert a+n<=0xeb00, "Agon system data overlaps Files"'
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
+	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
-	tail -c +40961 $(@D)/system.flat > $@
+	# The drag handler sits above the gestures; keep 1 KiB below SP for the stack.
+	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
 
-build/agon/window.bin build/agon/gesture.bin &: tools/agon_window_sections.py kernel/agon/window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window_entry.s lib/gb/gb.h lib/gb/agon_display.h
+build/agon/window.bin build/agon/gesture.bin &: tools/agon_sections.py kernel/agon/window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window_entry.s lib/gb/gb.h lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/window_entry.rel kernel/agon/window_entry.s
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/window.c -o $(@D)/window.rel
 	sdcc -mz80 --opt-code-size --codeseg GESTURE -DGB_AGON -Ilib/gb -c kernel/agon/gesture.c -o $(@D)/gesture.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0x0900 --data-loc 0x1e00 -Wl-b_GESTURE=0xf240 $(@D)/window_entry.rel $(@D)/window.rel $(@D)/gesture.rel -o $(@D)/window.ihx
 	makebin -s 65536 -p $(@D)/window.ihx $(@D)/window.flat
-	python3 tools/agon_window_sections.py $(@D)
+	python3 tools/agon_sections.py $(@D)/window CODE:0x900:0x1000:window GESTURE:0xf240:0xf700:gesture
 
 build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon/input.inc lib/gbapp.inc kernel/lowram.inc QA/CPC/CARD/GBENCH/DEFAULT.FNT
 	mkdir -p $(@D)

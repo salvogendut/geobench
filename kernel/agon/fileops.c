@@ -14,19 +14,21 @@ static __at(0x3720) u8 block[512];
 static __at(0x3920) char dest[256];
 void ag_files_init(void) { source[0]=0; }
 
-static u8 copy_into(void)
+/* Copy a file into a folder: Paste, or a file dropped on another Files
+ * window. Never overwrites; Esc or Cancel stops it and removes the stage. */
+u8 ag_copy(const char *from,const char *dir)
 {
     unsigned long size,left,unit,acc=0;
     unsigned n;
     u8 in,out,k,ok=0,cancel=0,phase=0;
-    const char *name=strrchr(source,'/');
+    const char *name=strrchr(from,'/');
     if(!name) { ag_notice("Select a file and Copy first"); return 0; }
-    if(!ag_join(dest,ag_path(),name+1) || !ag_join(stage,ag_path(),
+    if(!ag_join(dest,dir,name+1) || !ag_join(stage,dir,
             ag_within(name+1,"GBCOPY.TMP") ? "GBCOPY2.TMP" : "GBCOPY.TMP")) {
         ag_notice("Path too long"); return 0;
     }
     if(ag_stat(ag_info,dest)!=4) { ag_notice("Destination not free"); return 0; }
-    if(ag_stat(ag_info,source) || (ag_info[8]&16) || !(in=ag_read_open(source))) {
+    if(ag_stat(ag_info,from) || (ag_info[8]&16) || !(in=ag_read_open(from))) {
         ag_notice("Cannot read copied file"); return 0;
     }
     left=size=*(unsigned long *)ag_info;
@@ -63,7 +65,7 @@ void ag_files_action(u8 key)
 {
     char *p=0,*name;
     if(key=='o') { ws_new_files(); return; }
-    if(key=='p') { if(copy_into()) ws_dir_changed(); return; }
+    if(key=='p') { if(ag_copy(source,ag_path())) ws_dir_changed(); return; }
     if(key=='r' || key=='c') {
         p=ws_selected(); /* selected full MOS name, not a clipped label */
         if(!p) { ag_notice("Selection no longer available"); return; }

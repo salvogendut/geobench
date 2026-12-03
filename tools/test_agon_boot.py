@@ -143,6 +143,20 @@ def smoke(card, host):
                "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
+        image = None
+        if os.environ.get("AGON_FREE_ONLY"):
+            # A real FAT card runs MOS's own FatFS, which can report free space;
+            # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
+            image = Path(temp, "card.img")
+            fat32 = os.environ["AGON_FREE_ONLY"] == "fat32"
+            subprocess.check_call(["mkfs.fat", "-F", "32" if fat32 else "16", "-s", "1" if fat32 else "4",
+                                   "-C", str(image), "65536" if fat32 else "32768"],
+                                  stdout=subprocess.DEVNULL)
+            subprocess.check_call(["mcopy", "-s", "-i", str(image), *map(str, sd.iterdir()), "::/"])
+            at = cmd.index("--sdcard")
+            cmd[at:at + 2] = ["--sdcard-img", str(image)]
+            app = cmd.index("io.github.tomm.fab_agon_emulator")
+            cmd[app:app] = [f"--filesystem={temp}:rw"]
         audio = None
         if os.environ.get("AGON_SOUND_ONLY"):
             # Record the VDP's sound: SDL's disk driver writes Fab's mix in real time.
@@ -362,6 +376,15 @@ def smoke(card, host):
                 from agon_viewer_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
                          move_keys,close_matches)
+                return
+            if os.environ.get("AGON_FREE_ONLY"):
+                from agon_dnd_smoke import free_space
+                free_space(image,launch,key,screen,wait_for,label_matches,font)
+                return
+            if os.environ.get("AGON_DND_ONLY"):
+                from agon_dnd_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
+                         move_keys)
                 return
             if os.environ.get("AGON_SOUND_ONLY"):
                 from agon_sndtest_smoke import exercise

@@ -6,8 +6,7 @@
 #include "effects.h"
 #include <string.h>
 #include "storage.h"
-typedef struct { u8 x,y,w,h; } Rect;
-enum { MAX_GUESTS=3, NONE=255 };
+#include "workspace.h"
 static __at(0x1448) volatile Rect live;
 static __at(0x17ef) volatile u8 mode;
 static __at(0x17e4) const char *const *titleptr;
@@ -23,14 +22,9 @@ extern void ag_worker_stop(void);
 extern void ag_maximize_reset(void);
 extern u8 ag_text_ok(const char *);
 extern void sys_saver_file(const char *);
-typedef struct {
-    Rect rect;
-    const gb_mwin_t *desc;
-    u8 kind, base, hhi;
-    char path[256], raw[11];
-} Guest;
-static Guest guests[MAX_GUESTS];
-static u8 order[MAX_GUESTS], count, dirty, closing, pending_key, want, refresh;
+Guest guests[MAX_GUESTS];
+u8 order[MAX_GUESTS], count;
+static u8 dirty, closing, pending_key, want, refresh;
 static const char *launch;
 u8 ag_modal;
 u8 ag_bar_owner;
