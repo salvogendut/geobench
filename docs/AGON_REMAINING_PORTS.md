@@ -45,9 +45,12 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    It watches an app's file with inotify to prove that dragging and scrolling
    don't reread its icon. It checks a one-pixel click across a column and a
    drag away and back, and that a file open in Notepad is not deleted. It
-   reads free space from FAT16 and FAT32 card images and checks that both
-   titles follow a copy and a delete. Fab can't report free space for a
-   host-folder card, so the title shows none there.
+   reads free space from FAT16 and FAT32 card images. On both, it checks that
+   two titles follow a copy and a delete and that fsck.fat finds the card
+   clean afterwards. Fab can't report free space for a host-folder card, so
+   the title shows none there. Host tests (test_drop, test_workspace) cover a
+   drag whose movement arrives with the release, and the free-space query
+   being made only when a Files title is redrawn.
 
 3. **Clock and Settings: Set time and restore defaults.** The working Agon
    clock already reads the MOS RTC and has **Options > Toggle Seconds**.

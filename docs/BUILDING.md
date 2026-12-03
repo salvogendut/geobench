@@ -326,8 +326,8 @@ back. On MOS 3, a Files title also shows the card's free space, such as `SD:
 shows `>63MiB free`. After a copy or delete, every Files title updates
 without its listing being read again. `make test-agon-dnd` runs the click,
 drag, copy, refusal, cancel and Trash checks at both resolutions on two
-folders. It also reads free space from FAT16 and FAT32 card images and
-follows it through a copy and a delete.
+folders. On FAT16 and FAT32 card images it reads free space, follows it
+through a copy and a delete, and checks the card with fsck.fat.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left

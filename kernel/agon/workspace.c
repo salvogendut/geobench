@@ -85,24 +85,24 @@ u8 ws_path_busy(const char *path)
         if(ag_within(guests[order[i]].path,path)) return 1;
     return 0;
 }
-void ws_path_changed(const char *dir)
+/* Files windows showing dir relist. After Files' own copy or delete the
+ * others retitle, without reading their folders. Free space is read once,
+ * and only when a Files title will be redrawn. */
+static void changed(const char *dir,u8 others)
 {
-    u8 i;
-    ag_free.known=gb_fs_free_kib(&ag_free.kib);  /* once, for every refreshed title */
+    u8 i, id, any=0;
     for(i=0;i<count;i++) {
-        u8 id=order[i];
-        if(guests[id].kind==1 && !strcmp(guests[id].path,dir))
-            refresh|=1<<id;
+        id=order[i];
+        if(guests[id].kind!=1) continue;
+        if(!strcmp(guests[id].path,dir)) refresh|=1<<id;
+        else if(others) refresh|=16<<id;
+        else continue;
+        any=1;
     }
+    if(any) ag_free.known=gb_fs_free_kib(&ag_free.kib);
 }
-/* After Files' own copy or delete, every Files window retitles with the
- * free space ws_path_changed just read, without reading its folder. */
-void ws_free_changed(void)
-{
-    u8 i;
-    for(i=0;i<count;i++)
-        if(guests[order[i]].kind==1) refresh|=16<<order[i];
-}
+void ws_path_changed(const char *dir) { changed(dir,0); }
+void ws_files_changed(const char *dir) { changed(dir,1); }
 void ws_dir_changed(void) { ws_path_changed(ag_path()); }
 void ws_damage(void) { dirty=1; }
 void ws_close(void) { closing=1; }

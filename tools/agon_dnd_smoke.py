@@ -320,13 +320,17 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
 
 
 def stage_free(sd):
-    """Before the "drag" image is built: a file to copy, one to delete, and
-    padding to bring free space under 1 MiB, so titles count KiB."""
-    (sd / "PAD.BIN").write_bytes(bytes(1024 * 1024))
+    """Before a "drag" image is built: a file to copy and one to delete. The
+    harness then pads the card to about 900 KiB free, so titles count KiB."""
     (sd / "DNDA").mkdir()
     (sd / "DNDB").mkdir()
     (sd / "DNDA/FREE.BIN").write_bytes(bytes(range(256)) * 160)      # 40 KiB
     (sd / "DNDA/GONE.TXT").write_bytes(b"freed by Trash\r\n" * 640)  # 10 KiB
+
+
+def free_bytes(image):
+    out = subprocess.check_output(["mdir", "-i", str(image), "::/"]).decode()
+    return int(re.search(r"([\d ]+) bytes free", out).group(1).replace(" ", ""))
 
 
 def kib_text(kib):
@@ -335,16 +339,13 @@ def kib_text(kib):
 
 def free_space(image, launch, key, run, screen, wait, matches, font, double_click, move):
     """On a FAT image, Files titles show what MOS reports as free. On the
-    "drag" card, copying and deleting update every window's title."""
+    "drag" cards, copying and deleting update every window's title, and the
+    card is still consistent afterwards."""
     from agon_effects_smoke import exit_to_mos
-    fat = os.environ["AGON_FREE_ONLY"].upper()
-    if fat == "DRAG":
-        fat = "FAT16"
-        drag = True
-    else:
-        drag = False
-    out = subprocess.check_output(["mdir", "-i", str(image), "::/"]).decode()
-    kib = int(re.search(r"([\d ]+) bytes free", out).group(1).replace(" ", "")) // 1024
+    fat = os.environ["AGON_FREE_ONLY"]
+    drag = fat.startswith("drag")
+    fat = "FAT" + fat[-2:]
+    kib = free_bytes(image) // 1024
     if not drag:
         title = f"SD: {kib_text(kib)} free"
         launch()
@@ -382,6 +383,6 @@ def free_space(image, launch, key, run, screen, wait, matches, font, double_clic
     time.sleep(1)
     check = subprocess.run(["fsck.fat", "-n", str(image)], capture_output=True, text=True)
     assert check.returncode == 0, f"the card is damaged after copy and delete:\n{check.stdout}"
-    print(f"Agon Files: on a FAT16 card both titles follow a 40 KiB copy and a 10 KiB "
+    print(f"Agon Files: on a {fat} card both titles follow a 40 KiB copy and a 10 KiB "
           f"Trash delete ({kib_text(kib)} -> {kib_text(kib - 40)} -> {kib_text(kib - 30)} "
           "free); fsck clean", flush=True)

@@ -147,18 +147,23 @@ def smoke(card, host):
         if os.environ.get("AGON_FREE_ONLY"):
             # A real FAT card runs MOS's own FatFS, which can report free space;
             # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
-            # "drag": a padded FAT16 card (512-byte clusters, under 1 MiB free)
-            # on which files are also dragged.
+            # "drag16" and "drag32": FAT16 and FAT32 cards (512-byte clusters)
+            # padded to about 900 KiB free, on which files are also dragged.
             image = Path(temp, "card.img")
             fat = os.environ["AGON_FREE_ONLY"]
-            if fat == "drag":
+            if fat.startswith("drag"):
                 from agon_dnd_smoke import stage_free
                 stage_free(sd)
-            bits, cluster, size = {"drag": ("16", "1", "2560"), "fat16": ("16", "4", "32768"),
-                                   "fat32": ("32", "1", "65536")}[fat]
+            bits, cluster, size = {"drag16": ("16", "1", "2560"), "drag32": ("32", "1", "36864"),
+                                   "fat16": ("16", "4", "32768"), "fat32": ("32", "1", "65536")}[fat]
             subprocess.check_call(["mkfs.fat", "-F", bits, "-s", cluster, "-C", str(image), size],
                                   stdout=subprocess.DEVNULL)
             subprocess.check_call(["mcopy", "-s", "-i", str(image), *map(str, sd.iterdir()), "::/"])
+            if fat.startswith("drag"):
+                from agon_dnd_smoke import free_bytes
+                pad = Path(temp, "PAD.BIN")
+                pad.write_bytes(bytes(free_bytes(image) - 900 * 1024))
+                subprocess.check_call(["mcopy", "-i", str(image), str(pad), "::/"])
             at = cmd.index("--sdcard")
             cmd[at:at + 2] = ["--sdcard-img", str(image)]
             app = cmd.index("io.github.tomm.fab_agon_emulator")

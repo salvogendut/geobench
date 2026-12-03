@@ -13,22 +13,27 @@ static __at(0x1306) volatile u8 gesture_x;     /* pointer column */
 static __at(0x1448) volatile Rect live;        /* the source window */
 static __at(0xf080) char copied[256];          /* Files' Copy source */
 static __at(0x3a20) char dragged[256];         /* free outside document saves */
+/* Resident entry points; tools/test_agon_drop.c supplies its own. */
+#ifndef WIN_GESTURE
 #define WIN_GESTURE ((u8 (*)(AgBox *,const u8 *,u8))0x0915)
 #define POLL_HELD   ((u8 (*)(void))0x0009)
 #define POINTER_PX  (**(volatile unsigned **)0x0018)  /* boot table: pixels */
+#endif
 /* The desktop Trash, under the Clock (boot.asm): icon and caption. */
 #define TRASH_X  (ag_vga ? 148 : 68)
 #define TRASH_Y  62
 #define TRASH_H  42
 /* The Files module's directory walk over this window's folder. */
+#ifndef fm_first
 typedef char *(*fm_fn)(void);
 #define fm_first ((fm_fn)0x8806)
 #define fm_next  ((fm_fn)0x8809)
 #define fm_raw   ((fm_fn)0x880c)
+#endif
 extern char *ag_path(void), *ws_selected(void);
 extern u8 ag_copy(const char *,const char *), ws_path_busy(const char *);
 extern u8 ag_choose(u8,u8,const char *,u8,const char *);
-extern void ag_notice(const char *), ws_path_changed(const char *), ws_free_changed(void);
+extern void ag_notice(const char *), ws_files_changed(const char *);
 
 /* Free low RAM after the icon cache (icons.c, 1800..1d0f); gbagon.h's
  * free-space cell follows at 1d40. */
@@ -74,8 +79,7 @@ static void trash(const char *raw)
     if(ag_choose(TRASH_X,TRASH_Y+TRASH_H,label,2,"DC")) return;
     if(ag_delete(dragged)) { ag_notice("File was not deleted"); return; }
     if(!strcmp(copied,dragged)) copied[0]=0;
-    ws_path_changed(ag_path());
-    ws_free_changed();
+    ws_files_changed(ag_path());
 }
 
 /* 0: a click, for Files to select or open. 1: the drag is complete. */
@@ -83,27 +87,30 @@ u8 ag_drag(const char *raw)
 {
     static const u8 nomin[2];
     const Guest *g;
-    u8 i;
+    u8 i, held;
     /* A press is a click until the pointer moves 4 pixels on either axis, as
      * a mouse can shift a little, across a 4-pixel column, while clicking.
-     * Past that it is a drag wherever it is released, even back here. */
+     * Past that it is a drag wherever it is released, even back here. One
+     * poll can bring both the movement and the release: that is a drop. */
     d.x0=POINTER_PX; py=ag_mouse_y;
-    do {
-        if(!(POLL_HELD() & GB_FIRE)) return 0;
-    } while((unsigned)(POINTER_PX-d.x0+3)<7 && (unsigned)(ag_mouse_y-py+3)<7);
-    px=gesture_x; py=ag_mouse_y;
-    d.r.x=px ? px-1 : 0; d.r.w=8;
-    d.r.y=py-2; d.r.h=24;
-    WIN_GESTURE(&d.r,nomin,0);                /* the outline, until release */
+    for(;;) {
+        held=POLL_HELD() & GB_FIRE;
+        if((unsigned)(POINTER_PX-d.x0+3)>=7 || (unsigned)(ag_mouse_y-py+3)>=7) break;
+        if(!held) return 0;
+    }
+    if(held) {
+        px=gesture_x; py=ag_mouse_y;
+        d.r.x=px ? px-1 : 0; d.r.w=8;
+        d.r.y=py-2; d.r.h=24;
+        WIN_GESTURE(&d.r,nomin,0);            /* the outline, until release */
+    }
     px=gesture_x; py=ag_mouse_y;
     if(inside((const Rect *)&live,ag_ybase,ag_hhi)) return 1;
     for(i=count-1; i; --i) {
         g=&guests[order[i-1]];
         if(inside(&g->rect,g->base,g->hhi)) {
-            if(g->kind==1 && resolve(raw) && ag_copy(dragged,g->path)) {
-                ws_path_changed(g->path);
-                ws_free_changed();
-            }
+            if(g->kind==1 && resolve(raw) && ag_copy(dragged,g->path))
+                ws_files_changed(g->path);
             return 1;
         }
     }

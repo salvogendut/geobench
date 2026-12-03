@@ -100,8 +100,11 @@ test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-dnd
-test-agon-dnd: agon
-	AGON_FREE_ONLY=drag xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
+	build/agon/test_drop
+	build/agon/test_workspace
+	AGON_FREE_ONLY=drag16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_FREE_ONLY=drag32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -144,7 +147,7 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
-	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
 	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
@@ -261,17 +264,27 @@ build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/ag
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Ilib/gb $< -o $@
 
+# The Files drag handler and the workspace's refresh rules, from their sources.
+build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
+build/agon/test_workspace: tools/test_agon_workspace.c kernel/agon/workspace.c kernel/agon/workspace.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
+
 # SNDTEST's frame handler, compiled from the app source with stubbed audio.
 build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb.h
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest build/agon/test_drop build/agon/test_workspace
 	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
 	build/agon/test_glyphs
 	build/agon/test_saver_screen
 	build/agon/test_window
 	build/agon/test_sndtest
+	build/agon/test_drop
+	build/agon/test_workspace
 	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 
 build/agon/system.bin build/agon/window.bin build/agon/files.bin $(AGON_XAOS) $(AGON_VIEWER) $(AGON_PREVIEW) build/agon/test_glyphs build/agon/test_window: lib/gb/agon_display.h
