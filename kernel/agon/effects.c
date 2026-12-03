@@ -99,6 +99,52 @@ __asm
     ret
 __endasm;
 }
+/* Set time: MOS keeps the date. Read the packed RTC system variable after
+ * mos_getrtc has asked the VDP for the time, and write all six fields back. */
+static u8 rtc_raw[6], rtc[6], hh, mm, time_err;     /* year-1980, month, day, h, m, s */
+static void rtc_fetch(void) __naked {
+__asm
+    ld hl,#_buf                      ; mos_getrtc: refresh sysvar_rtc
+    ld a,#0x12
+    .db 0x49
+    rst 0x08
+    .db 0x5b
+    push ix
+    ld a,#8                          ; mos_sysvars: IXU
+    .db 0x49
+    rst 0x08
+    ld hl,#_rtc_raw
+    ld b,#6
+09401$:
+    .db 0x5b
+    ld a,0x1a (ix)                   ; sysvar_rtc
+    ld (hl),a
+    inc hl
+    .db 0x5b
+    inc ix
+    djnz 09401$
+    .db 0x5b
+    pop ix
+    ret
+__endasm;
+}
+static void rtc_store(const u8 *t) __naked { (void)t;
+__asm
+    ld a,#0x13                       ; mos_setrtc: HL = 6 bytes
+    .db 0x49
+    rst 0x08
+    ret
+__endasm;
+}
+/* Month 0-3 (0-11 as the VDP sends it), day 4-8, hour 21-25 and minute
+ * 26-31 of the first 32 bits; mos_setrtc takes the month as 1-12. */
+static u8 rtc_now(u8 *t) {
+    const u8 *p=rtc_raw;
+    rtc_fetch();
+    t[0]=p[5]; t[1]=(p[0]&15)+1; t[2]=(p[0]>>4)|(p[1]&1)<<4;
+    t[3]=(p[2]>>5)|(p[3]&3)<<3; t[4]=p[3]>>2; t[5]=p[4];
+    return t[1]<=12 && t[2] && t[3]<24 && t[4]<60;
+}
 static void path(const char *dir,const char *name,const char *ext) {
     strcpy(FX.path,dir); strcat(FX.path,name); strcat(FX.path,ext);
 }
@@ -328,18 +374,55 @@ static void settings(void) {
         setting_row(0,"Glyphs",A.kana?"Kana":"Binary"); setting_row(1,"Speed",num(A.rain)); setting_row(2,"Colour",num(A.colour));
     }
     button(X+2,Y+89,14,"Preview"); button(X+19,Y+89,11,"Save"); button(X+33,Y+89,14,"Cancel");
-    if(FX.error) gb_textbw(X+2,Y+108,"Cannot write AGON.CFG");
+    if(FX.error==1) gb_textbw(X+2,Y+108,"Cannot write AGON.CFG");
+    else if(FX.error) gb_textbw(X+2,Y+108,"Save keeps the defaults");
     else if((A.basic.flags>>1)!=ag_vga && *(u8 *)0x1350) gb_textbw(X+2,Y+108,"Applies when apps close");
-    button(X+2,Y+122,22,FX.tab==0?"Appearance":FX.tab==1?"More...":FX.tab==2?"Colours":"General");
-    if(options()) button(X+26,Y+122,21,"Saver options");
+    button(X+2,Y+122,16,FX.tab==0?"Appearance":FX.tab==1?"More...":FX.tab==2?"Colours":"General");
+    if(options()) button(X+19,Y+122,12,"Options");
+    button(X+33,Y+122,14,"Defaults");
 }
 static void cycle(u8 *v,u8 low,u8 high,u8 step,u8 back) {
     *v=back?(*v<=low?high:*v-step):(*v>=high?low:*v+step);
 }
+static void time_page(void) {
+    static const char *const names[]={"Hour","Minute"};
+    char t[3];
+    u8 i,v;
+    for(i=0;i<2;i++) {
+        v=i?mm:hh; t[0]='0'+v/10; t[1]='0'+v%10; t[2]=0;
+        gb_textbw(X+2,Y+21+i*18,names[i]); button(X+13,Y+18+i*18,3,"-");
+        gb_textbw(X+17,Y+21+i*18,t); button(X+21,Y+18+i*18,3,"+");
+    }
+    button(X+2,Y+54,11,"Save"); button(X+15,Y+54,11,"Cancel");
+    if(time_err) gb_textbw(X+1,Y+71,"Time not changed");
+}
+static u8 time_click(void) {
+    u8 x=gb_mx()-X,y=gb_my()-Y;
+    if(y>=18 && y<48 && (y-18)%18<12) {
+        u8 *v=y<36?&hh:&mm, top=y<36?23:59;
+        if(x>=13 && x<16) cycle(v,0,top,1,1);
+        if(x>=21 && x<24) cycle(v,0,top,1,0);
+    } else if(y>=54 && y<66) {
+        if(x>=2 && x<13) return 5;
+        if(x>=15 && x<26) return 6;
+    }
+    return 0;
+}
+/* Success only if MOS reads back the time that was set (a minute may pass). */
+static u8 time_save(void) {
+    u8 now[6];
+    rtc[3]=hh; rtc[4]=mm; rtc[5]=0;
+    rtc_store(rtc);
+    if(rtc_now(now) && now[3]==hh && (now[4]==mm || now[4]==(mm+1)%60)) return 1;
+    time_err=1; return 0;
+}
 static u8 click(void) {
     u8 x=gb_mx()-X,y=gb_my()-Y,i,back=x<25;
-    if(y>=122 && y<134) { if(x>=2 && x<24) FX.tab=FX.tab<2?FX.tab+1:FX.tab==2?4:0;
-        if(x>=26 && x<47 && options()) FX.tab=3; }
+    if(y>=122 && y<134) { if(x>=2 && x<18) FX.tab=FX.tab<2?FX.tab+1:FX.tab==2?4:0;
+        if(x>=19 && x<31 && options()) FX.tab=3;
+        /* A draft, like any other change: Save keeps it, Cancel discards it.
+         * The resolution is a display choice for this launcher: keep it. */
+        if(x>=33 && x<47) { i=A.basic.flags&VGA; A=defaults; A.basic.flags=i; FX.error=2; } }
     else if(x>=23 && x<47 && y>=18 && y<84 && (y-18)%18<12) {
         i=(y-18)/18;
         if(!FX.tab) {
@@ -379,6 +462,13 @@ u8 fx_dispatch(u8 op) {
     case FX_SAVER_PATH: path("/GBENCH/",savfiles[FX.current],".SAV"); break;
     case FX_ASSETS: upload(); break;
     case FX_CLEAN: release_pointer(); for(y=1;y<=18;y++) clear(y); break;
+    case FX_TIME_OPEN:
+        time_err=0;
+        if(!rtc_now(rtc)) { rtc[0]=46; rtc[1]=rtc[2]=1; rtc[3]=rtc[4]=0; }  /* 2026-01-01 */
+        hh=rtc[3]; mm=rtc[4]; break;
+    case FX_TIME: time_page(); break;
+    case FX_TIME_CLICK: return time_click();
+    case FX_TIME_SAVE: return time_save();
     case FX_SWAP_ART:
         for(y=0;y<ART_BYTES;y++) {
             u8 tmp=(&B.motif)[y]; (&B.motif)[y]=(&A.motif)[y]; (&A.motif)[y]=tmp;

@@ -95,7 +95,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
             if i: click(240,64)
             word(156,57,name)
             if name in ("Mountain","Starfield","XMatrix"):
-                click(200,160)
+                click(160,160)   # Options
                 word(68,58,{"Mountain":"Peaks","Starfield":"Stars","XMatrix":"Glyphs"}[name])
                 click(240,64)
                 word(156,57,{"Mountain":"16","Starfield":"72","XMatrix":"Kana"}[name])

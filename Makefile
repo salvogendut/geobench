@@ -93,8 +93,11 @@ test-agon-vga: agon-vga
 # frame. The pointer test needs the board's ordering to see #511.
 FAB_SRC ?= $(HOME)/Dev/fab-agon-emulator
 AGON_DEFER_VDP := build/fabvdp/vdp_defer.so
-$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/build_fab_deferred_vdp.sh
+$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
 	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@
+AGON_NORTC_VDP := build/fabvdp/vdp_nortc.so
+$(AGON_NORTC_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_NO_RTC
 .PHONY: test-agon-viewer
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -108,6 +111,10 @@ test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
 	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-clock
+test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP)
+	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=nortc AGON_VDP=$(abspath $(AGON_NORTC_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sound
 test-agon-sound: agon build/agon/test_sndtest
 	build/agon/test_sndtest

@@ -1,0 +1,68 @@
+Fab Agon Emulator 1.2.6, src/vdp: a settable RTC, and optionally none.
+
+Stock Fab returns the host time from its emulated ESP32 RTC, ignores
+mos_setrtc, and reports years since 1900 where the VDP expects the full
+year. This patch keeps a settable offset from the host clock and fixes the
+year, as on the board. With -DFAB_NO_RTC the VDP neither answers time
+requests nor sets the time, as a VDP without an RTC. Applied after
+fab_deferred_vdp.patch by tools/build_fab_deferred_vdp.sh.
+
+diff -ruN a/userspace-vdp-gl/src/userspace-platform/esp32time.cpp b/userspace-vdp-gl/src/userspace-platform/esp32time.cpp
+--- a/userspace-vdp-gl/src/userspace-platform/esp32time.cpp	2026-12-03 12:47:03.117482125 +0100
++++ b/userspace-vdp-gl/src/userspace-platform/esp32time.cpp	2026-12-03 12:50:02.152256585 +0100
+@@ -3,13 +3,17 @@
+ 
+ ESP32Time::ESP32Time(int) {}
+ 
++/* Like the board's ESP32 clock, the time can be set: keep it as an offset
++ * from the host clock. */
++static std::time_t offset;
++
+ // nasty function returns pointer to static space...
+ std::tm *const now() {
+-	std::time_t t = std::time(nullptr);
++	std::time_t t = std::time(nullptr) + offset;
+ 	return std::localtime(&t);
+ }
+ 
+-int ESP32Time::getYear() { return now()->tm_year; }
++int ESP32Time::getYear() { return now()->tm_year + 1900; }
+ int ESP32Time::getMonth() { return now()->tm_mon; }
+ int ESP32Time::getDay() { return now()->tm_mday; }
+ int ESP32Time::getDayofWeek() { return now()->tm_wday; }
+@@ -18,4 +22,9 @@
+ int ESP32Time::getMinute() { return now()->tm_min; }
+ int ESP32Time::getSecond() { return now()->tm_sec; }
+ int ESP32Time::getMillis() { return 0; }
+-void ESP32Time::setTime(int, int, int, int, int, int) {}
++void ESP32Time::setTime(int sc, int mn, int hr, int dy, int mt, int yr) {
++	std::tm t = {};
++	t.tm_sec = sc; t.tm_min = mn; t.tm_hour = hr;
++	t.tm_mday = dy; t.tm_mon = mt - 1; t.tm_year = yr - 1900; t.tm_isdst = -1;
++	offset = std::mktime(&t) - std::time(nullptr);
++}
+diff -ruN a/vdp-console8/video/vdu_sys.h b/vdp-console8/video/vdu_sys.h
+--- a/vdp-console8/video/vdu_sys.h	2026-12-03 12:47:03.118955369 +0100
++++ b/vdp-console8/video/vdu_sys.h	2026-12-03 12:47:03.133596227 +0100
+@@ -556,7 +556,9 @@
+ 	auto mode = readByte_t();
+ 
+ 	if (mode == 0) {
++#ifndef FAB_NO_RTC
+ 		sendTime();
++#endif
+ 	}
+ 	else if (mode == 1) {
+ 		auto yr = readByte_t(); if (yr == -1) return;
+@@ -568,9 +570,11 @@
+ 
+ 		yr = EPOCH_YEAR + (int8_t)yr;
+ 
++#ifndef FAB_NO_RTC
+ 		if (yr >= 1970) {
+ 			rtc.setTime(se, mi, ho, da, mo, yr);
+ 		}
++#endif
+ 	}
+ }
+ 

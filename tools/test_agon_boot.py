@@ -388,6 +388,11 @@ def smoke(card, host):
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
                          move_keys,close_matches)
                 return
+            if os.environ.get("AGON_CLOCK_ONLY"):
+                from agon_clock_smoke import exercise, no_rtc
+                (no_rtc if os.environ["AGON_CLOCK_ONLY"] == "nortc" else exercise)(
+                    sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
             if os.environ.get("AGON_FREE_ONLY"):
                 from agon_dnd_smoke import free_space
                 free_space(image,launch,key,run,screen,wait_for,label_matches,font,
@@ -445,14 +450,14 @@ def smoke(card, host):
                             pos[i]=v
                     launch(command); word(4,0,"512K"); word(40,0,"System")
                     key("t"); word(40,0,"Options"); word(100,23,"Clock",True)
-                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("t")
+                    point(48,0); key("space"); word(44,22,"Toggle Seconds"); key("t")
                     word(w-22,0,":"); word(158,126,":",blue=True)
                     point(216,0); key("space"); word(40,0,"System")
                     key("Escape"); word(100,23,"Clock",True)
                     point(48,0); key("space"); word(44,10,"Settings"); key("s")
                     word(156,93,"On"); key("Escape"); point(96,0); word(40,0,"System")
                     point(160,80); key("space"); word(40,0,"Options")
-                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("1")
+                    point(48,0); key("space"); word(44,22,"Toggle Seconds"); key("2")
                     word(w-24,0,":"); word(148,126,":",blue=True)
                     key("Escape"); point(96,0); word(40,0,"System")
                     point(48,0); key("space"); word(44,10,"Settings"); key("1")

@@ -1,0 +1,170 @@
+"""Clock > Set time and Settings > Defaults: run inside the Fab harness
+(make test-agon-clock), on its disposable card.
+
+Stock Fab ignores mos_setrtc, so the test loads a VDP built with
+tools/fab_rtc.patch: its RTC can be set, as on the board. With -DFAB_NO_RTC
+the same VDP has no RTC at all. Set time must then report that nothing changed.
+The time is read back from MOS through GEOBENCH's top bar, also after a
+relaunch. Settings are compared with the AGON.CFG bytes on the card."""
+from functools import reduce
+from operator import xor
+import time
+
+from agon_dnd_smoke import Session
+from agon_viewer_smoke import config
+
+SET_X, SET_Y = 25, 60                         # the Set time page (system.c geom)
+
+
+def closed(t, x, y, title):
+    """A white-on-black window title is gone."""
+    t.wait(lambda s: not t.has(s, x, y, title, True), f"{t.mode}: {title} did not close", 30)
+
+
+def defaults_record(vga):
+    s = bytes((0, 3, 2 if vga else 0))        # Squares, 2 minutes, seconds off
+    return b"GBA1" + s + bytes([reduce(xor, s, 0xa5)])
+
+
+def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):
+    from agon_effects_smoke import exit_to_mos
+    cfg = sd / "GBENCH/AGON.CFG"
+    for vga in (False, True):
+        cfg.write_bytes(config(vga))
+        t = Session(vga, launch, key, run, screen, wait, matches, font, double_click, move)
+        mode = t.mode
+        rows = [(156, 57 + 18 * i) for i in range(4)]
+
+        def settings(*values):
+            key("s")
+            t.word(64, 40, "Settings", True)
+            for (x, y), v in zip(rows, values):
+                t.word(x, y, v)
+
+        def click(x, y):
+            t.go(x, y)
+            key("space")
+
+        def relaunch():
+            """From the bare desktop: Escape leaves for MOS, then start again."""
+            exit_to_mos(key, wait)
+            launch()
+            t.word(40, 0, "System")
+            t.pos[:] = (16, 16)
+
+        launch()
+        t.word(40, 0, "System")
+        # Change the General page and a title bar, and save.
+        settings("Squares", "2 minutes", "Off")
+        click(240, 64); t.word(*rows[0], "Blank")
+        click(240, 80); t.word(*rows[1], "5 minutes")
+        click(240, 96); t.word(*rows[2], "On")
+        click(96, 164); t.word(68, 58, "Title bar")
+        click(240, 64); t.word(*rows[0], "FANCY")
+        key("Return")
+        closed(t, 64, 40, "Settings")
+        saved = cfg.read_bytes()
+        assert saved[:4] == b"GBA2", f"{mode}: the changed theme was not saved: {saved[:4]}"
+        relaunch()
+        # Defaults is a draft: Cancel keeps the saved preferences.
+        settings("Blank", "5 minutes", "On")
+        click(216, 164)
+        t.word(68, 145, "Save keeps the defaults")
+        for (x, y), v in zip(rows, ("Squares", "2 minutes", "Off")):
+            t.word(x, y, v)
+        click(96, 164); t.word(*rows[0], "ORIGINAL")
+        key("Escape")
+        closed(t, 64, 40, "Settings")
+        assert cfg.read_bytes() == saved, f"{mode}: Cancel changed AGON.CFG"
+        settings("Blank", "5 minutes", "On")
+        # Save keeps the defaults, the resolution included, across a relaunch.
+        click(216, 164)
+        key("Return")
+        closed(t, 64, 40, "Settings")
+        assert cfg.read_bytes() == defaults_record(vga), \
+            f"{mode}: Defaults saved {cfg.read_bytes()!r}"
+        relaunch()
+        settings("Squares", "2 minutes", "Off", "640x480" if vga else "320x240")
+        click(96, 164); t.word(*rows[0], "ORIGINAL")
+        key("Escape")
+        closed(t, 64, 40, "Settings")
+
+        # Set time: read the dialog, step the hour and minute, save.
+        bar = ((148 if vga else 68) + 3) * 4, 0  # the top-bar clock, no seconds
+
+        def options():
+            key("t")
+            t.word(100, 23, "Clock", True)
+            click(48, 0)
+            t.word(44, 10, "Set time")
+            t.word(44, 22, "Toggle Seconds")
+            key("s")
+            t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+
+        def shown(y, top):
+            s = screen()
+            return next(v for v in range(top) if t.has(s, (SET_X + 17) * 4, y, f"{v:02d}"))
+
+        def near(s, h, m, slack=3):
+            """The top bar shows h:m, or up to slack minutes later."""
+            return any(t.has(s, *bar, f"{(h * 60 + m + d) // 60 % 24:02d}:{(m + d) % 60:02d}")
+                       for d in range(slack + 1))
+
+        options()
+        h, m = shown(SET_Y + 21, 24), shown(SET_Y + 39, 60)
+        h2, m2 = (h + 1) % 24, (m + 1) % 60
+        click((SET_X + 22) * 4, SET_Y + 24)
+        click((SET_X + 22) * 4, SET_Y + 42)
+        t.word((SET_X + 17) * 4, SET_Y + 21, f"{h2:02d}")
+        t.word((SET_X + 17) * 4, SET_Y + 39, f"{m2:02d}")
+        click((SET_X + 5) * 4, SET_Y + 60)    # Save
+        closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+        t.go(0, t.H - 8)
+        wait(lambda s: near(s, h2, m2), f"{mode}: the top bar did not show {h2:02d}:{m2:02d}", 10)
+        # Cancel leaves the RTC alone.
+        click(48, 0)
+        t.word(44, 10, "Set time")
+        key("s")
+        t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+        click((SET_X + 22) * 4, SET_Y + 24)
+        key("Escape")
+        closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+        t.go(0, t.H - 8)
+        time.sleep(2)
+        assert near(screen(), h2, m2), f"{mode}: Cancel changed the time"
+        # MOS still has it after GEOBENCH exits and starts again.
+        key("Escape")                         # the Clock
+        t.word(40, 0, "System")
+        relaunch()
+        wait(lambda s: near(s, h2, m2), f"{mode}: MOS did not keep {h2:02d}:{m2:02d}", 10)
+        exit_to_mos(key, wait)
+        print(f"Agon Clock and Settings {mode}: Defaults is a draft (Cancel keeps AGON.CFG, "
+              f"Save writes the defaults, kept across a relaunch); Set time {h:02d}:{m:02d} -> "
+              f"{h2:02d}:{m2:02d} read back from MOS after a relaunch; Cancel keeps the time",
+              flush=True)
+    cfg.unlink()
+
+
+def no_rtc(sd, launch, key, run, screen, wait, matches, font, double_click, move):
+    """A VDP without an RTC: Set time must say that nothing changed."""
+    t = Session(False, launch, key, run, screen, wait, matches, font, double_click, move)
+    launch()
+    t.word(40, 0, "System")
+    # MOS waits about a second for each unanswered request; after three the
+    # desktop stops asking and says the time is unknown.
+    t.word(284, 0, "--:--")
+    key("t")
+    t.word(100, 23, "Clock", True)
+    t.word(104, 44, "No RTC time", blue=True)
+    t.go(48, 0)
+    key("space")
+    t.word(44, 10, "Set time")
+    key("s")
+    t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+    t.go((SET_X + 5) * 4, SET_Y + 60)
+    key("space")                              # Save
+    t.word((SET_X + 1) * 4, SET_Y + 71, "Time not changed")
+    key("Escape")
+    closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+    print("Agon Clock without an RTC: Set time reports that the time was not changed",
+          flush=True)

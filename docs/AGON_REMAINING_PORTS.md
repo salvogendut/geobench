@@ -63,6 +63,14 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** set and read the time back from MOS, cancel without changing it,
    and handle an absent RTC. Verify Settings Save/Cancel across a relaunch;
    preserve the existing seconds control and compact layout.
+   **Status:** emulator-verified on `port/agonlight2-clock`; board test
+   pending. Stock Fab ignores mos_setrtc, so `make test-agon-clock` runs Fab's
+   VDP with `tools/fab_rtc.patch`: a settable RTC, and with `-DFAB_NO_RTC` none.
+   At both resolutions it sets the time, reads it back after a relaunch and
+   cancels a change. It also saves and cancels Defaults across a relaunch,
+   comparing AGON.CFG. Without an RTC, Set time says "Time not changed".
+   The desktop stops polling after three identical readings, so it stays
+   usable.
 
 4. **Viewer: borderless fullscreen and picture cycling.** Use the existing
    [Viewer fullscreen and navigation behaviour](../apps/viewer/main.c) as the
