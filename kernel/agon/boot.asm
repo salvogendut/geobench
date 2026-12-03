@@ -28,6 +28,8 @@ PREEMPTIVE      equ 0
                 jp fx_call           ; SDCC: A = operation, A = result
                 jp themed_desktop
                 jp pointer_plot      ; apply a new cursor hotspot without moving the hit point
+                assert $ == AG_POINTER_PX
+                dw pointer_x          ; pointer x in pixels, for drag thresholds
                 defs #40-$
                 db "MOS",0,0          ; header v0, run in Z80 mode
 start

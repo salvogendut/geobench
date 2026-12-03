@@ -41,6 +41,12 @@ typedef unsigned char (*gb_agon_validator)(const void *,unsigned);
  * the current document; (1) is the Save target after Save As's folder and
  * name prompts, or the current document. Either consumes the pick; NULL
  * means no usable path. SDCC needs typedefs for pointer-returning casts. */
+/* The card's free space, as the desktop last read it after changing the
+ * card. A Files window gets key 252 when its folder changed, and 251 when
+ * another Files copy or delete changed only this; known is 0 when MOS
+ * cannot report free space. */
+typedef struct { unsigned char known; unsigned kib; } gb_agon_free_t;
+#define gb_agon_free (*(volatile const gb_agon_free_t *)0x1d40)
 typedef char *(*gb_agon_path_fn)(void);
 typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
 #define gb_agon_path ((gb_agon_path_fn)0xa036)

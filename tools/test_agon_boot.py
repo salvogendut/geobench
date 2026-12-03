@@ -147,10 +147,16 @@ def smoke(card, host):
         if os.environ.get("AGON_FREE_ONLY"):
             # A real FAT card runs MOS's own FatFS, which can report free space;
             # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
+            # "drag": a padded FAT16 card (512-byte clusters, under 1 MiB free)
+            # on which files are also dragged.
             image = Path(temp, "card.img")
-            fat32 = os.environ["AGON_FREE_ONLY"] == "fat32"
-            subprocess.check_call(["mkfs.fat", "-F", "32" if fat32 else "16", "-s", "1" if fat32 else "4",
-                                   "-C", str(image), "65536" if fat32 else "32768"],
+            fat = os.environ["AGON_FREE_ONLY"]
+            if fat == "drag":
+                from agon_dnd_smoke import stage_free
+                stage_free(sd)
+            bits, cluster, size = {"drag": ("16", "1", "2560"), "fat16": ("16", "4", "32768"),
+                                   "fat32": ("32", "1", "65536")}[fat]
+            subprocess.check_call(["mkfs.fat", "-F", bits, "-s", cluster, "-C", str(image), size],
                                   stdout=subprocess.DEVNULL)
             subprocess.check_call(["mcopy", "-s", "-i", str(image), *map(str, sd.iterdir()), "::/"])
             at = cmd.index("--sdcard")
@@ -379,7 +385,8 @@ def smoke(card, host):
                 return
             if os.environ.get("AGON_FREE_ONLY"):
                 from agon_dnd_smoke import free_space
-                free_space(image,launch,key,screen,wait_for,label_matches,font)
+                free_space(image,launch,key,run,screen,wait_for,label_matches,font,
+                           double_click,move_keys)
                 return
             if os.environ.get("AGON_DND_ONLY"):
                 from agon_dnd_smoke import exercise

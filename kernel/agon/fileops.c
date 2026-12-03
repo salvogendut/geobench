@@ -5,7 +5,7 @@
 #include "storage.h"
 extern char *ag_path(void), *ws_selected(void), *ag_filename(const char *,u8);
 extern u8 ws_input(void), ws_path_busy(const char *), ag_modal;
-extern void ws_new_files(void), ws_dir_changed(void), ag_notice(const char *);
+extern void ws_new_files(void), ws_dir_changed(void), ws_free_changed(void), ag_notice(const char *);
 extern void ag_panel(u8,u8,u8,u8), ag_dismiss(void);
 /* Persistent copy source, after the menu records at f010..f07e. */
 static __at(0xf080) char source[256];
@@ -65,7 +65,7 @@ void ag_files_action(u8 key)
 {
     char *p=0,*name;
     if(key=='o') { ws_new_files(); return; }
-    if(key=='p') { if(ag_copy(source,ag_path())) ws_dir_changed(); return; }
+    if(key=='p') { if(ag_copy(source,ag_path())) { ws_dir_changed(); ws_free_changed(); } return; }
     if(key=='r' || key=='c') {
         p=ws_selected(); /* selected full MOS name, not a clipped label */
         if(!p) { ag_notice("Selection no longer available"); return; }

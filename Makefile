@@ -101,6 +101,7 @@ test-agon-viewer: agon
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-dnd
 test-agon-dnd: agon
+	AGON_FREE_ONLY=drag xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -135,7 +136,7 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/saver_screen.c -o $(@D)/saver_screen.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
 	sdcc -mz80 --opt-code-size -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel

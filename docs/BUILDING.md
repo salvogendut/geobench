@@ -319,12 +319,15 @@ folder, with the same progress, Cancel and no-overwrite rules as Paste. Drop
 it on the desktop **Trash**, under the Clock, to delete it: a menu names the
 file, **Delete** (D) removes it and **Cancel** (C or Esc) keeps it. A file
 open in another app is not deleted. Only the listing whose folder changed is
-read again. A press without movement is still a click or double-click. On
-MOS 3, a Files title also shows the card's free space, such as `SD: 62MiB
-free`; it shows nothing when MOS cannot report it. Above 63 MiB it shows
-`>63MiB free`. `make test-agon-dnd` runs the drag, copy, refusal, cancel and
-Trash checks at both resolutions on two folders. It also reads free space
-from FAT16 and FAT32 card images.
+read again. A press that moves less than 4 pixels is still a click or
+double-click; once the pointer goes further, it is a drag, even if it comes
+back. On MOS 3, a Files title also shows the card's free space, such as `SD:
+62MiB free`; it shows nothing when MOS cannot report it. Above 63 MiB it
+shows `>63MiB free`. After a copy or delete, every Files title updates
+without its listing being read again. `make test-agon-dnd` runs the click,
+drag, copy, refusal, cancel and Trash checks at both resolutions on two
+folders. It also reads free space from FAT16 and FAT32 card images and
+follows it through a copy and a delete.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left

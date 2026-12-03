@@ -14,6 +14,8 @@ static __at(0x1448) volatile Rect live;        /* the source window */
 static __at(0xf080) char copied[256];          /* Files' Copy source */
 static __at(0x3a20) char dragged[256];         /* free outside document saves */
 #define WIN_GESTURE ((u8 (*)(AgBox *,const u8 *,u8))0x0915)
+#define POLL_HELD   ((u8 (*)(void))0x0009)
+#define POINTER_PX  (**(volatile unsigned **)0x0018)  /* boot table: pixels */
 /* The desktop Trash, under the Clock (boot.asm): icon and caption. */
 #define TRASH_X  (ag_vga ? 148 : 68)
 #define TRASH_Y  62
@@ -26,10 +28,11 @@ typedef char *(*fm_fn)(void);
 extern char *ag_path(void), *ws_selected(void);
 extern u8 ag_copy(const char *,const char *), ws_path_busy(const char *);
 extern u8 ag_choose(u8,u8,const char *,u8,const char *);
-extern void ag_notice(const char *), ws_path_changed(const char *);
+extern void ag_notice(const char *), ws_path_changed(const char *), ws_free_changed(void);
 
-/* Free low RAM after the icon cache (icons.c, 1800..1d0f). */
-static __at(0x1d10) struct { AgBox r; unsigned py; u8 px; char label[28]; } d;
+/* Free low RAM after the icon cache (icons.c, 1800..1d0f); gbagon.h's
+ * free-space cell follows at 1d40. */
+static __at(0x1d10) struct { AgBox r; unsigned py, x0; u8 px; char label[28]; } d;
 #define px d.px
 #define py d.py
 #define label d.label
@@ -72,6 +75,7 @@ static void trash(const char *raw)
     if(ag_delete(dragged)) { ag_notice("File was not deleted"); return; }
     if(!strcmp(copied,dragged)) copied[0]=0;
     ws_path_changed(ag_path());
+    ws_free_changed();
 }
 
 /* 0: a click, for Files to select or open. 1: the drag is complete. */
@@ -80,19 +84,26 @@ u8 ag_drag(const char *raw)
     static const u8 nomin[2];
     const Guest *g;
     u8 i;
+    /* A press is a click until the pointer moves 4 pixels on either axis, as
+     * a mouse can shift a little, across a 4-pixel column, while clicking.
+     * Past that it is a drag wherever it is released, even back here. */
+    d.x0=POINTER_PX; py=ag_mouse_y;
+    do {
+        if(!(POLL_HELD() & GB_FIRE)) return 0;
+    } while((unsigned)(POINTER_PX-d.x0+3)<7 && (unsigned)(ag_mouse_y-py+3)<7);
     px=gesture_x; py=ag_mouse_y;
     d.r.x=px ? px-1 : 0; d.r.w=8;
     d.r.y=py-2; d.r.h=24;
-    if(!WIN_GESTURE(&d.r,nomin,0)) return 0;
-    /* A mouse can shift a little during a click: that is not a drag. */
-    if(gesture_x==px && (unsigned)(ag_mouse_y-py+5)<11) return 0;
+    WIN_GESTURE(&d.r,nomin,0);                /* the outline, until release */
     px=gesture_x; py=ag_mouse_y;
     if(inside((const Rect *)&live,ag_ybase,ag_hhi)) return 1;
     for(i=count-1; i; --i) {
         g=&guests[order[i-1]];
         if(inside(&g->rect,g->base,g->hhi)) {
-            if(g->kind==1 && resolve(raw) && ag_copy(dragged,g->path))
+            if(g->kind==1 && resolve(raw) && ag_copy(dragged,g->path)) {
                 ws_path_changed(g->path);
+                ws_free_changed();
+            }
             return 1;
         }
     }

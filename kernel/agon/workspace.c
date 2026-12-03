@@ -24,7 +24,12 @@ extern u8 ag_text_ok(const char *);
 extern void sys_saver_file(const char *);
 Guest guests[MAX_GUESTS];
 u8 order[MAX_GUESTS], count;
-static u8 dirty, closing, pending_key, want, refresh;
+static u8 dirty, closing, pending_key, want;
+/* Bits 0-2: that Files window's folder changed, so it relists (252).
+ * Bits 4-6: Files copied or deleted elsewhere: it only retitles (251). */
+static u8 refresh;
+/* Free space, read once after a change for every Files title (gbagon.h). */
+static __at(0x1d40) struct { u8 known; unsigned kib; } ag_free;
 static const char *launch;
 u8 ag_modal;
 u8 ag_bar_owner;
@@ -83,11 +88,20 @@ u8 ws_path_busy(const char *path)
 void ws_path_changed(const char *dir)
 {
     u8 i;
+    ag_free.known=gb_fs_free_kib(&ag_free.kib);  /* once, for every refreshed title */
     for(i=0;i<count;i++) {
         u8 id=order[i];
         if(guests[id].kind==1 && !strcmp(guests[id].path,dir))
             refresh|=1<<id;
     }
+}
+/* After Files' own copy or delete, every Files window retitles with the
+ * free space ws_path_changed just read, without reading its folder. */
+void ws_free_changed(void)
+{
+    u8 i;
+    for(i=0;i<count;i++)
+        if(guests[order[i]].kind==1) refresh|=16<<order[i];
 }
 void ws_dir_changed(void) { ws_path_changed(ag_path()); }
 void ws_damage(void) { dirty=1; }
@@ -128,10 +142,12 @@ static void message(u8 type)
 
 static void paint(void)
 {
+    u8 bit=1<<slot;
     dirty=0;
-    if(refresh & (1<<slot)) {
-        refresh^=1<<slot;
-        pending_key=252; message(GB_MSG_FRAME); /* refresh listing, retain scroll */
+    if(refresh & (bit|bit<<4)) {
+        pending_key=refresh & bit ? 252 : 251;  /* relist (retaining scroll) or retitle */
+        refresh&=~(bit|bit<<4);
+        message(GB_MSG_FRAME);
     }
     ws_chrome();
     message(GB_MSG_DRAW);
@@ -236,7 +252,7 @@ void ws_run(void)
             /* Rebuild from the lowest changed layer, keeping snapshots of
              * all higher windows consistent without repainting the desktop. */
             u8 first=0;
-            while(first<count && !(refresh & (1<<order[first]))) first++;
+            while(first<count && !(refresh & (17<<order[first]))) first++;
             for(i=count;i>first+1;) { activate(order[--i]); layer_close(); }
             activate(order[first]); paint();
             for(i=first+1;i<count;i++) {
