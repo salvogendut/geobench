@@ -405,9 +405,11 @@ click the window to get its menus back. Clicking the RAM label opens the
 System dropdown directly. Exit is available after all windows close.
 Click the top-right time or desktop Clock icon to open the analog face.
 Its **Options > Set time** steps the hour and minute with **-** and **+**
-from the current RTC time. **Save** (or Enter) writes the time to the MOS
-RTC with the date unchanged and the seconds at zero. It closes only if MOS
-then reads back that time; otherwise it says "Time not changed". **Cancel**
+from the current RTC time. **Save** (or Enter) reads the date again and
+writes it with the new hour and minute and the seconds at zero; if MOS
+cannot report the date, nothing is written. It closes only if MOS then
+reads back that date and time, within the read's own seconds. Otherwise
+it says "Time not changed". **Cancel**
 or Esc leaves the clock alone. **Options > Toggle Seconds**
 immediately switches both digital readouts between `HH:MM` and `HH:MM:SS`
 and toggles the analog second hand. The menu works without writing to the
@@ -416,8 +418,9 @@ it for the next boot. Both clocks read the MOS RTC. If the VDP never
 answers, which costs MOS about a second per request, the desktop stops
 asking after three identical readings. It then shows dashes until a Set
 time succeeds. `make test-agon-clock` sets and reads back the time in Fab
-through a VDP with a settable RTC (`tools/fab_rtc.patch`), and checks Set
-time against a VDP without an RTC.
+through a VDP with a settable RTC (`tools/fab_rtc.patch`). It checks Set
+time against a VDP without an RTC and one that ignores writes, and across
+midnight on a FAT16 card image.
 Desktop shortcuts are **S** (Settings), **T** (Clock) and **V** (run saver).
 In Settings, click a value to cycle forward, or click its left edge to cycle
 backward. **Appearance** selects the window title motif and gadget stamps

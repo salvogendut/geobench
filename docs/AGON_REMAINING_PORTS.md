@@ -68,9 +68,12 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    VDP with `tools/fab_rtc.patch`: a settable RTC, and with `-DFAB_NO_RTC` none.
    At both resolutions it sets the time, reads it back after a relaunch and
    cancels a change. It also saves and cancels Defaults across a relaunch,
-   comparing AGON.CFG. Without an RTC, Set time says "Time not changed".
-   The desktop stops polling after three identical readings, so it stays
-   usable.
+   comparing AGON.CFG. Without an RTC, and with an RTC that ignores writes,
+   Set time says "Time not changed". The desktop stops polling after three
+   identical readings, so it stays usable. A FAT16 card image checks that
+   Set time saved after midnight writes the new day: AGON.CFG's timestamp
+   comes from the RTC. Settings, then Clock, then Set time nests three
+   accessories and leaves the Settings draft intact.
 
 4. **Viewer: borderless fullscreen and picture cycling.** Use the existing
    [Viewer fullscreen and navigation behaviour](../apps/viewer/main.c) as the

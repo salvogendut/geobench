@@ -4,12 +4,13 @@ Stock Fab returns the host time from its emulated ESP32 RTC, ignores
 mos_setrtc, and reports years since 1900 where the VDP expects the full
 year. This patch keeps a settable offset from the host clock and fixes the
 year, as on the board. With -DFAB_NO_RTC the VDP neither answers time
-requests nor sets the time, as a VDP without an RTC. Applied after
+requests nor sets the time, as a VDP without an RTC; with
+-DFAB_RTC_READONLY it answers but ignores every write. Applied after
 fab_deferred_vdp.patch by tools/build_fab_deferred_vdp.sh.
 
 diff -ruN a/userspace-vdp-gl/src/userspace-platform/esp32time.cpp b/userspace-vdp-gl/src/userspace-platform/esp32time.cpp
 --- a/userspace-vdp-gl/src/userspace-platform/esp32time.cpp	2026-12-03 12:47:03.117482125 +0100
-+++ b/userspace-vdp-gl/src/userspace-platform/esp32time.cpp	2026-12-03 12:50:02.152256585 +0100
++++ b/userspace-vdp-gl/src/userspace-platform/esp32time.cpp	2026-12-03 18:40:49.702479942 +0100
 @@ -3,13 +3,17 @@
  
  ESP32Time::ESP32Time(int) {}
@@ -30,16 +31,18 @@ diff -ruN a/userspace-vdp-gl/src/userspace-platform/esp32time.cpp b/userspace-vd
  int ESP32Time::getMonth() { return now()->tm_mon; }
  int ESP32Time::getDay() { return now()->tm_mday; }
  int ESP32Time::getDayofWeek() { return now()->tm_wday; }
-@@ -18,4 +22,9 @@
+@@ -18,4 +22,11 @@
  int ESP32Time::getMinute() { return now()->tm_min; }
  int ESP32Time::getSecond() { return now()->tm_sec; }
  int ESP32Time::getMillis() { return 0; }
 -void ESP32Time::setTime(int, int, int, int, int, int) {}
 +void ESP32Time::setTime(int sc, int mn, int hr, int dy, int mt, int yr) {
++#ifndef FAB_RTC_READONLY	/* a clock that reads but ignores writes */
 +	std::tm t = {};
 +	t.tm_sec = sc; t.tm_min = mn; t.tm_hour = hr;
 +	t.tm_mday = dy; t.tm_mon = mt - 1; t.tm_year = yr - 1900; t.tm_isdst = -1;
 +	offset = std::mktime(&t) - std::time(nullptr);
++#endif
 +}
 diff -ruN a/vdp-console8/video/vdu_sys.h b/vdp-console8/video/vdu_sys.h
 --- a/vdp-console8/video/vdu_sys.h	2026-12-03 12:47:03.118955369 +0100

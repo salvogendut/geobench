@@ -144,13 +144,13 @@ def smoke(card, host):
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
         image = None
-        if os.environ.get("AGON_FREE_ONLY"):
+        if os.environ.get("AGON_FREE_ONLY") or os.environ.get("AGON_CLOCK_ONLY") == "midnight":
             # A real FAT card runs MOS's own FatFS, which can report free space;
             # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
             # "drag16" and "drag32": FAT16 and FAT32 cards (512-byte clusters)
             # padded to about 900 KiB free, on which files are also dragged.
             image = Path(temp, "card.img")
-            fat = os.environ["AGON_FREE_ONLY"]
+            fat = os.environ.get("AGON_FREE_ONLY", "fat16")
             if fat.startswith("drag"):
                 from agon_dnd_smoke import stage_free
                 stage_free(sd)
@@ -389,8 +389,12 @@ def smoke(card, host):
                          move_keys,close_matches)
                 return
             if os.environ.get("AGON_CLOCK_ONLY"):
-                from agon_clock_smoke import exercise, no_rtc
-                (no_rtc if os.environ["AGON_CLOCK_ONLY"] == "nortc" else exercise)(
+                from agon_clock_smoke import exercise, no_rtc, readonly_rtc, midnight
+                if os.environ["AGON_CLOCK_ONLY"] == "midnight":
+                    midnight(image,launch,key,run,screen,wait_for,label_matches,font,
+                             double_click,move_keys)
+                    return
+                {"nortc": no_rtc, "readonly": readonly_rtc}.get(os.environ["AGON_CLOCK_ONLY"], exercise)(
                     sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
             if os.environ.get("AGON_FREE_ONLY"):

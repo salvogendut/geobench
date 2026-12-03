@@ -35,4 +35,4 @@ printf 'float sqrtf(float x) { return __builtin_sqrtf(x); }\n' > "$work/shim.c"
 cc -O2 -fno-math-errno -fPIC -c "$work/shim.c" -o "$work/shim.o"
 c++ -O2 -fPIC -shared "$work/rust_glue.o" "$work/vdp-console8.o" "$work/shim.o" \
     "$work/userspace-vdp-gl/src/vdp-gl.a" -o "$out"
-echo "Built $out (deferred VDP primitives, settable RTC${*:+, $*})"
+echo "Built $out (deferred VDP primitives, fab_rtc.patch${*:+, $*})"

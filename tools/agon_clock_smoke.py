@@ -8,6 +8,8 @@ The time is read back from MOS through GEOBENCH's top bar, also after a
 relaunch. Settings are compared with the AGON.CFG bytes on the card."""
 from functools import reduce
 from operator import xor
+import re
+import subprocess
 import time
 
 from agon_dnd_smoke import Session
@@ -132,6 +134,35 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.go(0, t.H - 8)
         time.sleep(2)
         assert near(screen(), h2, m2), f"{mode}: Cancel changed the time"
+        # Settings, then Clock from the System menu, then Set time: three
+        # accessories deep. Cancelling back down leaves Settings' draft as it was.
+        key("Escape")                         # the Clock
+        t.word(40, 0, "System")
+        settings("Squares")
+        click(240, 64); t.word(*rows[0], "Blank")
+        click(12, 0)
+        t.word(4, 22, "Clock")
+        key("t")
+        t.word(100, 23, "Clock", True)
+        click(48, 0)
+        t.word(44, 22, "Toggle Seconds")
+        key("s")
+        t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+        key("Escape")
+        closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+        t.word(100, 23, "Clock", True)
+        key("Escape")
+        closed(t, 100, 23, "Clock")
+        t.word(64, 40, "Settings", True)
+        t.word(*rows[0], "Blank")
+        key("Escape")
+        closed(t, 64, 40, "Settings")
+        settings("Squares")
+        key("Escape")
+        closed(t, 64, 40, "Settings")
+        t.go(0, t.H - 8)
+        key("t")
+        t.word(100, 23, "Clock", True)
         # MOS still has it after GEOBENCH exits and starts again.
         key("Escape")                         # the Clock
         t.word(40, 0, "System")
@@ -168,3 +199,94 @@ def no_rtc(sd, launch, key, run, screen, wait, matches, font, double_click, move
     closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
     print("Agon Clock without an RTC: Set time reports that the time was not changed",
           flush=True)
+
+
+def readonly_rtc(sd, launch, key, run, screen, wait, matches, font, double_click, move):
+    """An RTC that answers but ignores writes: Set time must not succeed, even
+    when the unchanged clock is within a minute of the request."""
+    t = Session(False, launch, key, run, screen, wait, matches, font, double_click, move)
+
+    def seconds_between(lo, hi):          # the read-only VDP reports host time
+        while not lo <= time.localtime().tm_sec <= hi:
+            time.sleep(.2)
+
+    def set_time():
+        t.go(48, 0)
+        key("space")
+        t.word(44, 22, "Toggle Seconds")
+        key("s")
+        t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+
+    def refused():
+        t.go((SET_X + 5) * 4, SET_Y + 60)
+        key("space")                          # Save
+        t.word((SET_X + 1) * 4, SET_Y + 71, "Time not changed")
+        t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+        key("Escape")
+        closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+
+    launch()
+    t.word(40, 0, "System")
+    key("t")
+    t.word(100, 23, "Clock", True)
+    # A minute earlier: the ignored write reads back as the minute after it.
+    seconds_between(5, 35)
+    set_time()
+    t.go((SET_X + 14) * 4, SET_Y + 42)
+    key("space")                              # Minute -
+    refused()
+    # The current minute, with the clock already past :10.
+    seconds_between(10, 35)
+    set_time()
+    refused()
+    print("Agon Clock with an RTC that ignores writes: Set time reports that the time "
+          "was not changed, a minute back and in the same minute", flush=True)
+
+
+def midnight(image, launch, key, run, screen, wait, matches, font, double_click, move):
+    """Set time opened before midnight and saved after it writes the new day.
+    The card is a FAT16 image, so MOS stamps AGON.CFG with its RTC date."""
+    from agon_effects_smoke import exit_to_mos
+    t = Session(False, launch, key, run, screen, wait, matches, font, double_click, move)
+    run("xdotool", "type", "--delay", "75", "time 2026 12 3 23 59 20")
+    key("Return")
+    time.sleep(1)
+    launch()
+    t.word(40, 0, "System")
+    t.word(284, 0, "23:59")
+    key("t")
+    t.word(100, 23, "Clock", True)
+    t.go(48, 0)
+    key("space")
+    t.word(44, 22, "Toggle Seconds")
+    key("s")
+    t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+    t.word((SET_X + 17) * 4, SET_Y + 21, "23")
+    t.go(0, t.H - 8)
+    wait(lambda s: t.has(s, 284, 0, "00:00"), "midnight did not pass", 60)
+    for y in (SET_Y + 24, SET_Y + 42, SET_Y + 42):   # 23:59 -> 00:01
+        t.go((SET_X + 22) * 4, y)
+        key("space")
+    t.word((SET_X + 17) * 4, SET_Y + 21, "00")
+    t.word((SET_X + 17) * 4, SET_Y + 39, "01")
+    t.go((SET_X + 5) * 4, SET_Y + 60)
+    key("space")                              # Save
+    closed(t, (SET_X + 1) * 4, SET_Y + 3, "Set time")
+    key("Escape")                             # the Clock
+    t.go(0, t.H - 8)
+    t.word(40, 0, "System")
+    key("s")                                  # MOS stamps the file it writes
+    t.word(64, 40, "Settings", True)
+    t.go(240, 96)
+    key("space")
+    key("Return")
+    closed(t, 64, 40, "Settings")
+    exit_to_mos(key, wait)
+    listing = subprocess.check_output(["mdir", "-i", str(image), "::/GBENCH/AGON.CFG"]).decode()
+    stamp = re.search(r"(\d{4})-(\d\d)-(\d\d)\s+(\d+):(\d\d)", listing)
+    line = next((l.strip() for l in listing.splitlines() if l.startswith("AGON")), listing)
+    assert stamp and stamp.groups()[:3] == ("2026", "12", "04"), \
+        f"Set time across midnight wrote another date: {line}"
+    print(f"Agon Clock: Set time opened at 23:59 on 3 December and saved after midnight "
+          f"keeps 4 December (AGON.CFG stamped {'-'.join(stamp.groups()[:3])} "
+          f"{stamp.group(4)}:{stamp.group(5)})", flush=True)

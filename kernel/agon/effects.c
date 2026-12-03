@@ -408,12 +408,16 @@ static u8 time_click(void) {
     }
     return 0;
 }
-/* Success only if MOS reads back the time that was set (a minute may pass). */
+/* Write the date as it is now, not as it was when the dialog opened; without
+ * a date, write nothing. Success only if MOS then reads back exactly the time
+ * written, give or take the seconds the read itself takes. */
 static u8 time_save(void) {
     u8 now[6];
-    rtc[3]=hh; rtc[4]=mm; rtc[5]=0;
-    rtc_store(rtc);
-    if(rtc_now(now) && now[3]==hh && (now[4]==mm || now[4]==(mm+1)%60)) return 1;
+    if(rtc_now(rtc)) {
+        rtc[3]=hh; rtc[4]=mm; rtc[5]=0;
+        rtc_store(rtc);
+        if(rtc_now(now) && !memcmp(now,rtc,5) && now[5]<3) return 1;
+    }
     time_err=1; return 0;
 }
 static u8 click(void) {
@@ -464,7 +468,7 @@ u8 fx_dispatch(u8 op) {
     case FX_CLEAN: release_pointer(); for(y=1;y<=18;y++) clear(y); break;
     case FX_TIME_OPEN:
         time_err=0;
-        if(!rtc_now(rtc)) { rtc[0]=46; rtc[1]=rtc[2]=1; rtc[3]=rtc[4]=0; }  /* 2026-01-01 */
+        if(!rtc_now(rtc)) rtc[3]=rtc[4]=0;
         hh=rtc[3]; mm=rtc[4]; break;
     case FX_TIME: time_page(); break;
     case FX_TIME_CLICK: return time_click();

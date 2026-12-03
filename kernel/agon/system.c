@@ -36,7 +36,8 @@ static const u8 geom[][6] = {
     {24,20,28,122,22,96}, {25,60,26,84,26,84}
 };
 typedef struct { Rect rect; u8 guest, page, base, hhi, owner; } AccessoryParent;
-static AccessoryParent stack[2];
+/* Settings and Clock in either order, then Set time over the Clock. */
+static AccessoryParent stack[3];
 #define prefs FX.saved.basic
 #define editing FX.edit.basic
 static u8 depth, page, moved, valid_time, animation, first_event, before_saver;
@@ -152,6 +153,7 @@ void sys_saver_file(const char *file) { start_saver(255,file); }
 void sys_open(u8 key)
 {
     u8 kind=key=='S' ? SETTINGS : CLOCK;
+    if (page==SETTIME) pop();       /* another accessory cancels Set time */
     if (key=='V') { start_saver(prefs.saver,0); return; }
     if (depth==2 && page!=kind) pop(); /* requested accessory is underneath */
     if (page==kind) { ag_focus(kind==CLOCK ? BAR_CLOCK : BAR_NONE); return; }
@@ -260,7 +262,7 @@ u8 sys_event(u8 key)
             if(hit==1) {
                 prefs.flags^=SECONDS; clock_read(1);
                 if (valid_time) agon_clock_tick(prefs.flags & SECONDS);
-            } else if(!hit) { effects(FX_TIME_OPEN); overlay(SETTIME); draw(); }
+            } else if(!hit && depth<3) { effects(FX_TIME_OPEN); overlay(SETTIME); draw(); }
         } else if(ag_bar_owner==BAR_GUEST) return key;
         else ag_focus(BAR_SYSTEM);
     } else if (page==DESK) return key;
