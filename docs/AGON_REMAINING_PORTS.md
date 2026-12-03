@@ -73,7 +73,12 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    identical readings, so it stays usable. A FAT16 card image checks that
    Set time saved after midnight writes the new day: AGON.CFG's timestamp
    comes from the RTC. Settings, then Clock, then Set time nests three
-   accessories and leaves the Settings draft intact.
+   accessories and leaves the Settings draft intact. With three Files
+   windows open as well, the System menu is a seventh window layer: the
+   window manager's layer table holds seven (it held six), the host
+   window test in `make test-agon` opens seven under a bounds-trapping
+   build, and the
+   Clock test closes all seven back to the same pixels.
 
 4. **Viewer: borderless fullscreen and picture cycling.** Use the existing
    [Viewer fullscreen and navigation behaviour](../apps/viewer/main.c) as the

@@ -23,6 +23,54 @@ def closed(t, x, y, title):
     t.wait(lambda s: not t.has(s, x, y, title, True), f"{t.mode}: {title} did not close", 30)
 
 
+def deepest(t, key, screen, wait):
+    """Seven layers: three Files windows; Settings, Clock and Set time; then
+    the System menu. Closing them all restores every pixel."""
+    def system(entry, y):
+        t.go(12, 0)
+        key("space")
+        t.word(4, y, entry)
+
+    def bar_free(s):                          # the top-bar clock ticks
+        im = t.native(s)
+        im.paste((0, 0, 0), (264, 0, 320, 8))
+        return im
+
+    key("f")
+    t.word(36, 19, "SD:", True)
+    key("o")
+    t.word(48, 27, "SD:", True)
+    key("o")
+    t.word(60, 35, "SD:", True)
+    t.go(0, t.H - 8)
+    before = bar_free(screen())
+    system("Settings", 10)
+    key("s")
+    t.word(64, 40, "Settings", True)
+    system("Clock", 22)
+    key("t")
+    t.word(100, 23, "Clock", True)
+    t.go(48, 0)
+    key("space")
+    t.word(44, 22, "Toggle Seconds")
+    key("s")
+    t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+    system("Clock", 22)                       # the seventh layer
+    key("Escape")
+    t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
+    for x, y, title in (((SET_X + 1) * 4, SET_Y + 3, "Set time"), (100, 23, "Clock"),
+                        (64, 40, "Settings")):
+        key("Escape")
+        closed(t, x, y, title)
+    t.word(60, 35, "SD:", True)
+    t.go(0, t.H - 8)
+    wait(lambda s: bar_free(s).tobytes() == before.tobytes(),
+         f"{t.mode}: seven layers did not restore the screen", 15)
+    for _ in range(3):
+        key("Escape")
+    t.word(40, 0, "System")
+
+
 def defaults_record(vga):
     s = bytes((0, 3, 2 if vga else 0))        # Squares, 2 minutes, seconds off
     return b"GBA1" + s + bytes([reduce(xor, s, 0xa5)])
@@ -56,6 +104,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
 
         launch()
         t.word(40, 0, "System")
+        if not vga:
+            deepest(t, key, screen, wait)
         # Change the General page and a title bar, and save.
         settings("Squares", "2 minutes", "Off")
         click(240, 64); t.word(*rows[0], "Blank")
@@ -171,7 +221,9 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         exit_to_mos(key, wait)
         print(f"Agon Clock and Settings {mode}: Defaults is a draft (Cancel keeps AGON.CFG, "
               f"Save writes the defaults, kept across a relaunch); Set time {h:02d}:{m:02d} -> "
-              f"{h2:02d}:{m2:02d} read back from MOS after a relaunch; Cancel keeps the time",
+              f"{h2:02d}:{m2:02d} read back from MOS after a relaunch; Cancel keeps the time"
+              + ("" if vga else "; seven layers (three Files, Settings, Clock, Set time, "
+                 "System menu) close back to the same pixels"),
               flush=True)
     cfg.unlink()
 

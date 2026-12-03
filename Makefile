@@ -174,6 +174,7 @@ build/agon/window.bin build/agon/gesture.bin &: tools/agon_sections.py kernel/ag
 	sdcc -mz80 --no-std-crt0 --code-loc 0x0900 --data-loc 0x1e00 -Wl-b_GESTURE=0xf240 $(@D)/window_entry.rel $(@D)/window.rel $(@D)/gesture.rel -o $(@D)/window.ihx
 	makebin -s 65536 -p $(@D)/window.ihx $(@D)/window.flat
 	python3 tools/agon_sections.py $(@D)/window CODE:0x900:0x1000:window GESTURE:0xf240:0xf700:gesture
+	python3 -c 'import re; s=open("$(@D)/window.map").read(); assert all(0x1e00<=int(a,16) and int(a,16)+int(n,16)<=0x1e20 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon window data overlaps the FX state at 1e20"'
 
 build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon/input.inc lib/gbapp.inc kernel/lowram.inc QA/CPC/CARD/GBENCH/DEFAULT.FNT
 	mkdir -p $(@D)
@@ -274,7 +275,7 @@ build/agon/test_gbap: tools/test_gbap.c lib/gb/gbap.h
 
 build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window.c lib/gb/gb.h
 	mkdir -p $(@D)
-	$(CC) -std=c99 -O2 -Ilib/gb $< -o $@
+	$(CC) -std=c99 -O2 -fsanitize=bounds -fsanitize-trap=bounds -Ilib/gb $< -o $@
 
 # The Files drag handler and the workspace's refresh rules, from their sources.
 build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
