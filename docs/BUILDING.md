@@ -367,8 +367,8 @@ or Cancel; with unsaved edits choose Save, Don't Save or Cancel. If the save
 fails, the editor stays open with the edits intact.
 **View > Fullscreen** fills the screen with the text, under a band with the
 document's name and unsaved mark, without the top bar, footer or pointer.
-Type as usual; **Space** types a space, the arrows move the caret, and a
-click or **Shift+Space** does nothing. **Esc** restores the screen: the
+Type as usual; **Space** types a space, the arrows move the caret (and end
+a selection), and a click or **Shift+Space** does nothing. **Esc** restores the screen: the
 window keeps its size and position and shows the text and caret as you left
 them. **Ctrl-Q** leaves fullscreen and then closes Notepad as **File > Exit**
 does. The screensaver waits while fullscreen is on. If the VDP can't save

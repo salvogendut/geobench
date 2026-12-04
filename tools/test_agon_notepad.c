@@ -4,6 +4,7 @@
  * visible character must be where the caret routines think it is, and the
  * caret must be drawn at its own position. The screen is a glyph map: text
  * is opaque cells 6 pixels wide, and a fill erases any glyph it touches.
+ * Reverse-video text (the selection) is kept apart from plain text.
  * Each case runs at both fullscreen sizes (80x240 and 160x480 byte columns
  * by scanlines). */
 #include <assert.h>
@@ -22,7 +23,8 @@
 static unsigned char ag_vga;
 #define SW 640
 #define SH 480
-static char glyph[SH][SW];                  /* a glyph's top-left pixel holds it */
+static char glyph[SH][SW];                  /* a glyph's top-left pixel holds it; */
+#define INVERSE 0x80                        /* reverse video sets the top bit */
 
 static void erase(int x0, int y0, int x1, int y1)
 {
@@ -47,11 +49,12 @@ static void host_text(unsigned char x, unsigned y, const char *s)
         if (*s != ' ') glyph[y][px] = *s;
     }
 }
+static void host_textbw(unsigned char x, unsigned y, const char *s);
 static void host_grip(unsigned char x, unsigned y, unsigned char w, unsigned h)
 { (void)x; (void)y; (void)w; (void)h; }
 #define gb_fill host_fill
 #define gb_text host_text
-#define gb_textbw host_text
+#define gb_textbw host_textbw
 #define gb_draw_grip host_grip
 #define gb_my() 0u
 #define gb_wm_h() 158u
@@ -68,6 +71,17 @@ static unsigned char host_input(void);
 #endif
 #include NOTEPAD_SRC
 #undef main
+
+/* The selection draws one character at byte column TX_COL + col*3/2, which
+   for an odd column is 2 pixels left of where a row's text puts it: snap
+   it to the text's 6-pixel grid. */
+static void host_textbw(unsigned char x, unsigned y, const char *s)
+{
+    int x0 = TX_COL * 4, px = x0 + (x * 4 - x0 + 2) / 6 * 6;
+    assert(s[0] && !s[1] && y + 8 <= SH && px + 6 <= SW);
+    erase(px, (int)y, px + 6, (int)y + 8);
+    glyph[y][px] = (char)(s[0] | INVERSE);
+}
 
 /* The document framework and window manager, as far as Notepad asks. */
 static unsigned char dirty;
@@ -116,6 +130,19 @@ static void screen_row(char (*scr)[SW], unsigned r, char *out)
     out[end] = 0;
 }
 
+/* A row for a message: reverse-video characters in brackets. */
+static const char *shown(const char *row)
+{
+    static char out[2][3 * (MAXWRAP + 2)];
+    static int which;
+    char *o = out[which ^= 1], *p = o;
+    for (; *row; row++)
+        if (*row & INVERSE) { *p++ = '['; *p++ = (char)(*row & 0x7f); *p++ = ']'; }
+        else *p++ = *row;
+    *p = 0;
+    return o;
+}
+
 static const char *what;                    /* the current case, for messages */
 static int vga_now;
 
@@ -137,13 +164,14 @@ static void check_screen(void)
     memcpy(drawn, glyph, sizeof glyph);
     host_fill(TX_BG_X, TX_Y0, TX_BG_W, TX_H, 0);
     render(0xFE);
+    draw_selection();
     memcpy(fresh, glyph, sizeof glyph);
     memcpy(glyph, drawn, sizeof glyph);
     for (r = 0; r < vis; r++) {
         screen_row(drawn, r, a);
         screen_row(fresh, r, b);
         if (strcmp(a, b)) {
-            fprintf(stderr, "row %u shows \"%s\", a repaint shows \"%s\"\n", r, a, b);
+            fprintf(stderr, "row %u shows \"%s\", a repaint shows \"%s\"\n", r, shown(a), shown(b));
             fail("stale text", r, view_first);
         }
     }
@@ -153,9 +181,9 @@ static void check_screen(void)
         pos_of(i, &row, &col);
         if (row < view_first || row - view_first >= vis) continue;
         screen_row(drawn, (unsigned)(row - view_first), a);
-        if (col >= strlen(a) || a[col] != buf[i]) {
+        if (col >= strlen(a) || (a[col] & 0x7f) != buf[i]) {
             fprintf(stderr, "byte %u '%c': pos_of says row %u col %u, which shows \"%s\"\n",
-                    i, buf[i], (unsigned)row, col, a);
+                    i, buf[i], (unsigned)row, col, shown(a));
             fail("character not where pos_of puts it", i, (unsigned)row);
         }
     }
@@ -332,7 +360,28 @@ static void full_row_newline(void)
     if (buf[w] != 'k') fail("typing after Down from a full row went elsewhere", cur, (unsigned)w);
 }
 
-/* With an argument, run only that case: rows, wrap, scroll, full or window. */
+/* Two lines selected in the window, as a drag leaves them (the caret at
+   either end), then fullscreen and an arrow: the arrow ends the selection,
+   and no row may keep or lose its highlight on its own. */
+static void selection_arrow(void)
+{
+    static const unsigned char arrows[] = { LEFT, RIGHT, UP, DOWN };
+    static const char doc[] = "first line\nsecond line\nthird line";
+    unsigned char keys[2] = { 0, 0 }, k, end;
+    what = "an arrow with two lines selected";
+    for (end = 0; end < 2; end++)
+        for (k = 0; k < 4; k++) {
+            fs_wrap();
+            setup(doc, 0);
+            sel_a = 3; sel_b = 18; sel_on = 1;   /* "st line\nsecond " */
+            cur = end ? sel_b : sel_a;
+            keys[0] = arrows[k];
+            edit(keys);
+            if (sel_on) fail("an arrow left the selection on", k, end);
+        }
+}
+
+/* With an argument, run only that case: rows, wrap, scroll, full, window or select. */
 int main(int argc, char **argv)
 {
     const char *only = argc > 1 ? argv[1] : "";
@@ -343,8 +392,9 @@ int main(int argc, char **argv)
         if (!*only || !strcmp(only, "scroll")) arrow_scroll();
         if (!*only || !strcmp(only, "full")) full_row_newline();
         if (!*only || !strcmp(only, "window")) window_batch();
+        if (!*only || !strcmp(only, "select")) selection_arrow();
     }
-    puts("Notepad fullscreen: rows past 255, wrapped-paragraph edits, arrow scrolling "
-         "and full rows repaint as a fresh draw at 320x240 and 640x480");
+    puts("Notepad fullscreen: rows past 255, wrapped-paragraph edits, arrow scrolling, "
+         "full rows and an arrow over a selection repaint as a fresh draw at 320x240 and 640x480");
     return 0;
 }

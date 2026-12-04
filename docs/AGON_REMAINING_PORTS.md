@@ -162,7 +162,11 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    inserts, Backspace, Space and Enter in wrapped paragraphs (including
    edits that keep the row count), an arrow scroll from a long line to a
    short one, a full row before a line break, and eight keys in one window
-   frame.
+   frame. A second review found that an arrow after a selection made in the
+   window repainted the caret's row without its highlight. An arrow now ends
+   the selection and repaints the text. The host test keeps reverse-video
+   text apart from plain text, and its selection case tries all four arrows
+   with the caret at either end.
 
 6. **ICONED and Files: embedded application icons.** Keep two steps separate.
    First, extend [Files icon rendering](../kernel/agon/icons.c) to show a

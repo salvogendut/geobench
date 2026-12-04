@@ -711,6 +711,10 @@ static void move_redraw(unsigned char dir)
 {
     unsigned char oldscr = cur_scr;
     np_row oldvf = view_first;
+#ifdef GB_AGON
+    unsigned char had_sel = sel_on;
+    sel_on = 0;                                  /* an arrow ends the selection */
+#endif
     move_caret(dir);
     caret_vis = 1; blink_ctr = 0;
     gb_curhide();
@@ -719,7 +723,7 @@ static void move_redraw(unsigned char dir)
        OLD caret line both erases the old underscore and paints the new one (which sits
        on whatever line the caret moved to). A scroll needs the whole window. */
 #ifdef GB_AGON
-    if (view_first != oldvf) redraw_body();      /* cleared: shorter rows must not keep old text */
+    if (had_sel || view_first != oldvf) redraw_body();  /* cleared: no old text or highlight */
 #else
     if (view_first != oldvf) render(0xFF);
 #endif
