@@ -684,7 +684,10 @@ def smoke(card, host):
                 print("Agon VGA: large Files, Notepad, Quick Preview, zoomed Viewer and lower-right windows, saver wake, restore and 320x240 relaunch OK")
                 return
             launch()
-            desktop = wait_wallpaper()
+            # The reference for every later restore check: wait for the top
+            # bar's text too, which can still be drawing when the logo matches.
+            desktop = wait_for(lambda s: wallpaper_matches(s, pic) and label_matches(s, font, 4, 0, "512K")
+                               and label_matches(s, font, 40, 0, "System"), "desktop did not finish drawing")
             def pointer_at(s, x, y):
                 # Foreground pixels from the 8x8 GEOBENCH pointer sprite.
                 for dx, dy, expected in ((0,0,0), (0,1,0), (1,2,255), (2,2,0),
