@@ -63,6 +63,21 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** set and read the time back from MOS, cancel without changing it,
    and handle an absent RTC. Verify Settings Save/Cancel across a relaunch;
    preserve the existing seconds control and compact layout.
+   **Status:** integrated into `port/agonlight2`; board test
+   pending. Stock Fab ignores mos_setrtc, so `make test-agon-clock` runs Fab's
+   VDP with `tools/fab_rtc.patch`: a settable RTC, and with `-DFAB_NO_RTC` none.
+   At both resolutions it sets the time, reads it back after a relaunch and
+   cancels a change. It also saves and cancels Defaults across a relaunch,
+   comparing AGON.CFG. Without an RTC, and with an RTC that ignores writes,
+   Set time says "Time not changed". The desktop stops polling after three
+   identical readings, so it stays usable. A FAT16 card image checks that
+   Set time saved after midnight writes the new day: AGON.CFG's timestamp
+   comes from the RTC. Settings, then Clock, then Set time nests three
+   accessories and leaves the Settings draft intact. With three Files
+   windows open as well, the System menu is a seventh window layer: the
+   window manager's layer table holds seven (it held six), the host
+   window test in `make test-agon` opens seven under a bounds-trapping
+   build, and the Clock test closes all seven back to the same pixels.
 
 4. **Viewer: borderless fullscreen and picture cycling.** Use the existing
    [Viewer fullscreen and navigation behaviour](../apps/viewer/main.c) as the
@@ -79,8 +94,8 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    document menu. Reuse the Viewer window transition where practical, not
    its image navigation. The dirty-state problem reported after cancelling
    a dialog was a lost key, not a lost dirty flag, and is fixed on
-   `fix/agon-notepad-cancel-saveas`: the kernel now queues every MOS key
-   event, and Notepad no longer discards keys for four frames after a
+   `port/agonlight2`: the kernel now queues MOS key
+   events, and Notepad no longer discards keys for four frames after a
    dialog or click on Agon. `make test-agon-notepad` types straight after
    cancelled dialogs.
    **Accept:** edit a scratch document, enter fullscreen, type, exit, and

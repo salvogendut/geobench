@@ -144,13 +144,13 @@ def smoke(card, host):
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
         image = None
-        if os.environ.get("AGON_FREE_ONLY"):
+        if os.environ.get("AGON_FREE_ONLY") or os.environ.get("AGON_CLOCK_ONLY") == "midnight":
             # A real FAT card runs MOS's own FatFS, which can report free space;
             # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
             # "drag16" and "drag32": FAT16 and FAT32 cards (512-byte clusters)
             # padded to about 900 KiB free, on which files are also dragged.
             image = Path(temp, "card.img")
-            fat = os.environ["AGON_FREE_ONLY"]
+            fat = os.environ.get("AGON_FREE_ONLY", "fat16")
             if fat.startswith("drag"):
                 from agon_dnd_smoke import stage_free
                 stage_free(sd)
@@ -394,6 +394,15 @@ def smoke(card, host):
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
                          move_keys,close_matches)
                 return
+            if os.environ.get("AGON_CLOCK_ONLY"):
+                from agon_clock_smoke import exercise, no_rtc, readonly_rtc, midnight
+                if os.environ["AGON_CLOCK_ONLY"] == "midnight":
+                    midnight(image,launch,key,run,screen,wait_for,label_matches,font,
+                             double_click,move_keys)
+                    return
+                {"nortc": no_rtc, "readonly": readonly_rtc}.get(os.environ["AGON_CLOCK_ONLY"], exercise)(
+                    sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
             if os.environ.get("AGON_FREE_ONLY"):
                 from agon_dnd_smoke import free_space
                 free_space(image,launch,key,run,screen,wait_for,label_matches,font,
@@ -451,14 +460,14 @@ def smoke(card, host):
                             pos[i]=v
                     launch(command); word(4,0,"512K"); word(40,0,"System")
                     key("t"); word(40,0,"Options"); word(100,23,"Clock",True)
-                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("t")
+                    point(48,0); key("space"); word(44,22,"Toggle Seconds"); key("t")
                     word(w-22,0,":"); word(158,126,":",blue=True)
                     point(216,0); key("space"); word(40,0,"System")
                     key("Escape"); word(100,23,"Clock",True)
                     point(48,0); key("space"); word(44,10,"Settings"); key("s")
                     word(156,93,"On"); key("Escape"); point(96,0); word(40,0,"System")
                     point(160,80); key("space"); word(40,0,"Options")
-                    point(48,0); key("space"); word(44,10,"Toggle Seconds"); key("1")
+                    point(48,0); key("space"); word(44,22,"Toggle Seconds"); key("2")
                     word(w-24,0,":"); word(148,126,":",blue=True)
                     key("Escape"); point(96,0); word(40,0,"System")
                     point(48,0); key("space"); word(44,10,"Settings"); key("1")

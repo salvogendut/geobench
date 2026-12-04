@@ -93,8 +93,14 @@ test-agon-vga: agon-vga
 # frame. The pointer test needs the board's ordering to see #511.
 FAB_SRC ?= $(HOME)/Dev/fab-agon-emulator
 AGON_DEFER_VDP := build/fabvdp/vdp_defer.so
-$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/build_fab_deferred_vdp.sh
+$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
 	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@
+AGON_NORTC_VDP := build/fabvdp/vdp_nortc.so
+$(AGON_NORTC_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_NO_RTC
+AGON_RTCRO_VDP := build/fabvdp/vdp_rtcro.so
+$(AGON_RTCRO_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_RTC_READONLY
 .PHONY: test-agon-viewer
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -116,7 +122,13 @@ test-agon-notepad: agon
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-effects test-agon-guests test-agon-taskdiag
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-effects test-agon-guests test-agon-taskdiag
+.PHONY: test-agon-clock
+test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
+	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=nortc AGON_VDP=$(abspath $(AGON_NORTC_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=readonly AGON_VDP=$(abspath $(AGON_RTCRO_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=midnight AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sound
 test-agon-sound: agon build/agon/test_sndtest
 	build/agon/test_sndtest
@@ -172,6 +184,7 @@ build/agon/window.bin build/agon/gesture.bin &: tools/agon_sections.py kernel/ag
 	sdcc -mz80 --no-std-crt0 --code-loc 0x0900 --data-loc 0x1e00 -Wl-b_GESTURE=0xf240 $(@D)/window_entry.rel $(@D)/window.rel $(@D)/gesture.rel -o $(@D)/window.ihx
 	makebin -s 65536 -p $(@D)/window.ihx $(@D)/window.flat
 	python3 tools/agon_sections.py $(@D)/window CODE:0x900:0x1000:window GESTURE:0xf240:0xf700:gesture
+	python3 -c 'import re; s=open("$(@D)/window.map").read(); assert all(0x1e00<=int(a,16) and int(a,16)+int(n,16)<=0x1e20 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon window data overlaps the FX state at 1e20"'
 
 build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon/input.inc lib/gbapp.inc kernel/lowram.inc QA/CPC/CARD/GBENCH/DEFAULT.FNT
 	mkdir -p $(@D)
@@ -272,7 +285,7 @@ build/agon/test_gbap: tools/test_gbap.c lib/gb/gbap.h
 
 build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window.c lib/gb/gb.h
 	mkdir -p $(@D)
-	$(CC) -std=c99 -O2 -Ilib/gb $< -o $@
+	$(CC) -std=c99 -O2 -fsanitize=bounds -fsanitize-trap=bounds -Ilib/gb $< -o $@
 
 # The Files drag handler and the workspace's refresh rules, from their sources.
 build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h

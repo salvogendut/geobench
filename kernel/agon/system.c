@@ -9,7 +9,7 @@
 
 typedef unsigned char u8;
 typedef struct { u8 x,y,w,h; } Rect;
-enum { DESK, SETTINGS, CLOCK, SAVER, ART_PREVIEW };
+enum { DESK, SETTINGS, CLOCK, SETTIME, SAVER, ART_PREVIEW };
 static __at(0x1448) volatile Rect live;
 static __at(0x17ef) volatile u8 guest;
 static __at(0x17e8) volatile unsigned now;
@@ -33,13 +33,18 @@ extern u8 ag_choose(u8,u8,const char *,u8,const char *);
 static const unsigned delays[] = {0, 1500, 6000, 12000, 30000};
 static const u8 geom[][6] = {
     {0,0,0,0,0,0}, {15,37,50,139,50,139},
-    {24,20,28,122,22,96}
+    {24,20,28,122,22,96}, {25,60,26,84,26,84}
 };
 typedef struct { Rect rect; u8 guest, page, base, hhi, owner; } AccessoryParent;
-static AccessoryParent stack[2];
+/* Settings and Clock in either order, then Set time over the Clock. */
+static AccessoryParent stack[3];
 #define prefs FX.saved.basic
 #define editing FX.edit.basic
 static u8 depth, page, moved, valid_time, animation, first_event, before_saver;
+/* Unforced reads, at least 0.8 s apart, that returned the same time. A VDP
+ * without an RTC never answers and MOS waits about a second each time: after
+ * three, stop asking until Set time succeeds. */
+static u8 rtc_stuck;
 static unsigned activity, rtc_at, frame_at;
 static u8 saver_base;
 
@@ -53,6 +58,7 @@ static void clock_read(u8 force)
     char *display=0;
     if (!force && (unsigned)(now-rtc_at) < 100) return;
     rtc_at = now;
+    if (rtc_stuck>=3) { n=0; goto absent; }
     n = sys_rtc(s);
     if (n >= sizeof(s)) n = sizeof(s)-1;
     valid_time = 0;
@@ -62,12 +68,16 @@ static void clock_read(u8 force)
             !digit(t[4]) || t[5]!=':' || !digit(t[6]) || !digit(t[7])) continue;
         if (pair(t)>23 || pair(t+3)>59 || pair(t+6)>59) continue;
         gb_hour=pair(t); gb_min=pair(t+3); gb_sec=pair(t+6); gb_binmode=1;
+        if (!force) rtc_stuck = was_valid && prev_h==gb_hour && former==gb_min && prev_s==gb_sec ?
+                                rtc_stuck+1 : 0;
+        if (rtc_stuck>=3) break;
         valid_time=1;
         if (force || !was_valid || prev_h!=gb_hour || former!=gb_min || (seconds && prev_s!=gb_sec)) {
             t[seconds?8:5]=0; display=t;
         }
         break;
     }
+absent:
     if (!valid_time && (force || was_valid)) display=seconds?"--:--:--":"--:--";
     if(display && page!=SAVER) {
         base=ag_ybase; ag_ybase=0;
@@ -106,13 +116,13 @@ static void draw(void)
     gb_fill(x,y,w,live.h,page==CLOCK ? 0 : 1);
     gb_frame(x,y,w,live.h,2);
     effects(FX_CHROME);
-    gb_textrev(x+1,y+3,page==CLOCK ? "Clock" : "Settings");
+    gb_textrev(x+1,y+3,page==CLOCK ? "Clock" : page==SETTINGS ? "Settings" : "Set time");
     if (page==CLOCK) {
         if (valid_time) agon_clock_draw(prefs.flags & SECONDS);
         else gb_text(x+2,y+24,"No RTC time");
         return;
     }
-    effects(FX_SETTINGS);
+    effects(page==SETTINGS ? FX_SETTINGS : FX_TIME);
 }
 static void desktop_art(void) { ((void(*)(void))0x0012)(); }
 static u8 current_slot(void) { return GUESTS ? *(u8 *)0x17e6 : 0; }
@@ -143,6 +153,7 @@ void sys_saver_file(const char *file) { start_saver(255,file); }
 void sys_open(u8 key)
 {
     u8 kind=key=='S' ? SETTINGS : CLOCK;
+    if (page==SETTIME) pop();       /* another accessory cancels Set time */
     if (key=='V') { start_saver(prefs.saver,0); return; }
     if (depth==2 && page!=kind) pop(); /* requested accessory is underneath */
     if (page==kind) { ag_focus(kind==CLOCK ? BAR_CLOCK : BAR_NONE); return; }
@@ -174,6 +185,14 @@ static void setting(u8 action)
     draw();
 }
 
+/* Set time sits over the Clock. DESKFX writes the RTC and reads it back. */
+static void set_time(u8 action)
+{
+    if (action==6) { pop(); return; }
+    if (action==5 && effects(FX_TIME_SAVE)) { rtc_stuck=0; pop(); clock_read(1); draw(); return; }
+    draw();
+}
+
 void sys_preferences(u8 initial_vga)
 {
     extern void ag_files_init(void);
@@ -184,7 +203,7 @@ void sys_preferences(u8 initial_vga)
 
 void sys_init(void)
 {
-    depth=page=valid_time=0;
+    depth=page=valid_time=rtc_stuck=0;
     ag_modal=0; first_event=1; activity=now=0; moved=motion=0;
     gb_fill(0,0,ag_vga ? 160 : 80,8,1);
     gb_textbw(1,0,"512K"); /* AgonLight2 CPU RAM, not VDP memory */
@@ -239,10 +258,11 @@ u8 sys_event(u8 key)
             else if(hit==4) return 27;
         } else if(x>=(ag_vga?160:80)-(prefs.flags&SECONDS?13:9)) sys_open('T');
         else if(ag_bar_owner==BAR_CLOCK && x>=10 && x<21) {
-            if(ag_choose(10,8,"Toggle Seconds",1,"T")==0) {
+            hit=ag_choose(10,8,"Set time\0Toggle Seconds",2,"ST");
+            if(hit==1) {
                 prefs.flags^=SECONDS; clock_read(1);
                 if (valid_time) agon_clock_tick(prefs.flags & SECONDS);
-            }
+            } else if(!hit && depth<3) { effects(FX_TIME_OPEN); overlay(SETTIME); draw(); }
         } else if(ag_bar_owner==BAR_GUEST) return key;
         else ag_focus(BAR_SYSTEM);
     } else if (page==DESK) return key;
@@ -259,10 +279,11 @@ u8 sys_event(u8 key)
         else if (hit==1 && page==SETTINGS) {
             setting(effects(FX_CLICK));
         }
+        else if (hit==1 && page==SETTIME) set_time(effects(FX_TIME_CLICK));
     } else if (page==SETTINGS && ag_bar_owner!=BAR_SYSTEM) {
         if (key==13) setting(5);
         else if (key=='p' || key=='P') setting(4);
-    }
+    } else if (page==SETTIME && key==13) set_time(5);
     /* Apply after the last accessory closes, without consuming the next key. */
     if(page==DESK && FX.repaint==1) {
         u8 base=ag_ybase; ag_ybase=0;

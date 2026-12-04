@@ -18,10 +18,10 @@
 enum { REFRESH, GRAB, PLOT };
 static struct { u8 op, id; } queue[64];
 static u8 queued, deferred;
-static u8 pending[7], allocated[7], current, selected;
+static u8 pending[8], allocated[8], current, selected;
 /* visible: the sprite flag; drawn: the pointer is in the frame buffer.
  * pointer[id]: that save-under holds a copy of the pointer. */
-static u8 visible = 1, drawn = 1, pointer[7], ghosts;
+static u8 visible = 1, drawn = 1, pointer[8], ghosts;
 static u8 timeout;
 static unsigned sends;
 
@@ -99,8 +99,10 @@ static void run(u8 defer)
     ag_vga = mode = 0;
     win_init();
     live = (Rect){0,8,27,38};
-    for (unsigned i=1;i<=6;i++) { win_open(min); assert(current==i); }
-    for (unsigned i=6;i;i--) { win_close(); assert(!allocated[i]); }
+    /* The deepest stack: three guests; Settings, Clock and Set time; then the
+     * System menu. Built with -fsanitize=bounds, a short layer table traps. */
+    for (unsigned i=1;i<=7;i++) { win_open(min); assert(current==i); }
+    for (unsigned i=7;i;i--) { win_close(); assert(!allocated[i]); }
     win_open(min);
     win_close();                  /* dismiss System directly */
     assert(!allocated[1]);

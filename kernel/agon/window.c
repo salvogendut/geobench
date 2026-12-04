@@ -16,8 +16,11 @@ extern u8 win_sync(void);
 
 /* Standalone code has no crt0. All persistent state starts at win_init/open. */
 static u8 depth;
-/* Three guest windows, both desktop accessories and one transient menu. */
-static struct {u8 w, h;} minimum[6];
+/* One layer each for three guest windows; Settings, Clock and Set time over
+ * the Clock; and one transient menu or notice on top: seven in all. Each
+ * layer's save-under is VDP bitmap 46xx with xx its depth. */
+enum { LAYERS=7 };
+static struct {u8 w, h;} minimum[LAYERS];
 void win_init(void) { depth = 0; }
 
 static void coords(u8 *p, unsigned x, unsigned y)

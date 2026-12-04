@@ -14,7 +14,10 @@ fx = source == "desktop"
 asm = "fx_entry" if fx else "saver_entry"
 cmd("sdasz80", "-o", work/"entry.rel", f"kernel/agon/{asm}.s")
 flags = ["-DGB_AGON"] if fx else ["-DGB_AGON_SAVER", f'-DSAVER_SOURCE="../../apps/{source}/main.c"']
-cmd("sdcc","-mz80","--opt-code-size","-Ilib/gb","-Ibuild/agon",*flags,"-c",
+# The desktop page is near its 16 KiB limit: a deeper register search keeps
+# it there. Savers keep the faster build.
+search = ["--max-allocs-per-node","100000"] if fx else []
+cmd("sdcc","-mz80","--opt-code-size",*search,"-Ilib/gb","-Ibuild/agon",*flags,"-c",
     "kernel/agon/effects.c" if fx else "kernel/agon/saver_guest.c","-o",work/"body.rel")
 objs = [work/"entry.rel",work/"body.rel"]
 if fx:

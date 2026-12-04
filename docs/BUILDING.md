@@ -413,11 +413,23 @@ of the bar or desktop to restore **System** without closing the window;
 click the window to get its menus back. Clicking the RAM label opens the
 System dropdown directly. Exit is available after all windows close.
 Click the top-right time or desktop Clock icon to open the analog face.
-Its **Options > Toggle Seconds** command immediately switches both digital
-readouts between `HH:MM` and `HH:MM:SS` and toggles the analog second hand.
-The menu works without writing to the card; **Settings > Show seconds** shows
-the same choice, and **Save** keeps it for the next boot. Both clocks read the
-MOS RTC. A missing RTC shows dashes instead of a stale time.
+Its **Options > Set time** steps the hour and minute with **-** and **+**
+from the current RTC time. **Save** (or Enter) reads the date again and
+writes it with the new hour and minute and the seconds at zero; if MOS
+cannot report the date, nothing is written. It closes only if MOS then
+reads back that date and time, within the read's own seconds. Otherwise
+it says "Time not changed". **Cancel**
+or Esc leaves the clock alone. **Options > Toggle Seconds**
+immediately switches both digital readouts between `HH:MM` and `HH:MM:SS`
+and toggles the analog second hand. The menu works without writing to the
+card; **Settings > Show seconds** shows the same choice, and **Save** keeps
+it for the next boot. Both clocks read the MOS RTC. If the VDP never
+answers, which costs MOS about a second per request, the desktop stops
+asking after three identical readings. It then shows dashes until a Set
+time succeeds. `make test-agon-clock` sets and reads back the time in Fab
+through a VDP with a settable RTC (`tools/fab_rtc.patch`). It checks Set
+time against a VDP without an RTC and one that ignores writes, and across
+midnight on a FAT16 card image.
 Desktop shortcuts are **S** (Settings), **T** (Clock) and **V** (run saver).
 In Settings, click a value to cycle forward, or click its left edge to cycle
 backward. **Appearance** selects the window title motif and gadget stamps
@@ -430,12 +442,15 @@ colour and font. **Colours** sets the window, face, ink and accent colours.
 On these pages **Preview** shows the proposed desktop without saving it;
 press a key or move the pointer to return. **Cancel** discards edits;
 **Save** applies them to open windows and writes `/GBENCH/AGON.CFG`.
+**Defaults** returns every choice except the resolution to its default. It
+is a draft like any other edit: **Save** keeps the defaults, **Cancel**
+keeps the saved preferences.
 Existing Agon settings files remain readable. A read-only card can preview
 changes but cannot save them.
 
 The general Settings page selects all 16 Agon screensaver executables or the
 built-in Blank. You can also double-click a shipped `.SAV` in Files.
-**Saver options** appears for Mountain (peaks, speed, hold),
+**Options** appears for Mountain (peaks, speed, hold),
 Starfield (stars, speed), and XMatrix (glyphs, speed, colour). **Preview**
 here tests the edited saver. The default is Squares after two idle minutes;
 select **Off** to disable automatic activation. A key, click or pointer
