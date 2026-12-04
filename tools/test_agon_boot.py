@@ -504,6 +504,17 @@ def smoke(card, host):
                                         return False
                             return True
                         wait_for(matches,f"{command}: {name} embedded icon missing at {x},{y}",20)
+                    def app_icon16(name,x,y):
+                        from agon_pen16 import pens16, codec7_pen
+                        raw=(sd/"GBENCH"/name).read_bytes()
+                        assert raw[3:9]==b"GBAP\x02\x02" and raw[24]==7, f"{name} has no 16-colour icon"
+                        art=raw[raw[30]|raw[31]<<8:][:512]; pens=pens16()
+                        def matches(im):
+                            im=native(im)
+                            return all(im.getpixel((x+dx,y+dy))==pens[codec7_pen(art,dx,dy)]
+                                       for dy in range(32) for dx in range(32))
+                        wait_for(matches,f"{command}: {name} 16-colour icon missing at {x},{y}",20)
+                    app_icon16("FORMREF.APP",68,75)
                     app_icon("ICONED.APP",144,75); app_icon("MAHJONG.APP",220,75)
                     app_icon("NOTEPAD.APP",68,119); app_icon("SHELL.APP",220,119)
                     word(48,108,"FORMREF.APP",blue=True); point(64,88); double_click()

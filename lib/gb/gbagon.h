@@ -67,4 +67,14 @@ typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
 #define GB_AGON_FS_PICTURE 1
 #define GB_AGON_FS_TEXT    2
 #define GB_AGON_KEY_LEFT   0x88
+
+/* A 16-colour (codec 7) APP icon on Agon (docs/APP_ICON_FORMAT.md). Pens 0..3
+ * are the desktop pens (ag_inks/ag_rgba); pens 4..15 name the MSX Screen-7
+ * extended colours (CPC inks 18,2,24,8,20,15,16,11,21,5,13,22), shown as the
+ * nearest of the desktop's 16 VDP palette colours by RGB distance. Exact
+ * palette colours keep Files, ICONED's canvas and its preview identical.
+ * Orange and lime both become olive; pink, grey and mint become silver.
+ * tools/test_agon_pen16.py recomputes both lists (palette indices, RGBA2222). */
+#define GB_AGON_PEN16_INK  10, 12, 11, 13, 14, 3, 7, 6, 3, 5, 7, 7
+#define GB_AGON_PEN16_RGBA 0xcc, 0xf0, 0xcf, 0xf3, 0xfc, 0xca, 0xea, 0xe8, 0xca, 0xe2, 0xea, 0xea
 #endif

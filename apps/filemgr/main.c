@@ -730,10 +730,14 @@ static unsigned char appicon_load(unsigned char raw)
 
 #ifdef GB_AGON
 /* Embedded GBAP icons on Agon. The first repaint after a listing reads each
-   visible APP's header once and keeps its codec-1 icon as two VDP bitmaps
-   (full and middle-16-row) in this window's own bank pair, keyed by the raw
-   entry; later repaints only plot. One read covers v1 and a dual v2 header.
-   The resolved path is built in the same buffer before the header replaces it. */
+   visible APP's header once and keeps its icon as two VDP bitmaps (full and
+   middle-16-row) in this window's own bank pair, keyed by the raw entry;
+   later repaints only plot. One read covers v1 and the portable icon of a
+   dual v2 header. A valid 16-colour (codec 7) resource after it is streamed
+   from the still-open file instead, so it needs no 512-byte buffer: rows
+   8..23 are kept for the list-view bitmap in place of the portable icon, the
+   other rows pass through appicon_px. The resolved path is built in the same
+   buffer before the header replaces it. */
 #define APPICON_READ  (APPICON_OFF + 16 + APPICON_LEN)
 #define AG_GUEST_SLOT (*(volatile unsigned char *)0x17e6)
 #define ag_vdu_fence() ((unsigned char (*)(unsigned char))0xa009)(0)
@@ -741,7 +745,11 @@ typedef char *(*ag_dir_fn)(void);  /* SDCC rejects an inline char *(*)(void) cas
 #define ag_window_dir ((ag_dir_fn)0xa036)                /* this window's directory */
 static unsigned char appicon_buf[APPICON_READ];
 static unsigned char appicon_px[4 * APPICON_WB * 4];   /* four rows of RGBA2222 */
-static unsigned char appicon_rgba[4], appicon_fence;
+/* RGBA2222 per pen: the desktop pens as last converted, then GB_AGON_PEN16_RGBA. */
+static unsigned char appicon_pal[16] = { 0, 0, 0, 0, GB_AGON_PEN16_RGBA };
+static unsigned int appicon_off7;                      /* 16-colour bitmap, or 0 */
+static unsigned char appicon_h;                        /* its open file          */
+static unsigned char appicon_fence;
 static unsigned char appicon_hi;                       /* ids below this may be defined */
 /* VDU templates: buffer clear/write, bitmap select, create and plot. */
 static struct { unsigned char vdu[3], id, bank, op; unsigned int len; } appicon_buffer = {
@@ -776,34 +784,107 @@ static unsigned char appicon_read(unsigned char raw)
     if (!h) return 0;
     gb_sd_select(h);
     got = gb_sd_read(d, APPICON_READ);
-    gb_sd_close(h);
     /* Only the bytes actually read are trusted; the rest still hold the path. */
     appicon_off = gbap_bitmap(d, got, 0);
+    appicon_off7 = 0;
+    /* Resource 0 passing with the bytes read proves the whole directory was
+       read, so resource 1 can be checked against the declared preamble. A
+       short first read means the file ends before any codec-7 bytes. */
+    if (appicon_off && got == APPICON_READ && d[7] == 2 && d[8] > 1) {
+        unsigned int off = gbap_bitmap(d, 0xFFFF, 1), n;
+        if (off >= APPICON_READ && gbap_codec(d, 1) == GBAP_CODEC_MODE7) {
+            for (got = off - APPICON_READ; got; got -= n) {   /* skip to it */
+                n = got > sizeof appicon_px ? sizeof appicon_px : got;
+                if (gb_sd_read(appicon_px, n) != n) break;
+            }
+            if (!got) { appicon_off7 = off; appicon_h = h; return 1; }
+        }
+    }
+    gb_sd_close(h);
     return (unsigned char)(appicon_off != 0);
 }
 
-/* Define the selected id/bank from `rows` icon rows starting at `row`, with the
-   current desktop pens, streaming four converted rows at a time. */
-static void appicon_upload(unsigned char row, unsigned char rows)
+/* Start a `rows`-row bitmap in the selected id/bank: exactly that many rows of
+   pixels must follow before appicon_end(), or the VDP would read later
+   commands as pixels. */
+static void appicon_begin(unsigned char rows)
 {
-    const unsigned char *src = appicon_buf + appicon_off + row * APPICON_WB;
-    unsigned char i, k, b, *out;
     appicon_buffer.op = 2;                          /* clear */
     appicon_send(&appicon_buffer, 6);
     appicon_buffer.op = 0;                          /* write one block */
     appicon_buffer.len = (unsigned int)rows * (APPICON_WB * 4);
     appicon_send(&appicon_buffer, sizeof appicon_buffer);
     appicon_create.h = rows;
+}
+
+static void appicon_end(void)
+{
+    appicon_send(&appicon_select, sizeof appicon_select);
+    appicon_send(&appicon_create, sizeof appicon_create);
+}
+
+/* Define the selected id/bank from `rows` portable icon rows starting at
+   `row`, with the current desktop pens, streaming four converted rows at a time. */
+static void appicon_upload(unsigned char row, unsigned char rows)
+{
+    const unsigned char *src = appicon_buf + appicon_off + row * APPICON_WB;
+    unsigned char i, k, b, *out;
+    appicon_begin(rows);
     for (; rows; rows -= 4) {
         out = appicon_px;
         for (i = 0; i < 4 * APPICON_WB; i++) {
             b = *src++;
-            for (k = 4; k; k--, b <<= 1) *out++ = AG_RGBA[(b >> 7) | ((b >> 2) & 2)];
+            for (k = 4; k; k--, b <<= 1) *out++ = appicon_pal[(b >> 7) | ((b >> 2) & 2)];
         }
         appicon_send(appicon_px, sizeof appicon_px);
     }
-    appicon_send(&appicon_select, sizeof appicon_select);
-    appicon_send(&appicon_create, sizeof appicon_create);
+    appicon_end();
+}
+
+/* Send `rows` (a multiple of 4) 16-colour rows from src. Four rows may be
+   read into the upper half of appicon_px itself: each input byte becomes
+   two pixels, so the output never overtakes the input. */
+static void appicon_send7(const unsigned char *src, unsigned char rows)
+{
+    unsigned char i, b, *out;
+    for (; rows; rows -= 4) {
+        out = appicon_px;
+        for (i = 0; i < 4 * APPICON7_WB; i++) {
+            b = *src++;
+            *out++ = appicon_pal[b >> 4];
+            *out++ = appicon_pal[b & 15];
+        }
+        appicon_send(appicon_px, sizeof appicon_px);
+    }
+}
+
+#define APPICON_KEEP (appicon_buf + APPICON_READ - 16 * APPICON7_WB)  /* rows 8..23 */
+
+/* Both bitmaps from the open file at the 16-colour icon. Every declared row
+   is sent even if the file ends early; 0 then means "use the generic icon". */
+static unsigned char appicon_stream7(unsigned char bank)
+{
+    unsigned char row, whole = 1;
+    gb_sd_select(appicon_h);
+    appicon_buffer.bank = appicon_select.bank = bank;
+    appicon_begin(APPICON_H);
+    for (row = 0; row < APPICON_H; row += 4) {
+        if (row == 8) {
+            whole &= gb_sd_read(APPICON_KEEP, 16 * APPICON7_WB) == 16 * APPICON7_WB;
+            appicon_send7(APPICON_KEEP, 16);
+            row = 20;
+        } else {
+            whole &= gb_sd_read(appicon_px + 64, 4 * APPICON7_WB) == 4 * APPICON7_WB;
+            appicon_send7(appicon_px + 64, 4);
+        }
+    }
+    appicon_end();
+    gb_sd_close(appicon_h);
+    appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
+    appicon_begin(16);
+    appicon_send7(APPICON_KEEP, 16);
+    appicon_end();
+    return whole;
 }
 
 /* Plot raw's embedded icon, loading it first if needed. 0 = draw the IST slot. */
@@ -812,8 +893,8 @@ static unsigned char appicon_draw(unsigned char raw, unsigned char x, gb_scan_t 
 {
     unsigned char i, bank = (unsigned char)(0x68 + 2 * AG_GUEST_SLOT);
     appicon_buffer.id = appicon_select.id = raw;
-    if (memcmp(appicon_rgba, AG_RGBA, 4)) {     /* Colours changed: re-convert */
-        memcpy(appicon_rgba, AG_RGBA, 4);
+    if (memcmp(appicon_pal, AG_RGBA, 4)) {      /* Colours changed: re-convert */
+        memcpy(appicon_pal, AG_RGBA, 4);
         for (i = 0; i < total; i++)
             if (icons[i] & APPICON_EMBEDDED) icons[i] = APPICON_UNKNOWN | ICON_APP;
         appicon_fence = 1;
@@ -823,11 +904,15 @@ static unsigned char appicon_draw(unsigned char raw, unsigned char x, gb_scan_t 
         if (!appicon_read(raw)) return 0;
         /* The VDP may still hold a queued plot of an id's previous bitmap. */
         if (appicon_fence && appicon_hi) { ag_vdu_fence(); appicon_fence = 0; }
-        appicon_buffer.bank = appicon_select.bank = bank;
-        appicon_upload(0, APPICON_H);
-        appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
-        appicon_upload(8, 16);
         if (raw >= appicon_hi) appicon_hi = (unsigned char)(raw + 1);
+        if (appicon_off7) {
+            if (!appicon_stream7(bank)) return 0;   /* cut short: generic */
+        } else {
+            appicon_buffer.bank = appicon_select.bank = bank;
+            appicon_upload(0, APPICON_H);
+            appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
+            appicon_upload(8, 16);
+        }
         icons[raw] = APPICON_EMBEDDED | ICON_APP;
     }
     appicon_select.bank = (unsigned char)(bank + half);

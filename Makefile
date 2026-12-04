@@ -35,8 +35,8 @@ $(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(sub
 	python3 $< $@ $(AGON_GUESTS)
 
 $(AGON_FORM) $(AGON_GAME): Makefile tools/build_capp.sh lib/gb/gb.h lib/gb/gblib.s lib/gb/gbwin.c lib/gb/gbagon.h
-$(AGON_FORM): apps/formref/main.c apps/formref/icon.asm $(wildcard lib/gb/gbform*.c lib/gb/gbwidgets*.c) lib/gb/gbactions.c lib/gb/gbstepper.c lib/gb/gbselect.c
-	APP_ICON=apps/formref/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x6800 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 bash tools/build_capp.sh apps/formref build/agon/FORMREF.APP
+$(AGON_FORM): apps/formref/main.c apps/formref/icon.asm apps/formref/icon16.asm $(wildcard lib/gb/gbform*.c lib/gb/gbwidgets*.c) lib/gb/gbactions.c lib/gb/gbstepper.c lib/gb/gbselect.c
+	APP_ICON=apps/formref/icon.asm APP_ICON16=apps/formref/icon16.asm APPDEFS=-DGB_AGON DATA_LOC=0x6800 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 bash tools/build_capp.sh apps/formref build/agon/FORMREF.APP
 	mkdir -p $(@D)
 	cp build/agon/FORMREF.APP $@
 
@@ -218,7 +218,7 @@ $(AGON_PREVIEW): kernel/agon/picview/main.c Makefile tools/build_capp.sh tools/b
 	cp build/agon/PICVIEW.RAW $@
 
 $(AGON_FM): apps/filemgr/main.c lib/gb/gbap.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbwin.c lib/gb/gbdoc.c lib/gb/gbscroll.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
-	APPDEFS=-DGB_AGON APP_CFLAGS=--opt-code-size DATA_LOC=0x7700 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
+	APPDEFS=-DGB_AGON APP_CFLAGS='--opt-code-size --max-allocs-per-node 30000' DATA_LOC=0x7700 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
 	mkdir -p $(@D)
 	cp build/agon/FILEMGR.RAW $@
 
@@ -316,6 +316,7 @@ test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/t
 	build/agon/test_notepad
 	build/agon/test_drop
 	build/agon/test_workspace
+	python3 tools/test_agon_pen16.py
 	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 
 build/agon/system.bin build/agon/window.bin build/agon/files.bin $(AGON_XAOS) $(AGON_VIEWER) $(AGON_PREVIEW) build/agon/test_glyphs build/agon/test_window: lib/gb/agon_display.h
