@@ -119,6 +119,7 @@ test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
 .PHONY: test-agon-notepad
 test-agon-notepad: agon
 	AGON_DOCUMENT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_NOTEPAD_FS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features

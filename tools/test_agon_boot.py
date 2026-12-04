@@ -389,6 +389,11 @@ def smoke(card, host):
                     (sd/"NOTE.TXT").unlink()
                     print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
                 return
+            if os.environ.get("AGON_NOTEPAD_FS_ONLY"):
+                from agon_notepad_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,
+                         move_keys,close_matches)
+                return
             if os.environ.get("AGON_VIEWER_FIT_ONLY"):
                 from agon_viewer_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,

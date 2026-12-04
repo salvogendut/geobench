@@ -1,0 +1,218 @@
+"""Notepad fullscreen keeps an edit intact: run inside the Fab harness
+(make test-agon-notepad), on its disposable card only.
+
+At 320x240 and 640x480, a scratch document opens from Files. View >
+Fullscreen hides the top bar and window and shows the text from the
+screen's top-left under a title band. There, typed text and Space go into
+the document, the arrows move the caret (Left apart from Backspace), and a
+click (Shift+Space) does nothing. Esc brings back the screen outside the
+window exactly, and the window keeps its rectangle and shows the text, the
+caret where it was left and the unsaved mark. Ctrl-Q in fullscreen leaves
+and offers to save. After cancelling that, a key typed at once is still an
+edit, and File > Exit offers Save, which writes exactly the text typed.
+Coordinates are native pixels."""
+import os
+import time
+from pathlib import Path
+from PIL import Image, ImageChops
+
+# Notepad's default window (apps/notepad/main.c): byte columns and lines.
+DEF_X, DEF_Y, DEF_W, DEF_H = 2, 14, 66, 158
+TEXT = (16, 30)                 # first text row in the window, from TX_COL/TX_Y0
+FS_TEXT = (8, 16)               # the same in fullscreen: the window is the screen
+LINE = 10
+PROMPT = (116, 92)              # "Save" in the Save/Discard/Cancel prompt
+
+
+def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches):
+    from agon_effects_smoke import exit_to_mos
+    from agon_viewer_smoke import config, POINTER
+    folder = sd / "NPFS"
+    folder.mkdir()
+    doc = folder / "DRAFT.TXT"
+    cfg = sd / "GBENCH/AGON.CFG"
+    capture = os.environ.get("AGON_CAPTURE_DIR")
+    for vga in (False, True):
+        doc.write_bytes(b"First line\nSecond line")
+        cfg.write_bytes(config(vga))
+        W, H = (640, 480) if vga else (320, 240)
+        mode = f"{W}x{H}"
+        rest = (0, H - 8)                 # the footer's left corner, no text there
+        pos = [16, 16]
+
+        def native(s):
+            return s.resize((W, H), Image.Resampling.NEAREST)
+
+        def has(s, x, y, text, selected=False, blue=False):
+            return matches(native(s).crop((x, y, x + 320, y + 240)), font, 0, 0, text,
+                           selected, blue)
+
+        def word(x, y, text, selected=False, blue=False, message=None):
+            try:
+                return wait(lambda s: has(s, x, y, text, selected, blue),
+                            f"{mode}: {message or f'missing {text!r} at {x},{y}'}", 30)
+            except AssertionError:
+                if capture:
+                    Path(capture).mkdir(parents=True, exist_ok=True)
+                    native(screen()).save(Path(capture, f"notepad-{W}-fail.png"))
+                raise
+
+        def pointer_at(s, x, y):
+            im = native(s)
+            return all(im.getpixel((x + dx, y + dy)) == (v,) * 3 for dx, dy, v in POINTER)
+
+        def point(x, y):
+            """Clamp at the top-left first, so a dropped tap can't make the
+            position drift (see agon_viewer_smoke.py)."""
+            move("Left", pos[0] // 8 + 3)
+            move("Up", pos[1] // 8 + 3)
+            for i, v in enumerate((x, y)):
+                k = ("Right", "Down")[i]
+                if v // 8:
+                    move(k, v // 8)
+                if v % 8:
+                    run("xdotool", "key", "--repeat", str(v % 8), "--delay", "60", k)
+                pos[i] = v
+
+        def go(x, y):
+            for attempt in range(5):
+                point(x, y)
+                try:
+                    return wait(lambda s: pointer_at(s, x, y),
+                                f"{mode}: pointer did not reach {x},{y}", 4)
+                except AssertionError:
+                    if attempt == 4:
+                        raise
+
+        def click(x, y):
+            go(x, y)
+            key("shift+space")            # Notepad has the keys: plain Space types
+
+        def park():
+            go(*rest)
+
+        def cell(name):
+            def find(s):
+                return next(((x, y) for y in (64, 108, 152) for x in (48, 124, 200)
+                             if has(s, x, y, name, blue=True)), None)
+            return find(wait(find, f"{mode}: {name} missing from Files"))
+
+        def typed(text):
+            run("xdotool", "type", "--delay", "110", text)
+
+        def window(lines, title):
+            """The window at its own rectangle: title, close gadget, text."""
+            word((DEF_X + 1) * 4, DEF_Y + 3, title, True,
+                 message=f"window title is not {title!r} at its own place")
+            wait(lambda s: close_matches(s, sd, (DEF_X + DEF_W) * 4 - 12, DEF_Y + 3, (W, H)),
+                 f"{mode}: Notepad is not {DEF_W} columns wide at column {DEF_X}", 30)
+            for i, text in enumerate(lines):
+                word(TEXT[0], TEXT[1] + i * LINE, text, blue=True,
+                     message=f"window line {i + 1} is not {text!r}")
+
+        def fullscreen():
+            s = wait(lambda s: any(has(s, x, 0, "View") for x in range(64, 160, 4)),
+                     f"{mode}: Notepad offers no View menu", 30)
+            view = next(x for x in range(64, 160, 4) if has(s, x, 0, "View"))
+            click(view + 6, 3)
+            wait(lambda s: any(has(s, x, 10, "llscreen") for x in range(view, view + 24)),
+                 f"{mode}: View menu did not open", 30)   # the pointer covers its "Fu"
+            key("1")
+            word(FS_TEXT[0], 3, "DRAFT.TXT", blue=True,
+                 message="fullscreen did not show the title band")
+            word(FS_TEXT[0], H - 11, "Arrows move the caret.", blue=True,
+                 message="fullscreen text does not reach the screen's bottom")
+            assert not has(screen(), 40, 0, "File"), f"{mode}: the top bar is still shown"
+
+        def full_lines(lines):
+            for i, text in enumerate(lines):
+                word(FS_TEXT[0], FS_TEXT[1] + i * LINE, text, blue=True,
+                     message=f"fullscreen line {i + 1} is not {text!r}")
+
+        launch()
+        word(40, 0, "System")
+        key("f")
+        word(36, 19, "SD:", True)
+        go(*(c + d for c, d in zip(cell("NPFS"), (16, -24))))
+        double_click()
+        word(36, 19, "SD:/NPFS", True)
+        go(*(c + d for c, d in zip(cell("DRAFT.TXT"), (16, -24))))
+        double_click()
+        window(("First line", "Second line"), "DRAFT.TXT")
+        park()
+        before = native(screen())
+        box = (DEF_X * 4, DEF_Y, (DEF_X + DEF_W) * 4, DEF_Y + DEF_H)
+
+        # Fullscreen from a clean document: the caret is at the end.
+        fullscreen()
+        full_lines(("First line", "Second line"))
+        typed(" end")                                   # Space types here
+        full_lines(("First line", "Second line end"))
+        word(FS_TEXT[0], 3, "DRAFT.TXT *", blue=True, message="no unsaved mark in fullscreen")
+        for k in ("Left", "Left", "Left"):
+            key(k)
+        typed("X")                                      # Left moved, it didn't delete
+        full_lines(("First line", "Second line Xend"))
+        key("Right")
+        key("BackSpace")
+        full_lines(("First line", "Second line Xnd"))
+        key("Up")
+        typed("!")                                      # end of the shorter line above
+        key("Down")
+        typed("Y")                                      # back under it, before the space
+        full_lines(("First line!", "Second lineY Xnd"))
+        key("shift+space")                              # a click: nothing to do
+        time.sleep(1)
+        full_lines(("First line!", "Second lineY Xnd"))
+
+        # Esc: the screen outside the window as it was, the window at its
+        # own rectangle with the edit, the unsaved mark and the caret.
+        key("Escape")
+        word(40, 0, "File", message="Esc did not leave fullscreen")
+        window(("First line!", "Second lineY Xnd"), "DRAFT.TXT *")
+        typed("Z")
+        window(("First line!", "Second lineYZ Xnd"), "DRAFT.TXT *")
+        park()
+
+        def outside(s):
+            d = ImageChops.difference(native(s), before)
+            for b in (box, ((W // 4 - 13) * 4, 0, W, 8)):       # the window, the clock
+                d.paste((0, 0, 0), b)
+            return d.getbbox() is None
+        try:
+            wait(outside, f"{mode}: leaving fullscreen changed the screen outside Notepad", 30)
+        except AssertionError:
+            d = ImageChops.difference(native(screen()), before)
+            raise AssertionError(f"{mode}: leaving fullscreen changed the screen outside "
+                                 f"Notepad at {d.getbbox()}")
+
+        # Ctrl-Q in fullscreen leaves and offers to save; cancel, type at
+        # once: still an edit, so File > Exit offers Save, which writes it.
+        fullscreen()
+        full_lines(("First line!", "Second lineYZ Xnd"))
+        key("ctrl+q")
+        word(*PROMPT, "Save", message="Ctrl-Q in fullscreen offered no Save")
+        run("xdotool", "key", "--clearmodifiers", "--delay", "0", "3", "w")   # Cancel, type
+        window(("First line!", "Second lineYZw Xnd"), "DRAFT.TXT *")
+        go(48, 3)
+        key("shift+space")
+        word(44, 58, "Exit", message="File menu did not open")
+        key("5")
+        word(*PROMPT, "Save", message="File > Exit offered no Save after a cancelled dialog")
+        key("1")
+        word(36, 19, "SD:/NPFS", True, message="saving did not close Notepad")
+        expected = b"First line!\nSecond lineYZw Xnd"
+        wait(lambda _: doc.read_bytes() == expected,
+             f"{mode}: Save wrote {doc.read_bytes()!r}, not {expected!r}", 15)
+        park()                            # off the bar, where the File menu left it
+        key("Escape")
+        word(40, 0, "System")
+        exit_to_mos(key, wait)
+        print(f"Agon Notepad {mode}: fullscreen hides the bar and window, types text and "
+              "Space, moves the caret with the arrows (Left apart from Backspace), ignores a "
+              "click; Esc restores the screen and the window's rectangle with the text, caret "
+              "and unsaved mark; Ctrl-Q offers Save, and after a cancelled dialog a key typed "
+              "at once is saved", flush=True)
+    cfg.unlink()
+    doc.unlink()
+    folder.rmdir()

@@ -34,10 +34,18 @@ PREEMPTIVE      equ 0
                 db 0                  ; set while gb_agon_fullscreen holds the screen
 ; The space before MOS's header holds input_wait's fullscreen gates: the guest
 ; gets every typed key, arrows too, and the hidden pointer stays where it was.
+; Left types 8 as Backspace does, so it arrives as AG_KEY_LEFT instead.
 fs_keys         ld hl,AG_FULLSCREEN   ; A = ASCII, E = VK
                 bit 0,(hl)
                 jp z,input_arrows
-                jp input_return
+                cp 8
+                jr nz,fs_typed
+                ld a,e
+                cp 132                ; fabgl::VK_BACKSPACE
+                ld a,8
+                jr z,fs_typed
+                ld a,AG_KEY_LEFT
+fs_typed        jp input_return
 fs_pointer      ld a,(AG_FULLSCREEN)
                 or a
                 ret nz

@@ -365,6 +365,14 @@ prompt does not change the save target or File Manager's directory.
 **File > Exit** closes Notepad, not GEOBENCH. A clean document offers Exit
 or Cancel; with unsaved edits choose Save, Don't Save or Cancel. If the save
 fails, the editor stays open with the edits intact.
+**View > Fullscreen** fills the screen with the text, under a band with the
+document's name and unsaved mark, without the top bar, footer or pointer.
+Type as usual; **Space** types a space, the arrows move the caret, and a
+click or **Shift+Space** does nothing. **Esc** restores the screen: the
+window keeps its size and position and shows the text and caret as you left
+them. **Ctrl-Q** leaves fullscreen and then closes Notepad as **File > Exit**
+does. The screensaver waits while fullscreen is on. If the VDP can't save
+the screen, the text stays in its window.
 Keys typed while GEOBENCH is busy, for example closing a dialog, are queued
 and arrive afterwards: MOS's keyboard vector hands each key event to
 GEOBENCH as it arrives, with the Shift state at that moment, so a queued
@@ -373,7 +381,8 @@ MOS. On a MOS without that vector, GEOBENCH reads MOS's most recent key
 event when it polls, so a quick key press during a long redraw can still be
 lost. `make test-agon-notepad` checks the editor: three-window focus, safe
 saves, a cancelled Save As, and keys and Shift+Space typed straight after a
-dialog, also after Files has been closed and reopened.
+dialog, also after Files has been closed and reopened. It then edits a
+scratch document in fullscreen at both resolutions.
 Notepad accepts up to 4096 bytes. For board tests use a spare writable card.
 If a failed replacement leaves `GBSAVE.BAK` or `GBSAVE.TMP`, inspect it in
 MOS before removing it; the editor won't overwrite a recovery file.

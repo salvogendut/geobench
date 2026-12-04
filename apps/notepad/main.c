@@ -19,6 +19,7 @@
 #include "gb.h"
 #ifdef GB_AGON
 #include "agon_viewport.h"
+#include "gbagon.h"
 #endif
 
 #define NP_MAX    4096           /* editable text capacity - restored to 4096 (#142): the
@@ -107,6 +108,11 @@ static char fbase[14];                    /* "NAME.EXT" of the open file (title 
 static char wtitle[18];                   /* fbase + " *" when dirty (window title) */
 #endif
 static unsigned char blink_ctr, caret_vis, cur_scr, cur_col;  /* caret blink (#86) */
+#ifdef GB_AGON
+static unsigned char full;               /* View > Fullscreen holds the whole screen */
+#define SCREEN_COLS  (ag_vga ? 160 : 80)
+#define SCREEN_LINES (ag_vga ? 480u : 240u)
+#endif
 #define BLINK_FRAMES 16                   /* ~3 Hz caret blink at 50 fps */
 
 /* arrow-key caret nav (#86): the pointer PLACES the caret, the keyboard arrows
@@ -199,6 +205,12 @@ static void status_line(void)
     if (busy == 1) { gb_text(TX_COL, win_y + win_h - 11, "Loading..."); return; }
     if (busy == 2) { gb_text(TX_COL, win_y + win_h - 11, "Saving..."); return; }
 #endif
+#ifdef GB_AGON
+    if (full) {
+        gb_text(TX_COL, win_y + win_h - 11, "Arrows move the caret. Esc=window Ctrl-Q=quit");
+        return;
+    }
+#endif
     gb_text(TX_COL, win_y + win_h - 11, "Click text to place caret. Ctrl-Q=quit");
 }
 
@@ -277,6 +289,9 @@ static void render(unsigned char only)
     pos_of(cur, &currow, &curcol);
     if (only == 0xFF) {                          /* the WM drew the frame/title (#146) */
         status_line();
+#ifdef GB_AGON
+        if (!full)
+#endif
         gb_draw_grip(win_x, win_y, win_w, win_h);   /* resize grip (#81) */
     }
     for (i = 0; i <= len; i++) {                  /* <= len: flush the last line */
@@ -501,16 +516,14 @@ static void np_fullscreen(unsigned char on)
                                             repainting here too double-paints (the flicker, #153) */
 }
 
+#else
+static void np_fullscreen(unsigned char on);   /* borderless editing loop, below */
 #endif
 
 static const gb_doc_t npdoc = {
     buf, NP_MAX, np_new, np_open, np_save, np_saved, copy_sel, paste_clip, select_all,
     np_exts, 0, 0,
-#ifdef GB_AGON
-    0, /* moving/resizing is owned by the Agon window manager */
-#else
     np_fullscreen,
-#endif
     0, 0
 };
 
@@ -790,6 +803,95 @@ static void n_close(void)
     else gb_restore_parent();
 }
 
+#ifdef GB_AGON
+/* Apply one typed key; 1 if it edits the text (other keys are ignored). */
+static unsigned char type_key(unsigned char c)
+{
+    if (c == K_BS || c == K_DEL) del_back();
+    else if (c == K_ENTER) ins('\n');
+    else if (c == K_TAB) { ins(' '); ins(' '); ins(' '); ins(' '); }
+    else if (c >= 32 && c < 127) ins((char)c);
+    else return 0;
+    return 1;
+}
+
+/* After typing: repaint the caret's line, or the body if rows or the view changed. */
+static void show_edit(void)
+{
+    unsigned char t = count_lines(), oldvf = view_first, cr, cc;
+    unsigned char had_sel = sel_on;               /* any edit collapses the selection (#99) */
+    sel_on = 0;
+    caret_vis = 1; blink_ctr = 0;                 /* caret solid while typing (#86) */
+    scroll_to_caret();
+    pos_of(cur, &cr, &cc);
+    if (had_sel || t != prev_total || view_first != oldvf) {
+        prev_total = t;
+        redraw_body();
+    } else {
+        render(cr - view_first);
+    }
+}
+
+/* An idle frame: blink the caret (#86). */
+static void blink_tick(void)
+{
+    if (++blink_ctr < BLINK_FRAMES) return;
+    blink_ctr = 0;
+    caret_vis ^= 1;
+    if (cur_scr == 0xFF) return;                  /* caret is above/below a scrolled view */
+    if (caret_vis) cursor_at(cur_col, cur_scr);
+    else caret_erase();
+}
+
+/* View > Fullscreen. The kernel saves the whole screen and hands this loop
+ * every key, as typed, until Esc. The text fills the screen under a title
+ * band that shows the unsaved mark; the arrows move the caret, since the
+ * pointer is hidden and a click or Shift+Space does nothing. The window's
+ * rectangle is untouched: the framework repaints it afterwards with the
+ * text, caret and dirty state as left here. Ctrl-Q leaves and then closes
+ * as usual, offering to save. */
+static unsigned char fs_quit;
+
+static void fs_title(void)
+{
+    gb_fill(0, 0, win_w, TITLE_H, 0);
+    gb_text(TX_COL, 3, win_title());
+}
+
+static void np_fullscreen(unsigned char on)
+{
+    unsigned char k, was;
+    (void)on;                                     /* each View > Fullscreen enters; Esc leaves */
+    if (!gb_agon_fullscreen(GB_AGON_FS_TEXT)) return;
+    full = 1;
+    win_x = 0; win_y = 0; win_w = SCREEN_COLS; win_h = SCREEN_LINES;
+    gb_fill(0, 0, win_w, win_h, 0);
+    fs_title();
+    draw();
+    for (;;) {
+        k = gb_agon_input();
+        if (k == 27) break;
+        if (k == K_QUIT) { fs_quit = 1; break; }
+        if (k == 253) blink_tick();               /* idle */
+        else if (k == GB_AGON_KEY_LEFT) move_redraw(A_LEFT);
+        else if (k == 21) move_redraw(A_RIGHT);
+        else if (k == 11) move_redraw(A_UP);
+        else if (k == 10) move_redraw(A_DOWN);
+        else if (k != ' ') {                      /* ' ' is a click; typed Space is 254 */
+            if (k == 254) k = ' ';
+            was = gb_doc_modified();
+            if (type_key(k)) {
+                show_edit();
+                if (gb_doc_modified() != was) fs_title();
+            }
+        }
+    }
+    full = 0;
+    gb_agon_fullscreen(0);
+    sync_rect();                                  /* the window's own rectangle again */
+}
+#endif
+
 /* on_frame (#146): the WM handled close/drag/grip routing; run the menu framework, then
    the keyboard (typing + arrows) and the caret blink. */
 static void n_frame(void)
@@ -798,6 +900,9 @@ static void n_frame(void)
 
     sync_rect();
     win_title();                                 /* keep wtitle fresh for the WM title draw */
+#ifdef GB_AGON
+    if (fs_quit) { fs_quit = 0; n_close(); return; }   /* Ctrl-Q in fullscreen, now repainted */
+#endif
 
     {
 #ifdef GBDOC_BOUNDED_IO
@@ -847,15 +952,21 @@ static void n_frame(void)
 #else
     n = 8;
 #endif
+#ifdef GB_AGON
+    while (n--) {
+        c = gb_getkey();
+        if (!c) break;
+        if (c == K_QUIT) { n_close(); return; }
+        edited |= type_key(c);
+    }
+    if (edited) show_edit();
+    else blink_tick();
+#else
     while (n--) {
         c = gb_getkey();
         if (!c) break;
         if (c == K_QUIT) {
-#ifdef GB_AGON
-            n_close();
-#else
             gb_wm_close();
-#endif
             return;
         }
         if (c == K_BS || c == K_DEL) { del_back(); edited = 1; }
@@ -889,6 +1000,7 @@ static void n_frame(void)
         else caret_erase();                       /* erase just the cell - no line flash */
         if (co) gb_curshow();
     }
+#endif
 }
 
 /* a kernel-managed window (#146): the WM owns the frame/title/close/drag/grip; we supply

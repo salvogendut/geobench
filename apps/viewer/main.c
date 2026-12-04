@@ -815,11 +815,10 @@ static void fit_picture(void)
  * and idle tick (253) until fullscreen ends, so the loop runs here and no
  * menu, window switch, saver or bar clock can draw meanwhile. Keys typed
  * during a picture's load stay queued, arrows included. Space, a click or
- * Right shows the next .PIC in the document's folder and Left (or
- * Backspace, which types the same code) the previous one, wrapping at either
- * end. F or Esc restores the screen; the window keeps its rectangle and
- * shows the picture browsed to. */
-#define KEY_LEFT  8
+ * Right shows the next .PIC in the document's folder and Left or Backspace
+ * the previous one, wrapping at either end. F or Esc restores the screen;
+ * the window keeps its rectangle and shows the picture browsed to. */
+#define KEY_BS    8
 #define KEY_RIGHT 21
 
 #define UPPER(c) ((c) >= 'a' && (c) <= 'z' ? (c) - 32 : (c))
@@ -893,14 +892,14 @@ static unsigned char browse(signed char step)
 static void fullscreen(void)
 {
     unsigned char k;
-    if (!*VIEW_PATH || !gb_agon_fullscreen(1)) return;
+    if (!*VIEW_PATH || !gb_agon_fullscreen(GB_AGON_FS_PICTURE)) return;
     full = 1;
     v_draw();
     for (;;) {
         k = gb_agon_input();
         if (k == 27 || (k | 0x20) == 'f') break;
         if (k == ' ' || k == KEY_RIGHT) { if (browse(1)) v_draw(); }
-        else if (k == KEY_LEFT) { if (browse(-1)) v_draw(); }
+        else if (k == GB_AGON_KEY_LEFT || k == KEY_BS) { if (browse(-1)) v_draw(); }
         else if (have_pic() && (k == '+' || k == '=' || k == '-')) change_zoom(k != '-');
         agon_tick();
     }

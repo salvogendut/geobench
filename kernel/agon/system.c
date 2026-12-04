@@ -226,14 +226,16 @@ void sys_init(void)
 
 /* gb_agon_fullscreen (gbagon.h). The guest's loop holds the input as a
  * modal does, which also keeps the saver from starting meanwhile. The flag
- * makes input_wait hand the guest arrow keys and leave the pointer still. */
+ * makes input_wait hand the guest arrow keys and leave the pointer still;
+ * its bit 1 (text) makes Space type, as in a focused editor. */
 #define FULLSCREEN (*(volatile u8 *)0x1a)   /* input.inc AG_FULLSCREEN */
 u8 sys_fullscreen(u8 on)
 {
     if(on) {
         if(ag_modal || !take_screen()) return 0;
         ag_modal=2;                 /* idle ticks reach the guest as 253 */
-        return FULLSCREEN=1;
+        FULLSCREEN=on|1;
+        return 1;
     }
     if(!FULLSCREEN) return 0;
     ag_modal=FULLSCREEN=0;
@@ -243,7 +245,7 @@ u8 sys_fullscreen(u8 on)
 
 u8 sys_text_focus(void)
 {
-    return ag_modal==3 || ((guest==3 || guest==10) && ag_bar_owner==BAR_GUEST && !ag_modal);
+    return ag_modal==3 || (FULLSCREEN&2) || ((guest==3 || guest==10) && ag_bar_owner==BAR_GUEST && !ag_modal);
 }
 u8 sys_probe_visible(void) { return page==DESK && !ag_modal; }
 

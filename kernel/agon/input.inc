@@ -4,7 +4,8 @@ AG_LOAD_CALC  equ 6                  ; HL = selected absolute path
 AG_POLL_HELD  equ 9                  ; inner drag poll, never consumes keys
 AG_LOAD_PREVIEW equ 12               ; load the associated preview guest
 AG_POINTER_PX equ #18                ; word: address of the pointer's x in pixels
-AG_FULLSCREEN equ #1a                ; byte: nonzero while a guest holds the screen
+AG_FULLSCREEN equ #1a                ; byte: bit 0 while a guest holds the screen, bit 1 text
+AG_KEY_LEFT   equ #88                ; fullscreen Left, apart from Backspace (8)
 AG_FILES      equ #8800              ; resident MOS adapter jump table
 AG_FILEMODE   equ #17ef              ; 0 Calculator, 1 File Manager, 2 picture preview
 AG_ICON_ARGS  equ #17f0              ; slot, x (byte columns), y, half

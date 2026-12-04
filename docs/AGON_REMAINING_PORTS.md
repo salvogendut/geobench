@@ -95,9 +95,9 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    its own loop gets every key, click and idle tick, and no menu, window
    switch, saver or bar clock draws over the picture. Leaving restores the
    screen. While it's on, the kernel queues arrow keys for the guest like
-   any other key (Left and Backspace both arrive as 8, Right as 21) and they
-   don't move the hidden pointer; the flag that switches this is a byte at
-   #1A, in the space before the MOS header. A mouse click is still sampled,
+   any other key (Left as #88, apart from Backspace's 8, and Right as 21)
+   and they don't move the hidden pointer; the flag that switches this is a
+   byte at #1A, in the space before the MOS header. A mouse click is still sampled,
    so a click shorter than a picture's load can be missed. Browsing skips a
    picture whose path would be over 255 characters. `make test-agon-viewer`
    checks, at both resolutions: a one-picture folder (from a fitted window);
@@ -120,6 +120,25 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** edit a scratch document, enter fullscreen, type, exit, and
    verify text, caret, dirty state and original window geometry. Cancel a
    dialog, type again and close: Save/Discard/Cancel must still be offered.
+   **Status:** emulator-verified on `port/agonlight2-notepad-fullscreen`;
+   board test pending. **View > Fullscreen** calls `gb_agon_fullscreen`
+   with the new `GB_AGON_FS_TEXT` mode, in which Space types (254) as in a
+   focused editor; a click or Shift+Space is still `' '`. In both modes
+   Left now arrives as #88, apart from Backspace's 8, and the Viewer takes
+   either for the previous picture. Notepad draws the text over the whole
+   screen, under a band with the name and unsaved mark, and runs its own key
+   loop: the arrows move the caret and a click does nothing. Esc restores
+   the screen, and the document framework repaints the window at its own
+   rectangle. Ctrl-Q leaves and then closes with the usual prompt. The
+   window's rectangle is never changed. `make test-agon-notepad` now also
+   runs `tools/agon_notepad_smoke.py` at both resolutions. From a scratch
+   document it enters fullscreen, types text and Space, uses all four arrows
+   and Backspace, and checks that a click does nothing. After Esc it checks
+   the window's title, unsaved mark, width, position and text, types where
+   the caret was left, and compares the screen outside the window with
+   before. Ctrl-Q in fullscreen offers Save. After Cancel, a key typed at
+   once is still an edit, File > Exit offers Save, and the file then holds
+   exactly the text typed.
 
 6. **ICONED and Files: embedded application icons.** Keep two steps separate.
    First, extend [Files icon rendering](../kernel/agon/icons.c) to show a

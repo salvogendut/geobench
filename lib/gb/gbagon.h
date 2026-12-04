@@ -56,10 +56,15 @@ typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
  * gives physical coordinates (no window offset). Until off (0), the guest
  * runs its own loop on gb_agon_input: every key and click comes back to it,
  * with 253 on idle ticks, and no menu, window switch, saver or bar clock
- * touches the screen. Keys are queued as typed, arrows included (Left and
- * Backspace 8, Right 21, Down 10, Up 11), and they don't move the hidden
- * pointer; a click is still sampled. Off restores the screen exactly as it
- * was. On returns zero, leaving the window as it is, if the VDP cannot save
- * the screen. */
+ * touches the screen. Keys are queued as typed, arrows included (Left
+ * GB_AGON_KEY_LEFT, Right 21, Down 10, Up 11; Backspace stays 8), and they
+ * don't move the hidden pointer; a click is still sampled. With
+ * GB_AGON_FS_PICTURE, Space is a click (' '). With GB_AGON_FS_TEXT, Space
+ * types 254 as in a focused editor, and a click or Shift+Space is ' '. Off
+ * restores the screen exactly as it was. On returns zero, leaving the window
+ * as it is, if the VDP cannot save the screen. */
 #define gb_agon_fullscreen ((unsigned char (*)(unsigned char))0xa090)
+#define GB_AGON_FS_PICTURE 1
+#define GB_AGON_FS_TEXT    2
+#define GB_AGON_KEY_LEFT   0x88
 #endif
