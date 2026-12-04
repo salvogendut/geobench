@@ -298,6 +298,9 @@ build/agon/test_workspace: tools/test_agon_workspace.c kernel/agon/workspace.c k
 	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
 
 # Notepad's fullscreen editing, compiled from the app source onto a glyph-map screen.
+build/agon/test_guest: tools/test_agon_guest.c kernel/agon/guest.c kernel/agon/storage.h lib/gb/gbap.h
+	$(CC) -std=c99 -O2 -Wall -Wno-unused-function -Ikernel/agon $< -o $@
+
 build/agon/test_notepad: tools/test_agon_notepad.c apps/notepad/main.c lib/gb/gb.h lib/gb/gbagon.h
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Wall -Wno-unused-function -Ilib/gb $< -o $@
@@ -307,8 +310,10 @@ build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_guest build/agon/test_sndtest build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
 	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
+	python3 tools/test_agon_catalog.py
+	build/agon/test_guest $(AGON_CARD)/GBENCH/AGON.CAT $(AGON_GUESTS) -- $(wildcard QA/CPC/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP)
 	build/agon/test_glyphs
 	build/agon/test_saver_screen
 	build/agon/test_window
