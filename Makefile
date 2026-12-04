@@ -108,6 +108,15 @@ test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
 	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+# Notepad: three-window focus, safe saves, a cancelled Save As, and keys
+# typed straight after a dialog.
+.PHONY: test-agon-notepad
+test-agon-notepad: agon
+	AGON_DOCUMENT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+# Every per-feature Fab target in turn. The default test-agon covers the
+# whole boot path; run both before merging.
+.PHONY: test-agon-features
+test-agon-features: test-agon-notepad test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-effects test-agon-guests test-agon-taskdiag
 .PHONY: test-agon-sound
 test-agon-sound: agon build/agon/test_sndtest
 	build/agon/test_sndtest
@@ -150,6 +159,7 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
 	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
+	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A090\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a090)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
 	# The drag handler sits above the gestures; keep 1 KiB below SP for the stack.
 	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop

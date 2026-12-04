@@ -134,7 +134,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             cells = [(x, y) for y in (64, 108, 152) for x in (48, 124, 200)]
             cell = lambda s: next((c for c in cells if has(s, *c, name, blue=True)), None)
             x, y = cell(wait(lambda s: cell(s) is not None, f"{command}: no {name} in Files"))
-            click(x + 16, y - 24)
+            point(x + 16, y - 24)               # two presses; a third would reach ICONED
             double_click()
             title(name)
             home()

@@ -355,6 +355,13 @@ prompt does not change the save target or File Manager's directory.
 **File > Exit** closes Notepad, not GEOBENCH. A clean document offers Exit
 or Cancel; with unsaved edits choose Save, Don't Save or Cancel. If the save
 fails, the editor stays open with the edits intact.
+Keys typed while GEOBENCH is busy, for example closing a dialog, are queued
+and arrive afterwards: MOS's keyboard vector hands each key event to
+GEOBENCH as it arrives. On a MOS without that vector, GEOBENCH reads MOS's
+most recent key event when it polls, so a quick key press during a long
+redraw can still be lost. `make test-agon-notepad` checks the editor:
+three-window focus, safe saves, a cancelled Save As, and keys typed
+straight after a dialog.
 Notepad accepts up to 4096 bytes. For board tests use a spare writable card.
 If a failed replacement leaves `GBSAVE.BAK` or `GBSAVE.TMP`, inspect it in
 MOS before removing it; the editor won't overwrite a recovery file.
@@ -512,7 +519,9 @@ copy of the staged card. On the development machine those X11 tools are in
 `my-distrobox`; use
 `distrobox enter my-distrobox -- make test-agon AGON_TEST_HOST=distrobox-host-exec`.
 Use `test-agon-guests` with the same arguments to exercise FORMREF and
-Kana Mahjongg through Files in both resolutions.
+Kana Mahjongg through Files in both resolutions. `make test-agon-features`
+runs every per-feature target in turn; run it and the default `test-agon`
+before merging.
 
 ### Optional Agon timer diagnostic
 

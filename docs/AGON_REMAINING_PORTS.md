@@ -77,9 +77,12 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
 5. **Notepad: fullscreen without disturbing an edit.** Wire the Agon
    [Notepad](../apps/notepad/main.c) fullscreen callback into its existing
    document menu. Reuse the Viewer window transition where practical, not
-   its image navigation. A previously reported dirty-state problem after
-   cancelling a dialog is a separate regression: reproduce it on the current
-   card before changing shared document code.
+   its image navigation. The dirty-state problem reported after cancelling
+   a dialog was a lost key, not a lost dirty flag, and is fixed on
+   `fix/agon-notepad-cancel-saveas`: the kernel now queues every MOS key
+   event, and Notepad no longer discards keys for four frames after a
+   dialog or click on Agon. `make test-agon-notepad` types straight after
+   cancelled dialogs.
    **Accept:** edit a scratch document, enter fullscreen, type, exit, and
    verify text, caret, dirty state and original window geometry. Cancel a
    dialog, type again and close: Save/Discard/Cancel must still be offered.

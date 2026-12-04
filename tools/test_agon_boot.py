@@ -1089,32 +1089,60 @@ def smoke(card, host):
                 assert new.read_bytes()==b"two words" and not (sd/"NEW.TXT").exists()
                 file_action(2); label(56,54,"/GBENCH"); key("BackSpace")
                 pick_row(" COPY.TXT"); note_title("COPY.TXT"); filename(16,30,edited+"2")
+                # Cancel Save As at its name prompt, then type at once (no
+                # delay): the key must reach the document and mark it unsaved,
+                # and Save must write COPY.TXT where it is, not in /GBENCH.
+                saveas_target=sd/"GBENCH/COPY.TXT"
                 file_action(4); pick_row("[GBENCH]"); key("Return")
                 label(80,85,"Save as:"); key("Escape")
-                key("x"); filename(16,30,"x"+edited)
-                file_action(5); label(116,92,"Save"); key("3")  # Cancel
+                key("x")
+                wait_for(lambda s: label_matches(s,font,16,30,"x"+edited,blue=True),
+                         "the key typed after cancelling Save As did not reach the document")
+                assert not saveas_target.exists(), "cancelled Save As created GBENCH/COPY.TXT"
+                def exit_prompt():
+                    file_action(5)
+                    shown=wait_for(lambda s: label_matches(s,font,116,92,"Save")
+                                   or label_matches(s,font,116,92,"Exit program"),
+                                   "File > Exit opened no prompt")
+                    assert label_matches(shown,font,116,92,"Save"), \
+                        "File > Exit offers no Save: the edit is not marked unsaved"
+                exit_prompt(); key("3")  # Cancel
                 filename(16,30,"x"+edited)
+                # A key typed straight after a dialog is real typing: in three
+                # more rounds, cancel File > Exit and type at once.
+                lead="x"
+                for c in "yzw":
+                    exit_prompt(); key("3"); key(c)
+                    lead+=c
+                    wait_for(lambda s: label_matches(s,font,16,30,lead+edited,blue=True),
+                             f"{c!r} typed straight after cancelling File > Exit did not reach the document")
                 backup.write_bytes(b"keep recovery")
-                file_action(5); label(116,92,"Save"); key("1")
-                label(56,87,"Not saved"); key("Return"); filename(16,30,"x"+edited)
+                exit_prompt(); key("1")
+                label(56,87,"Not saved"); key("Return"); filename(16,30,lead+edited)
                 assert dest.read_bytes()==(edited+"2").encode()
                 assert backup.read_bytes()==b"keep recovery"
                 backup.unlink()
-                file_action(5); label(116,92,"Save"); key("1")
+                exit_prompt(); key("1")
                 title("SD:")
-                assert dest.read_bytes()==("x"+edited+"2").encode()
+                assert dest.read_bytes()==(lead+edited+"2").encode(), \
+                    f"Save wrote {dest.read_bytes()!r}, not the edit"
+                assert not saveas_target.exists(), "Save after a cancelled Save As wrote GBENCH/COPY.TXT"
                 assert new.read_bytes()==b"two words"
-                at(224,40); double_click(); filename(16,30,"x"+edited)
+                at(224,40); double_click(); filename(16,30,lead+edited)
                 at(48,0); file_action(5); label(116,92,"Exit program"); key("2")
-                key("z"); file_action(5); label(116,92,"Save"); key("2")
-                title("SD:"); assert dest.read_bytes()==("x"+edited+"2").encode()
+                key("z")                 # opened from Files: the caret is at the end
+                wait_for(lambda s: label_matches(s,font,16,30,lead+edited+"2z",blue=True),
+                         "the key typed after cancelling a clean File > Exit did not reach the document")
+                exit_prompt(); key("2")  # Discard
+                title("SD:"); assert dest.read_bytes()==(lead+edited+"2").encode()
                 key("Escape")
                 source.unlink(); dest.unlink(); new.unlink()
                 at(16,16)
                 same_screen(desktop)
             if os.environ.get("AGON_DOCUMENT_ONLY"):
                 documents()
-                print("Agon: three-window focus, safe save/overwrite and reopen from MOS OK")
+                print("Agon Notepad: three-window focus, safe save/overwrite, cancelled Save As, "
+                      "keys typed straight after five dialogs, and reopen from MOS OK")
                 return
             def accessories():
                 capture=os.environ.get("AGON_CAPTURE_DIR")

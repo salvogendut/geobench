@@ -95,6 +95,12 @@ static unsigned char view_first;         /* first visible display row */
 static unsigned int sel_a, sel_b;        /* selection [sel_a, sel_b) in buffer order */
 static unsigned char sel_on;             /* a selection exists */
 static unsigned char keycool;            /* frames to flush keys after a click or fire */
+#ifdef GB_AGON
+#define KEYCOOL 0   /* Agon clicks and Shift+Space never arrive as typed characters, so a
+                       key typed straight after a click or dialog is real typing: keep it */
+#else
+#define KEYCOOL 4
+#endif
 static unsigned char prev_total;         /* display-row count at the last full draw */
 #ifndef GBDOC_BOUNDED_IO
 static char fbase[14];                    /* "NAME.EXT" of the open file (title base) */
@@ -715,7 +721,7 @@ static void text_press(unsigned char mx, gb_scan_t my)
         else render(oldscr == 0xFF ? 0xFD : oldscr); /* erase only the old caret line */
         gb_curshow();
     }
-    keycool = 4;
+    keycool = KEYCOOL;
 }
 
 /* on_draw (#146): the WM drew the frame/title; paint the content (status + text + sel). */
@@ -732,7 +738,7 @@ static void n_click(void)
     unsigned char mx = gb_mx(); gb_scan_t my = gb_my();
     unsigned char vis; gb_scan_t txbot;
     sync_rect();
-    keycool = 4;                                 /* flush the click's buffered keys */
+    keycool = KEYCOOL;                                 /* flush the click's buffered keys */
 #ifndef GB_AGON
     if (gb_in_grip(win_x, win_y, win_w, win_h, mx, my)) {  /* resize grip (#81) */
         if (gb_drag_resize(win_x, win_y, &win_w, &win_h, MIN_W, MIN_H)) {
@@ -799,7 +805,7 @@ static void n_frame(void)
 #endif
         unsigned char r = gb_doc_frame();         /* a File/Edit menu/dialog ran (#142) */
         if (r) {
-            keycool = 4;                          /* flush the dialog click's buffered keys */
+            keycool = KEYCOOL;                          /* flush the dialog click's buffered keys */
 #ifdef GBDOC_BOUNDED_IO
             if (was_busy) {                       /* completed a background load/save: only our
                                                      opaque top window changed */
@@ -825,7 +831,7 @@ static void n_frame(void)
 #endif
     }
 
-    if (gb_flags() & GB_FIRE) keycool = 4;        /* fire held -> flush its 'Z'/'X' */
+    if (gb_flags() & GB_FIRE) keycool = KEYCOOL;        /* fire held -> flush its 'Z'/'X' */
 
     if (keycool) {                                /* after a click/fire: drop the */
         keycool--;                                 /* buffered fire/direction chars */

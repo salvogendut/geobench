@@ -86,7 +86,12 @@ stop_probe      ld a,(owner)
                 ld hl,slot
                 cp (hl)
                 ret nz
-shutdown        ld a,(active)
+shutdown        db #5b,#21,0,0,0      ; LD.LIL HL,0: clear the keyboard vector
+                ld c,l
+                ld a,#1d             ; mos_setkbvector
+                db #49
+                rst #08
+                ld a,(active)
                 ld hl,done
                 or (hl)
                 ret z
@@ -322,22 +327,33 @@ set_ctl         db #ed,#39,#8f
                 ei
                 db #5b,#ed,#4d       ; RETI.L restores interrupted mode
 
-; The VDP can send both edges during a background page switch. Sampling at
-; the individual copy boundaries keeps keydown (including ASCII) available
-; after a later keyup. Only the root accesses this queue; no new MOS vector.
-key_seq         db 0
-key_rd          db 0
-key_wr          db 0
-key_buf         defs 32
-key_init        ld (key_seq),a
+; MOS keeps only the latest key packet, so a key pressed and released while
+; the kernel is busy would be lost. MOS's keyboard vector queues every packet
+; as it arrives (key_event in system_entry.s), counting it as MOS does. On a
+; MOS without the vector, sampling here at input polls and copy boundaries
+; queues the latest packet whenever MOS's count has moved on; with the
+; vector the counts agree, so sampling adds nothing.
+key_seq         equ AG_KEYQ
+key_rd          equ AG_KEYQ+1
+key_wr          equ AG_KEYQ+2
+key_buf         equ AG_KEYQ+3
+                assert (key_buf & #ff) <= #e0  ; entries never cross a page
+key_init        di
+                ld (key_seq),a
                 xor a
                 ld (key_rd),a
                 ld (key_wr),a
+                ei
+                ld hl,AG_KEY_EVENT
+                ld c,1               ; HL is in this program's segment
+                ld a,#1d             ; mos_setkbvector
+                db #49
+                rst #08
                 ret
 key_sample      push hl
                 push bc
                 push de
-                di
+                di                   ; until queued: key_event also counts
                 db #5b
                 ld b,(ix+#19)
                 db #5b
@@ -346,7 +362,6 @@ key_sample      push hl
                 ld e,(ix+#17)
                 db #5b
                 ld d,(ix+5)
-                ei
                 ld a,(key_seq)
                 cp b
                 jr z,key_ready
@@ -371,7 +386,8 @@ key_sample      push hl
                 ld (hl),e
                 inc hl
                 ld (hl),d
-key_ready       ld a,(key_rd)
+key_ready       ei
+                ld a,(key_rd)
                 ld hl,key_wr
                 sub (hl)
                 pop de

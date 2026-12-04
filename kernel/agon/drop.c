@@ -36,7 +36,7 @@ extern u8 ag_choose(u8,u8,const char *,u8,const char *);
 extern void ag_notice(const char *), ws_files_changed(const char *);
 
 /* Free low RAM after the icon cache (icons.c, 1800..1d0f); gbagon.h's
- * free-space cell follows at 1d40. */
+ * free-space cell follows at 1d40 and the key queue (input.inc) at 1d44. */
 static __at(0x1d10) struct { AgBox r; unsigned py, x0; u8 px; char label[28]; } d;
 #define px d.px
 #define py d.py

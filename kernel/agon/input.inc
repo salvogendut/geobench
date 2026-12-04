@@ -14,7 +14,12 @@ AG_WM         equ #900               ; resident window placement / save-under se
 AG_LINES      equ 240
 AG_SYSTEM     equ #a000             ; System menu, clock and saver services
 AG_TEXT_FOCUS equ AG_SYSTEM+51
-AG_PROBE      equ #3b20             ; resident worker and input FIFO, before #3e00 clipboard
+AG_PROBE      equ #3b20             ; resident worker, before #3e00 clipboard
+; Key queue: count, read, write, then 8 entries (down, VK, ASCII, -). MOS's
+; keyboard vector fills it as packets arrive (AG_KEY_EVENT, system_entry.s
+; keeps the same address); without one, the worker samples MOS's latest.
+AG_KEYQ       equ #1d44
+AG_KEY_EVENT  equ AG_SYSTEM+144     ; ADL stub given to mos_setkbvector
 AG_NOW        equ #17e8             ; low word of the MOS centisecond counter
 AG_MOTION     equ #17ea             ; pointer activity serial, including fine nudges
 AG_VGA        equ #17eb

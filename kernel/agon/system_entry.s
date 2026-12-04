@@ -62,6 +62,63 @@ _ag_worker_stop::
         jp _ag_doc_path         ; a08a: picked Open file / Save target (class 11)
         .globl _ag_drag
         jp _ag_drag             ; a08d: GB_DRAGSTART, HL = 8.3 name; A = 0 for a click
+; a090 (AG_KEY_EVENT): MOS's keyboard vector, called in ADL mode from its
+; keyboard interrupt with DE(24) at the packet (ASCII, modifiers, VK, down)
+; before MOS updates its sysvars. CALL.SIS runs key_event in Z80 mode.
+key_stub::
+        .db 0x40, 0xcd          ; CALL.SIS key_event
+        .dw key_event
+        .db 0xc9                ; RET to MOS
+AG_KEYQ = 0x1d44                ; input.inc: count, read, write, 8 x (down, VK, ASCII, -)
+key_event:
+        push af
+        push bc
+        push hl
+        .db 0x5b
+        push ix                 ; PUSH.LIL: the interrupted IX, all 24 bits
+        .db 0x5b
+        push de
+        .db 0x5b
+        pop ix                  ; IX(24) = the packet
+        ld hl,#AG_KEYQ
+        inc (hl)                ; count the packet as MOS will (vkeycount)
+        inc hl
+        ld a,(hl)               ; read
+        inc hl
+        ld c,(hl)               ; write
+        sub c
+        and #31
+        cp #4
+        jr z,key_full           ; full: drop this packet
+        ld a,c
+        add a,#4
+        and #31
+        ld b,a
+        inc hl
+        ld a,l
+        add a,c
+        ld l,a                  ; the entries stay in one page
+        .db 0x5b
+        ld a,3(ix)              ; LD.LIL: down
+        ld (hl),a
+        inc hl
+        .db 0x5b
+        ld a,2(ix)              ; VK
+        ld (hl),a
+        inc hl
+        .db 0x5b
+        ld a,0(ix)              ; ASCII
+        ld (hl),a
+        ld a,b
+        ld (AG_KEYQ+2),a        ; publish the entry
+key_full:
+        .db 0x5b
+        pop ix
+        pop hl
+        pop bc
+        pop af
+        .db 0x49
+        ret                     ; RET.L
 select_handle:
         ld (_ag_handle),a
         ret
