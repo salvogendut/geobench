@@ -357,11 +357,13 @@ or Cancel; with unsaved edits choose Save, Don't Save or Cancel. If the save
 fails, the editor stays open with the edits intact.
 Keys typed while GEOBENCH is busy, for example closing a dialog, are queued
 and arrive afterwards: MOS's keyboard vector hands each key event to
-GEOBENCH as it arrives. On a MOS without that vector, GEOBENCH reads MOS's
-most recent key event when it polls, so a quick key press during a long
-redraw can still be lost. `make test-agon-notepad` checks the editor:
-three-window focus, safe saves, a cancelled Save As, and keys typed
-straight after a dialog.
+GEOBENCH as it arrives, with the Shift state at that moment, so a queued
+Shift+Space still clicks. GEOBENCH keeps the vector until you return to
+MOS. On a MOS without that vector, GEOBENCH reads MOS's most recent key
+event when it polls, so a quick key press during a long redraw can still be
+lost. `make test-agon-notepad` checks the editor: three-window focus, safe
+saves, a cancelled Save As, and keys and Shift+Space typed straight after a
+dialog, also after Files has been closed and reopened.
 Notepad accepts up to 4096 bytes. For board tests use a spare writable card.
 If a failed replacement leaves `GBSAVE.BAK` or `GBSAVE.TMP`, inspect it in
 MOS before removing it; the editor won't overwrite a recovery file.

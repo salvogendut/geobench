@@ -280,7 +280,7 @@ manager_error   ld hl,fm_error
 leave
                 ld a,9
                 call fx_call
-                call AG_PROBE+9
+                call AG_KEY_OFF      ; clear MOS's keyboard vector, stop any worker
                 call AG_FILES+33     ; discard bitmap buffers owned by this run
                 ld hl,cleanup
                 ld bc,cleanup_end-cleanup

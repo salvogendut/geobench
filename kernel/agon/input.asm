@@ -88,7 +88,7 @@ mouse_button    pop bc               ; B = sampled physical button
 
                 call keyboard_pointer
                 call AG_PROBE+22
-                call AG_PROBE+25      ; dequeue one packet: C=state, D=ASCII, E=VK
+                call AG_PROBE+25      ; dequeue one packet: C=state, D=ASCII, E=VK, B=mods
                 jr nc,input_idle
                 bit 0,c
                 jr nz,input_keydown
@@ -140,8 +140,7 @@ input_keydown   ld a,d
                 ld a,(space_vk)
                 or a
                 jp nz,input_again    ; a held click must not start typing on refocus
-                db LIL
-                bit 1,(ix+6)         ; Shift+Space always emulates a primary click
+                bit 1,b              ; Shift at the key event, not now: always a click
                 jr nz,input_space
                 push de              ; keep the virtual key for click release
                 call AG_TEXT_FOCUS   ; ordinary Space belongs to the focused editor?

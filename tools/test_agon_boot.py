@@ -193,9 +193,15 @@ def smoke(card, host):
                 return Image.open(BytesIO(run("import", "-window", win, "png:-"))).convert("RGB")
 
             def key(name):
-                # Hold through a guest video frame; MOS exposes the most
-                # recent key packet, so a synthetic 6 ms tap can be missed.
+                # Hold through a guest video frame, like a person: burst()
+                # below is the deliberate no-hold case.
                 run("xdotool", "key", "--clearmodifiers", "--delay", "80", name)
+
+            def burst(*names):
+                # Back to back, no hold: the later keys arrive while GEOBENCH
+                # is still acting on the first, released before it can poll.
+                # Only the queue filled by MOS's keyboard vector keeps them.
+                run("xdotool", "key", "--clearmodifiers", "--delay", "0", *names)
 
             def move_keys(name, count):
                 run("xdotool", "keydown", "Shift_L")
@@ -1071,6 +1077,9 @@ def smoke(card, host):
                 # Go all the way back to MOS. Neither the guest page nor a
                 # File Manager directory cache can supply this second read.
                 key("Escape"); time.sleep(.5); launch(); wait_wallpaper()
+                # Closing the first guest (slot 0) must leave the keyboard
+                # queue on for the rest of the session: no restart below.
+                key("f"); title("SD:"); key("Escape"); wait_wallpaper()
                 key("f"); title("SD:"); filename(200,64,"COPY.TXT")
                 at(224,40); double_click(); filename(16,30,edited+"2")
                 # File > New then plain Save: check the new name on the
@@ -1097,8 +1106,7 @@ def smoke(card, host):
                 # and Save must write COPY.TXT where it is, not in /GBENCH.
                 saveas_target=sd/"GBENCH/COPY.TXT"
                 file_action(4); pick_row("[GBENCH]"); key("Return")
-                label(80,85,"Save as:"); key("Escape")
-                key("x")
+                label(80,85,"Save as:"); burst("Escape","x")
                 wait_for(lambda s: label_matches(s,font,16,30,"x"+edited,blue=True),
                          "the key typed after cancelling Save As did not reach the document")
                 assert not saveas_target.exists(), "cancelled Save As created GBENCH/COPY.TXT"
@@ -1115,10 +1123,16 @@ def smoke(card, host):
                 # more rounds, cancel File > Exit and type at once.
                 lead="x"
                 for c in "yzw":
-                    exit_prompt(); key("3"); key(c)
+                    exit_prompt(); burst("3",c)
                     lead+=c
                     wait_for(lambda s: label_matches(s,font,16,30,lead+edited,blue=True),
                              f"{c!r} typed straight after cancelling File > Exit did not reach the document")
+                # Shift+Space straight after a dialog is still a click, though
+                # both keys are up before it's processed: it opens File.
+                exit_prompt(); burst("3","shift+space")
+                wait_for(lambda s: label_matches(s,font,44,46,"Save As"),
+                         "Shift+Space typed straight after cancelling File > Exit did not open the File menu")
+                key("Escape"); filename(16,30,lead+edited)
                 backup.write_bytes(b"keep recovery")
                 exit_prompt(); key("1")
                 label(56,87,"Not saved"); key("Return"); filename(16,30,lead+edited)
@@ -1132,8 +1146,8 @@ def smoke(card, host):
                 assert not saveas_target.exists(), "Save after a cancelled Save As wrote GBENCH/COPY.TXT"
                 assert new.read_bytes()==b"two words"
                 at(224,40); double_click(); filename(16,30,lead+edited)
-                at(48,0); file_action(5); label(116,92,"Exit program"); key("2")
-                key("z")                 # opened from Files: the caret is at the end
+                at(48,0); file_action(5); label(116,92,"Exit program")
+                burst("2","z")           # opened from Files: the caret is at the end
                 wait_for(lambda s: label_matches(s,font,16,30,lead+edited+"2z",blue=True),
                          "the key typed after cancelling a clean File > Exit did not reach the document")
                 exit_prompt(); key("2")  # Discard
@@ -1145,7 +1159,8 @@ def smoke(card, host):
             if os.environ.get("AGON_DOCUMENT_ONLY"):
                 documents()
                 print("Agon Notepad: three-window focus, safe save/overwrite, cancelled Save As, "
-                      "keys typed straight after five dialogs, and reopen from MOS OK")
+                      "keys and Shift+Space typed straight after six dialogs, Files closed and reopened, "
+                      "and reopen from MOS OK")
                 return
             def accessories():
                 capture=os.environ.get("AGON_CAPTURE_DIR")

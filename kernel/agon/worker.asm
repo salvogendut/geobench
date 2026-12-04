@@ -86,12 +86,7 @@ stop_probe      ld a,(owner)
                 ld hl,slot
                 cp (hl)
                 ret nz
-shutdown        db #5b,#21,0,0,0      ; LD.LIL HL,0: clear the keyboard vector
-                ld c,l
-                ld a,#1d             ; mos_setkbvector
-                db #49
-                rst #08
-                ld a,(active)
+shutdown        ld a,(active)        ; stop_probe falls through on a guest close
                 ld hl,done
                 or (hl)
                 ret z
@@ -332,7 +327,8 @@ set_ctl         db #ed,#39,#8f
 ; as it arrives (key_event in system_entry.s), counting it as MOS does. On a
 ; MOS without the vector, sampling here at input polls and copy boundaries
 ; queues the latest packet whenever MOS's count has moved on; with the
-; vector the counts agree, so sampling adds nothing.
+; vector the counts agree, so sampling adds nothing. The vector stays set
+; for the whole session: only the exit to MOS clears it (AG_KEY_OFF).
 key_seq         equ AG_KEYQ
 key_rd          equ AG_KEYQ+1
 key_wr          equ AG_KEYQ+2
@@ -386,6 +382,10 @@ key_sample      push hl
                 ld (hl),e
                 inc hl
                 ld (hl),d
+                inc hl
+                db #5b
+                ld a,(ix+6)          ; modifiers, read with the packet
+                ld (hl),a
 key_ready       ei
                 ld a,(key_rd)
                 ld hl,key_wr
@@ -410,6 +410,8 @@ key_pop         ld a,(key_rd)
                 ld e,(hl)
                 inc hl
                 ld d,(hl)
+                inc hl
+                ld b,(hl)            ; modifiers when the key went down
                 scf
                 ret
                 assert $ <= #3e00    ; system clipboard starts here

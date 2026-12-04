@@ -69,7 +69,16 @@ key_stub::
         .db 0x40, 0xcd          ; CALL.SIS key_event
         .dw key_event
         .db 0xc9                ; RET to MOS
-AG_KEYQ = 0x1d44                ; input.inc: count, read, write, 8 x (down, VK, ASCII, -)
+; a095 (AG_KEY_OFF): only on the way back to MOS, clear the keyboard vector,
+; then stop any worker. A guest close stops its worker (a048) but keeps keys.
+key_off::
+        .db 0x5b, 0x21, 0, 0, 0 ; LD.LIL HL,0
+        ld c,l                  ; C=0: HL is a 24-bit address
+        ld a,#0x1d              ; mos_setkbvector
+        .db 0x49
+        rst 0x08
+        jp 0x3b29               ; AG_PROBE+9: worker shutdown
+AG_KEYQ = 0x1d44                ; input.inc: count, read, write, 8 x (down, VK, ASCII, mods)
 key_event:
         push af
         push bc
@@ -108,6 +117,10 @@ key_event:
         inc hl
         .db 0x5b
         ld a,0(ix)              ; ASCII
+        ld (hl),a
+        inc hl
+        .db 0x5b
+        ld a,1(ix)              ; modifiers: Shift may be up when this is read
         ld (hl),a
         ld a,b
         ld (AG_KEYQ+2),a        ; publish the entry
