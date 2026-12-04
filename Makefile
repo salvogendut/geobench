@@ -171,7 +171,7 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
 	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
-	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A090\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a090)"; assert re.search(r"0000A095\s+key_off\b",m), "Agon key_off is not at AG_KEY_OFF (a095)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
+	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A093\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a093)"; assert re.search(r"0000A098\s+key_off\b",m), "Agon key_off is not at AG_KEY_OFF (a098)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
 	# The drag handler sits above the gestures; keep 1 KiB below SP for the stack.
 	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
@@ -222,7 +222,7 @@ $(AGON_FM): apps/filemgr/main.c lib/gb/gbap.h Makefile tools/build_capp.sh tools
 
 $(AGON_PREVIEW) $(AGON_VIEWER): lib/gb/agon_pic.h
 $(AGON_VIEWER): apps/viewer/main.c apps/viewer/zoom.h apps/viewer/agon_bitmap.h apps/viewer/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbscroll16.c lib/gb/gbwin.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
-	APPDEFS=-DGB_AGON APP_ICON=apps/viewer/icon.asm APP_CFLAGS=--fno-omit-frame-pointer DATA_LOC=0x6800 SCROLL16=1 PICKER=1 bash tools/build_capp.sh apps/viewer build/agon/VIEWER.APP
+	APPDEFS=-DGB_AGON APP_ICON=apps/viewer/icon.asm APP_CFLAGS=--fno-omit-frame-pointer DATA_LOC=0x7000 SCROLL16=1 PICKER=1 bash tools/build_capp.sh apps/viewer build/agon/VIEWER.APP
 	mkdir -p $(@D)
 	cp build/agon/VIEWER.APP $@
 

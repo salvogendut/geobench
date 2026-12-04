@@ -338,8 +338,16 @@ double or quadruple size. Use the left and bottom scrollbars to pan;
 with the keyboard pointer, **Space** clicks the track. Each picture window
 keeps its own zoom and scroll position. **File > Open** changes the picture
 in that window and fits the window to it. You can also launch
-`GBENCH/VIEWER.APP` directly. `make test-agon-viewer` checks the fitting at
-both resolutions.
+`GBENCH/VIEWER.APP` directly.
+**View > Fullscreen** or **F** shows the picture centred on the whole
+screen, without the top bar, footer or pointer. **Space**, **Right** or a
+click shows the next `.PIC` in the same folder and **Left** the previous
+one. Browsing wraps at either end and skips other files and folders.
+**+** and **-** still zoom. **F** or **Esc** restores the screen; the
+window keeps its size and position and shows the picture you browsed to.
+The screensaver waits while fullscreen is on. If the VDP can't save the
+screen, the picture stays in its window. `make test-agon-viewer` checks the
+fitting and fullscreen browsing at both resolutions.
 For a fit-to-window preview instead, select the picture in Files and use
 **File > Quick preview** or press **Q**.
 

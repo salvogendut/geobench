@@ -88,6 +88,18 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    and unrelated files. Exit fullscreen to the prior window rectangle, with
    the top bar, footer and underlying Files window intact. Normal open must
    still fit at 1:1 as in #512; rerun `make test-agon-viewer`.
+   **Status:** emulator-verified on `port/agonlight2-viewer-fullscreen`;
+   board test pending. **View > Fullscreen** or **F** calls the new
+   `gb_agon_fullscreen` (#A090, [gbagon.h](../lib/gb/gbagon.h)). It saves
+   the whole screen as the screensaver does and makes the Viewer modal, so
+   its own loop gets every key, click and idle tick, and no menu, window
+   switch, saver or bar clock draws over the picture. Leaving restores the
+   screen. Left and Right come from MOS's held-key map: their key events
+   never reach a guest. `make test-agon-viewer` checks, at both resolutions:
+   a one-picture folder (from a fitted window), three pictures among a text
+   file and two folders (from a maximized window), wrap both ways, and a
+   tall window with a line offset at 640x480. Package 5 can reuse the
+   service, with Notepad's own key loop while fullscreen.
 
 5. **Notepad: fullscreen without disturbing an edit.** Wire the Agon
    [Notepad](../apps/notepad/main.c) fullscreen callback into its existing

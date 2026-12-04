@@ -126,12 +126,25 @@ static void draw(void)
 }
 static void desktop_art(void) { ((void(*)(void))0x0012)(); }
 static u8 current_slot(void) { return GUESTS ? *(u8 *)0x17e6 : 0; }
+/* A saver and a fullscreen guest take the whole screen alike. SAVER keeps
+ * the bar clock off it; both restore the page and window offset after. */
+static u8 take_screen(void)
+{
+    if (!saver_screen_save(ag_vga)) return 0;
+    saver_base=ag_ybase; ag_ybase=0;
+    before_saver=page; page=SAVER;
+    return 1;
+}
+static void give_screen(void)
+{
+    saver_screen_restore();
+    ag_ybase=saver_base;
+    page=before_saver; activity=now; clock_read(1);
+}
 static void start_saver(u8 kind,const char *file)
 {
     activity=now;
-    if (!saver_screen_save(ag_vga)) return;
-    saver_base=ag_ybase; ag_ybase=0;
-    before_saver=page; page=SAVER;
+    if (!take_screen()) return;
     FX.current=kind;
     FX.previewing=before_saver==SETTINGS;
     animation=kind!=1;
@@ -211,6 +224,22 @@ void sys_init(void)
     clock_read(1);
 }
 
+/* gb_agon_fullscreen (gbagon.h). The guest's loop holds the input as a
+ * modal does, which also keeps the saver from starting meanwhile. A guest
+ * runs only while no saver does, so here page==SAVER means fullscreen. */
+u8 sys_fullscreen(u8 on)
+{
+    if(on) {
+        if(ag_modal || !take_screen()) return 0;
+        ag_modal=2;                 /* idle ticks reach the guest as 253 */
+        return 1;
+    }
+    if(page!=SAVER) return 0;
+    ag_modal=0;
+    give_screen();
+    return 1;
+}
+
 u8 sys_text_focus(void)
 {
     return ag_modal==3 || ((guest==3 || guest==10) && ag_bar_owner==BAR_GUEST && !ag_modal);
@@ -233,9 +262,7 @@ u8 sys_event(u8 key)
     if (page==SAVER) {
         if (key || changed) {
             if(FX.saver_running) { ws_fetch(current_slot()); FX.saver_running=0; }
-            saver_screen_restore();
-            ag_ybase=saver_base;
-            page=before_saver; activity=now; clock_read(1);
+            give_screen();
         } else if (animation && (unsigned)(now-frame_at)>=3) {
             clock_read(0); frame_at=now; ((void(*)(void))0x4003)();
         }

@@ -12,16 +12,21 @@
 #include "zoom.h"
 #ifdef GB_AGON
 #include "agon_viewport.h"
+#include "gbagon.h"
 #endif
 
 #define VIEW_MAX  2560    /* ten maximum-width Screen-7 rows per buffered read */
 #ifdef GB_AGON
 #define TITLE_PAD 15
-static const unsigned char windowed=0;
-#define WM_FS (&windowed)
+static unsigned char full;                         /* gb_agon_fullscreen holds the screen */
+#define WM_FS (&full)
+#define SCREEN_COLS  (ag_vga ? 160 : 80)
+#define SCREEN_LINES (ag_vga ? 480u : 240u)
 #else
 #define TITLE_PAD 12
 #define WM_FS     ((volatile unsigned char *)0x130A)
+#define SCREEN_COLS  GB_COLS
+#define SCREEN_LINES GB_LINES
 #endif
 #define TX_Y0     (unsigned char)(win_y + TITLE_PAD)
 
@@ -309,10 +314,10 @@ static void calc_view(void)
     if (*WM_FS) {
         view_vsb = view_hsb = 0;
         hbar_w = 0;
-        view_x = (unsigned char)(display_w < GB_COLS ? (GB_COLS - display_w) / 2 : 0);
-        view_y = (unsigned char)((GB_LINES - display_height(pic_h, GB_LINES)) / 2);
-        view_w = (unsigned char)(GB_COLS - view_x);
-        view_h = (unsigned char)(GB_LINES - view_y);
+        view_x = (unsigned char)(display_w < SCREEN_COLS ? (SCREEN_COLS - display_w) / 2 : 0);
+        view_y = (unsigned char)((SCREEN_LINES - display_height(pic_h, SCREEN_LINES)) / 2);
+        view_w = (unsigned char)(SCREEN_COLS - view_x);
+        view_h = (gb_scan_t)(SCREEN_LINES - view_y);
     } else {
         view_h = win_h - BODY_PAD;
         view_vsb = pic_h > source_height(view_h);
@@ -524,8 +529,11 @@ static void v_draw(void)
     win_x = gb_wm_x(); win_y = gb_wm_y(); win_w = gb_wm_w(); win_h = gb_wm_h();
     if (*WM_FS) {                               /* true fullscreen: blue backdrop, centred image,
                                                    no chrome/grip (the WM drops the frame+title) */
-        gb_fill(0, 0, GB_COLS, GB_LINES, 0);    /* pen 0 = desktop blue, whole screen */
+        gb_fill(0, 0, SCREEN_COLS, SCREEN_LINES, 0);  /* pen 0 = desktop blue, whole screen */
         if (loaded && have_pic()) draw_pic();
+#ifdef GB_AGON
+        else if (invalid_pic) { gb_text(1, 2, vtitle); gb_text(1, 14, "Invalid picture"); }
+#endif
         return;
     }
     if (!loaded)           ;   /* still loading -> leave the window body blank */
@@ -801,9 +809,135 @@ static void fit_picture(void)
     if (fit.y > bottom - fit.h) fit.y = bottom - fit.h;
     ag_place(&fit);
 }
+
+/* --- fullscreen and picture browsing --------------------------------------
+ * The kernel saves the whole screen and hands this guest every key, click
+ * and idle tick (253) until fullscreen ends, so the loop runs here and no
+ * menu, window switch, saver or bar clock can draw meanwhile. Space, a click
+ * or Right shows the next .PIC in the document's folder and Left the
+ * previous one, wrapping at either end. F or Esc restores the screen; the
+ * window keeps its rectangle and shows the picture browsed to. */
+
+/* Left and Right (bits 0 and 1) in MOS's held-key map, read as the kernel's
+ * keyboard pointer reads them: their key events never reach a guest. */
+static unsigned char arrows(void) __naked
+{
+__asm
+    .db 0x5b
+    push ix                 ; PUSH.LIL: the frame pointer, all 24 bits
+    ld a,#0x1e              ; mos_getkbmap: IX = the map
+    .db 0x49
+    rst 0x08
+    ld l,#0
+    .db 0x5b
+    bit 1,3(ix)             ; Left
+    jr z,1$
+    inc l
+1$: .db 0x5b
+    bit 1,15(ix)            ; Right
+    jr z,2$
+    set 1,l
+2$: .db 0x5b
+    pop ix
+    ld a,l
+    ret
+__endasm;
+}
+
+#define UPPER(c) ((c) >= 'a' && (c) <= 'z' ? (c) - 32 : (c))
+static unsigned char pic_ext(const char *s)
+{
+    unsigned n = strlen(s);
+    if (n < 5 || s[n - 4] != '.') return 0;
+    s += n - 3;
+    return (unsigned char)(UPPER(s[0]) == 'P' && UPPER(s[1]) == 'I' && UPPER(s[2]) == 'C');
+}
+static unsigned char same_name(const char *a, const char *b)
+{
+    unsigned char x, y;
+    do {
+        x = *a++; y = *b++;
+        if (UPPER(x) != UPPER(y)) return 0;
+    } while (x);
+    return 1;
+}
+
+/* The row cache is idle while the folder is read: a directory handle, MOS's
+ * FILINFO (attributes at 8, 8.3 name at 9, long name at 22), a name and the
+ * folder, as the kernel's own picker lays them out. */
+#define SCAN_DIR    ((unsigned char *)filebuf)
+#define SCAN_INFO   ((unsigned char *)filebuf + 256)
+#define SCAN_NAME   (filebuf + 544)
+#define SCAN_FOLDER (filebuf + 800)
+
+/* Point the document at the next (step 1) or previous (step -1) picture in
+ * its folder and open it. Folders, volume labels and other types are
+ * skipped: an entry is a picture when its long or 8.3 name ends in .PIC, as
+ * for Files. Returns 0, changing nothing, if no other picture is found. */
+static unsigned char browse(signed char step)
+{
+    char *path = (char *)VIEW_PATH, *cur = strrchr(path, '/');
+    const char *name = (const char *)SCAN_INFO + 22;
+    unsigned n;
+    unsigned char rc, seen = 0, have = 0;
+    if (!cur) return 0;
+    n = (unsigned)(cur - path);
+    if (!n) n = 1;                              /* the root keeps its slash */
+    ++cur;
+    cached_rows = 0;                            /* filebuf no longer holds rows */
+    memcpy(SCAN_FOLDER, path, n); SCAN_FOLDER[n] = 0;
+    memset(SCAN_DIR, 0, 256);
+    if (gb_sd_diropen(SCAN_DIR, SCAN_FOLDER)) return 0;
+    while (!(rc = gb_sd_dirnext(SCAN_DIR, SCAN_INFO)) && *name) {
+        if ((SCAN_INFO[8] & 0x18) ||
+            (!pic_ext(name) && !pic_ext((const char *)SCAN_INFO + 9))) continue;
+        if (same_name(name, cur)) {
+            seen = 1;
+            if (step < 0 && have) break;        /* the one before it */
+            continue;
+        }
+        /* Back: the latest so far, which is the last one if the document is
+         * first. Forward: the first one, kept for the wrap, then the next. */
+        if (step < 0 || seen || !have) {
+            strcpy(SCAN_NAME, name); have = 1;
+            if (step > 0 && seen) break;
+        }
+    }
+    gb_sd_dirclose(SCAN_DIR);
+    if (rc || !have || n + 1 + strlen(SCAN_NAME) >= 256) return 0;
+    strcpy(path, SCAN_FOLDER);
+    if (n > 1) strcat(path, "/");
+    strcat(path, SCAN_NAME);                    /* the window's document is now this */
+    agon_open();
+    return 1;
+}
+
+static void fullscreen(void)
+{
+    unsigned char k, held, now;
+    if (!*VIEW_PATH || !gb_agon_fullscreen(1)) return;
+    full = 1;
+    held = arrows();                            /* a key already down doesn't step */
+    v_draw();
+    for (;;) {
+        k = gb_agon_input();
+        if (k == 27 || (k | 0x20) == 'f') break;
+        now = arrows();
+        if (k == ' ' || (now & ~held & 2)) { if (browse(1)) v_draw(); }
+        else if (now & ~held & 1) { if (browse(-1)) v_draw(); }
+        else if (have_pic() && (k == '+' || k == '=' || k == '-')) change_zoom(k != '-');
+        agon_tick();
+        held = now;
+    }
+    full = 0;
+    gb_agon_fullscreen(0);
+    gb_restore_parent();                        /* the title and picture may have changed */
+}
+
 static void v_proc(void)
 {
     static const char *const menu[]={"Open","Close"};
+    static const char *const view[]={"Fullscreen"};
     static const char *const pics[]={"PIC",0};
     char name[11];
     unsigned char k;
@@ -813,9 +947,11 @@ static void v_proc(void)
     case GB_MSG_FRAME:
         k=gb_getkey();
         if(have_pic() && (k=='+' || k=='=' || k=='-')) change_zoom(k!='-');
+        else if((k|0x20)=='f') fullscreen();
         else agon_tick();
         break;
     case GB_MSG_MENU:
+        if(gb_msg.p0>=17) { if(!gb_popup(17,8,view,1)) fullscreen(); break; }
         k=gb_popup(10,8,menu,2);
         if(k==0 && gb_pickfile(name,pics)) {
             agon_open(); fit_picture(); gb_restore_parent();
@@ -827,7 +963,7 @@ static void v_proc(void)
 }
 static const gb_mwin_t vmw={9,17,62,166,MIN_W,MIN_H,v_proc,vtitle};
 void main(void) {
-    static const unsigned char menu[]={1,10,'F','i','l','e',0,0,0,0};
+    static const unsigned char menu[]={2,10,'F','i','l','e',0,0,0,0,17,'V','i','e','w',0,0,0,0};
     gb_wm_managed(&vmw); gb_menu(menu); agon_open(); fit_picture(); loaded=1;
 }
 #else

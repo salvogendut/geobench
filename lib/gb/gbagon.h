@@ -51,4 +51,12 @@ typedef char *(*gb_agon_path_fn)(void);
 typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
 #define gb_agon_path ((gb_agon_path_fn)0xa036)
 #define gb_agon_doc_path ((gb_agon_doc_path_fn)0xa08a)
+/* Borderless fullscreen for the focused guest, from a root callback. On (1)
+ * saves the whole screen, top bar and footer included, hides the pointer and
+ * gives physical coordinates (no window offset). Until off (0), the guest
+ * runs its own loop on gb_agon_input: every key and click comes back to it,
+ * with 253 on idle ticks, and no menu, window switch, saver or bar clock
+ * touches the screen. Off restores the screen exactly as it was. On returns
+ * zero, leaving the window as it is, if the VDP cannot save the screen. */
+#define gb_agon_fullscreen ((unsigned char (*)(unsigned char))0xa090)
 #endif

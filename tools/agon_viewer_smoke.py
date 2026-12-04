@@ -1,5 +1,6 @@
-"""Viewer windows fit the picture at 1:1 (#512): run inside the Fab harness
-(make test-agon-viewer), on its disposable card only.
+"""Viewer windows fit the picture at 1:1 (#512), and fullscreen browses a
+folder's pictures: run inside the Fab harness (make test-agon-viewer), on its
+disposable card only.
 
 Each fixture opens from Files at 320x240 and 640x480. The expected window
 follows the issue: at 1:1, the picture's own size plus the Viewer's chrome,
@@ -7,11 +8,18 @@ at least the minimum window. Only a dimension that can't fit the workspace is
 clamped and scrolls, and the window moves up or left only as far as it must.
 The checks read the title, the close gadget, the picture's pixels at the
 expected view origin (a vertical scrollbar would shift it) and whether the
-horizontal scrollbar strip is drawn. Coordinates are native pixels."""
+horizontal scrollbar strip is drawn. Coordinates are native pixels.
+
+Fullscreen must hide the top bar, footer and pointer and centre the picture
+at 1:1 on a plain backdrop. Right and Space step forward, Left back, through
+the folder's pictures only, wrapping. The card lists a folder in its own
+order, so browsing is checked as a cycle, not as a fixed sequence. Leaving
+restores everything outside the Viewer, whose window keeps its rectangle."""
 from functools import reduce
 from operator import xor
 from struct import pack
 import os
+import shutil
 import time
 from pathlib import Path
 from PIL import Image, ImageChops
@@ -25,6 +33,10 @@ POINTER = ((0, 0, 0), (0, 1, 0), (1, 2, 255), (2, 2, 0), (2, 3, 255), (3, 3, 0),
 # name, width, height, GBPC mode
 FIXTURES = (("SMALL.PIC", 40, 20, 1), ("ODD.PIC", 113, 77, 1), ("TALL.PIC", 150, 300, 1),
             ("WIDE.PIC", 400, 60, 7), ("HUGE.PIC", 512, 512, 1))
+# Fullscreen: three pictures among a text file and two folders (one named
+# like a picture, one holding a picture), and a folder with one picture.
+MANY = (("A.PIC", 40, 20, 1), ("C.PIC", 113, 77, 1), ("D.PIC", 60, 150, 7))
+ONLY = ("ONLY.PIC", 72, 40, 1)
 
 
 def pen(x, y, mode):
@@ -70,6 +82,15 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     folder.mkdir()
     for name, w, h, mode in FIXTURES:
         fixture(folder / name, w, h, mode)
+    one, many = sd / "VONE", sd / "VMANY"
+    for d in (one, many, many / "SUB", many / "PIX.PIC"):
+        d.mkdir()
+    fixture(one / ONLY[0], *ONLY[1:])
+    (one / "NOTE.TXT").write_bytes(b"not a picture")
+    for name, w, h, mode in MANY:
+        fixture(many / name, w, h, mode)
+    (many / "B.TXT").write_bytes(b"not a picture")
+    fixture(many / "SUB/E.PIC", 32, 32, 1)
     cfg = sd / "GBENCH/AGON.CFG"
     for vga in (False, True):
         cfg.write_bytes(config(vga))
@@ -133,6 +154,48 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                              if has(s, x, y, name, blue=True)), None)
             return find(wait(find, f"{mode_name}: {name} missing from Files"))
 
+        def centred(w, h):
+            """Where fullscreen shows a picture at 1:1: x, y, width, height."""
+            cols = (w + 3) // 4
+            vx = (W // 4 - cols) // 2 * 4 if cols < W // 4 else 0
+            vy = (H - min(h, H)) // 2
+            return vx, vy, min(w, W - vx), min(h, H - vy)
+
+        def shown(s, pictures):
+            """The picture fullscreen shows at 1:1, centred, with only the
+            backdrop around it: no top bar, footer, pointer or window."""
+            im = native(s)
+            back = im.getpixel((0, 0))
+            for name, w, h, mode in pictures:
+                vx, vy, dw, dh = centred(w, h)
+                plain = Image.new("RGB", (W, H), back)
+                plain.paste(im.crop((vx, vy, vx + dw, vy + dh)), (vx, vy))
+                if (ImageChops.difference(im, plain).getbbox() is None and
+                        picture(s, vx, vy, dw, dh, w, mode)):
+                    return name
+            return None
+
+        def full(pictures, message, after=None):
+            """Wait for fullscreen to show a picture other than after."""
+            def check(s):
+                name = shown(s, pictures)
+                return name if name != after else None
+            return shown(wait(check, f"{mode_name}: {message}", 30), pictures)
+
+        def outside(reference, box, message):
+            """Everything but box, if any, and the live clock matches reference."""
+            masks = [((W // 4 - 13) * 4, 0, W, 8)] + ([box] if box else [])
+            def changed(s):
+                d = ImageChops.difference(native(s), reference)
+                for b in masks:
+                    d.paste((0, 0, 0), b)
+                return d.getbbox()
+            park()
+            try:
+                wait(lambda s: changed(s) is None, f"{mode_name}: {message}", 30)
+            except AssertionError:
+                raise AssertionError(f"{mode_name}: {message} at {changed(screen())}")
+
         def picture(s, vx, vy, dw, dh, w, mode, scale=1, sx=0, sy=0):
             data = native(s).crop((vx, vy, vx + dw, vy + dh)).load()
             colours = {}
@@ -189,6 +252,15 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             go(*(c + d for c, d in zip(cell(name), (16, -24))))
             double_click()
             x, y, ww, wh, vsb = viewer(name, w, h, mode)
+            if name == "TALL.PIC":
+                # Taller than 223 lines: at 640x480 the window has a line
+                # offset, which fullscreen must neither use nor lose.
+                park()
+                before = native(screen())
+                key("f")
+                full([(name, w, h, mode)], f"F did not show {name} fullscreen")
+                key("f")
+                outside(before, None, f"leaving fullscreen did not restore {name}'s screen")
             if name == "ODD.PIC":
                 # The fit is made once: zoom and File > Open still work.
                 zoom_x, zoom_y = x + ww - 14, y + wh - 17
@@ -243,10 +315,85 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             word(36, 19, "SD:/VFIT", True)
         key("Escape")
         word(40, 0, "System")
+
+        def open_in(sub_folder, name):
+            key("f")
+            word(36, 19, "SD:", True)
+            go(*(c + d for c, d in zip(cell(sub_folder), (16, -24))))
+            double_click()
+            word(36, 19, f"SD:/{sub_folder}", True)
+            go(*(c + d for c, d in zip(cell(name), (16, -24))))
+            double_click()
+
+        # One picture: View > Fullscreen, nothing to step to, Esc restores.
+        open_in("VONE", ONLY[0])
+        x, y, ww, wh, _ = viewer(*ONLY)
+        park()
+        before = native(screen())
+        press(17 * 4 + 6, 3)
+        key("1")
+        full([ONLY], "View > Fullscreen did not show ONLY.PIC alone, centred, without bar or footer")
+        for k in ("Right", "space", "Left"):
+            key(k)
+            time.sleep(1.5)
+            assert shown(screen(), [ONLY]) == ONLY[0], \
+                f"{mode_name}: {k} changed fullscreen in a folder with one picture"
+        key("Escape")
+        outside(before, None, "Esc did not restore the screen exactly")
+        key("Escape")
+        word(36, 19, "SD:/VONE", True)
+        key("Escape")
+        word(40, 0, "System")
+
+        # Three pictures among other entries: F enters from the maximized
+        # window, Right and Space step forward, Left back, both wrapping;
+        # F leaves, and the window keeps the maximized rectangle.
+        open_in("VMANY", MANY[0][0])
+        x, y, ww, wh, _ = viewer(*MANY[0])
+        maximize(MANY[0][0], x, y, ww)              # enter from a resized window
+        x, y, ww, wh = 0, 8, W // 4 - 1, H - 17
+        park()
+        before = native(screen())
+        key("f")
+        assert full(MANY, "F did not show A.PIC fullscreen") == "A.PIC"
+        order = ["A.PIC"]
+        for _ in MANY:
+            key("Right")
+            order.append(full(MANY, f"Right after {order[-1]} showed no other picture of the folder",
+                              order[-1]))
+        assert order[-1] == "A.PIC" and sorted(order[:-1]) == sorted(p[0] for p in MANY), \
+            f"{mode_name}: Right visited {order}, not each picture once before wrapping"
+        back = ["A.PIC"]
+        for _ in MANY:
+            key("Left")
+            back.append(full(MANY, f"Left after {back[-1]} showed no other picture", back[-1]))
+        assert back == order[::-1], f"{mode_name}: Left visited {back}, not {order[::-1]}"
+        key("space")
+        assert full(MANY, "Space did not step forward", "A.PIC") == order[1]
+        key("f")
+        name, w, h, mode = next(p for p in MANY if p[0] == order[1])
+        word((x + 1) * 4, y + 3, name, True)
+        wait(lambda s: close_matches(s, sd, (x + ww) * 4 - 12, y + 3, (W, H)),
+             f"{mode_name}: leaving fullscreen did not keep the {ww}-column window", 30)
+        view_h = wh - CHROME_H
+        view_w = ww - CHROME_W - (SB_W if h > view_h else 0)
+        parked(lambda s: picture(s, (x + ww - 1 - view_w) * 4, y + 15, min(w, view_w * 4),
+                                 min(h, view_h), w, mode),
+               f"{mode_name}: the window did not show {name}, the picture browsed to")
+        outside(before, (x * 4, y, (x + ww) * 4, y + wh),
+                "leaving fullscreen changed the screen outside the Viewer")
+        key("Escape")
+        word(36, 19, "SD:/VMANY", True)
+        key("Escape")
+        word(40, 0, "System")
         exit_to_mos(key, wait)
         print(f"Agon Viewer {mode_name}: small, odd-width, tall, wide and oversized pictures "
-              "open fitted at 1:1; zoom and File > Open still work", flush=True)
+              "open fitted at 1:1; zoom and File > Open still work; fullscreen hides the bar, "
+              "footer and pointer, browses only the folder's pictures both ways with wrap, "
+              "and restores the screen and window", flush=True)
     cfg.unlink()
     for p in folder.iterdir():
         p.unlink()
     folder.rmdir()
+    shutil.rmtree(one)
+    shutil.rmtree(many)

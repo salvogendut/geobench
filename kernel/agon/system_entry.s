@@ -62,14 +62,16 @@ _ag_worker_stop::
         jp _ag_doc_path         ; a08a: picked Open file / Save target (class 11)
         .globl _ag_drag
         jp _ag_drag             ; a08d: GB_DRAGSTART, HL = 8.3 name; A = 0 for a click
-; a090 (AG_KEY_EVENT): MOS's keyboard vector, called in ADL mode from its
+        .globl _sys_fullscreen
+        jp _sys_fullscreen      ; a090: the focused guest takes the whole screen
+; a093 (AG_KEY_EVENT): MOS's keyboard vector, called in ADL mode from its
 ; keyboard interrupt with DE(24) at the packet (ASCII, modifiers, VK, down)
 ; before MOS updates its sysvars. CALL.SIS runs key_event in Z80 mode.
 key_stub::
         .db 0x40, 0xcd          ; CALL.SIS key_event
         .dw key_event
         .db 0xc9                ; RET to MOS
-; a095 (AG_KEY_OFF): only on the way back to MOS, clear the keyboard vector,
+; a098 (AG_KEY_OFF): only on the way back to MOS, clear the keyboard vector,
 ; then stop any worker. A guest close stops its worker (a048) but keeps keys.
 key_off::
         .db 0x5b, 0x21, 0, 0, 0 ; LD.LIL HL,0
