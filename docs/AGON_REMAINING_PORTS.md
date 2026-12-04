@@ -88,8 +88,9 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    and unrelated files. Exit fullscreen to the prior window rectangle, with
    the top bar, footer and underlying Files window intact. Normal open must
    still fit at 1:1 as in #512; rerun `make test-agon-viewer`.
-   **Status:** emulator-verified on `port/agonlight2-viewer-fullscreen`;
-   board test pending. **View > Fullscreen** or **F** calls the new
+   **Status:** merged into `port/agonlight2` and tested on the board.
+   Package 5 changed how Left arrives (see below), so recheck Left and
+   Backspace in fullscreen on the board. **View > Fullscreen** or **F** calls the new
    `gb_agon_fullscreen` (#A090, [gbagon.h](../lib/gb/gbagon.h)). It saves
    the whole screen as the screensaver does and makes the Viewer modal, so
    its own loop gets every key, click and idle tick, and no menu, window
@@ -139,6 +140,29 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    before. Ctrl-Q in fullscreen offers Save. After Cancel, a key typed at
    once is still an edit, File > Exit offers Save, and the file then holds
    exactly the text typed.
+   Review fixes, Agon only (the CPC, MSX and PCW Notepads compile to the
+   same code): display rows are 16-bit, so Down past row 255 no longer
+   jumps to the start; an edit repaints from its row to the end of its
+   paragraph, so text pushed onto later wrapped rows is shown; a scroll by
+   an arrow clears the text before repainting. Drawing now wraps a full row
+   at once, as the caret, click and selection code always did: a line
+   exactly as wide as the text is followed by an empty row, where the caret
+   before its line break is shown. Before, every later line was drawn one
+   row above where the caret code put it. Notepad's buffer lost the 512
+   bytes of sector slack the CPC loader needs (MOS reads exactly the file),
+   so its data starts at #6E00, and it now builds with
+   `--max-allocs-per-node 100000` like the other targets' Notepads; 295
+   bytes of code space are left. An edit's rows are repainted in one pass
+   over the text.
+   `make test-agon-notepad` now first runs `build/agon/test_notepad`, a
+   host test of Notepad's own source at both fullscreen sizes. Before each
+   scripted key it checks that the screen matches a fresh repaint, that
+   each visible character is where the caret code puts it, and that the
+   caret is drawn at its position. Its cases: Down and Up across row 255,
+   inserts, Backspace, Space and Enter in wrapped paragraphs (including
+   edits that keep the row count), an arrow scroll from a long line to a
+   short one, a full row before a line break, and eight keys in one window
+   frame.
 
 6. **ICONED and Files: embedded application icons.** Keep two steps separate.
    First, extend [Files icon rendering](../kernel/agon/icons.c) to show a

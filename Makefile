@@ -63,7 +63,7 @@ $(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm M
 	cp build/agon/ICONED.APP $@
 
 $(AGON_NOTE): apps/notepad/main.c apps/notepad/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh lib/gb/gb.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/gbwin.c
-	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS=--opt-code-size DATA_LOC=0x6c00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
+	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x6e00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
 	cp build/agon/NOTEPAD.RAW $@
 
 $(AGON_CARD)/GEOBENCH.BIN: kernel/agon/boot.asm kernel/agon/video.asm kernel/agon/input.asm kernel/agon/input.inc kernel/lowram.inc lib/gbapp.inc build/agon/runtime.bin build/agon/files.bin build/agon/window.bin build/agon/gesture.bin build/agon/system.bin build/agon/drop.bin build/agon/worker.bin build/agon/ist.inc
@@ -117,7 +117,8 @@ test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
 # Notepad: three-window focus, safe saves, a cancelled Save As, and keys
 # typed straight after a dialog.
 .PHONY: test-agon-notepad
-test-agon-notepad: agon
+test-agon-notepad: agon build/agon/test_notepad
+	build/agon/test_notepad
 	AGON_DOCUMENT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_NOTEPAD_FS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 # Every per-feature Fab target in turn. The default test-agon covers the
@@ -296,17 +297,23 @@ build/agon/test_workspace: tools/test_agon_workspace.c kernel/agon/workspace.c k
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
 
+# Notepad's fullscreen editing, compiled from the app source onto a glyph-map screen.
+build/agon/test_notepad: tools/test_agon_notepad.c apps/notepad/main.c lib/gb/gb.h lib/gb/gbagon.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wno-unused-function -Ilib/gb $< -o $@
+
 # SNDTEST's frame handler, compiled from the app source with stubbed audio.
 build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb.h
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest build/agon/test_drop build/agon/test_workspace
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_sndtest build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
 	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
 	build/agon/test_glyphs
 	build/agon/test_saver_screen
 	build/agon/test_window
 	build/agon/test_sndtest
+	build/agon/test_notepad
 	build/agon/test_drop
 	build/agon/test_workspace
 	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)

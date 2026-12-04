@@ -372,7 +372,9 @@ click or **Shift+Space** does nothing. **Esc** restores the screen: the
 window keeps its size and position and shows the text and caret as you left
 them. **Ctrl-Q** leaves fullscreen and then closes Notepad as **File > Exit**
 does. The screensaver waits while fullscreen is on. If the VDP can't save
-the screen, the text stays in its window.
+the screen, the text stays in its window. A line exactly as wide as the
+text is followed by an empty row, where the caret before its line break is
+shown.
 Keys typed while GEOBENCH is busy, for example closing a dialog, are queued
 and arrive afterwards: MOS's keyboard vector hands each key event to
 GEOBENCH as it arrives, with the Shift state at that moment, so a queued
@@ -382,7 +384,9 @@ event when it polls, so a quick key press during a long redraw can still be
 lost. `make test-agon-notepad` checks the editor: three-window focus, safe
 saves, a cancelled Save As, and keys and Shift+Space typed straight after a
 dialog, also after Files has been closed and reopened. It then edits a
-scratch document in fullscreen at both resolutions.
+scratch document in fullscreen at both resolutions. Before both, a host
+test of Notepad's own source (`build/agon/test_notepad`) checks that
+edits, scrolling and long documents repaint exactly as a fresh draw.
 Notepad accepts up to 4096 bytes. For board tests use a spare writable card.
 If a failed replacement leaves `GBSAVE.BAK` or `GBSAVE.TMP`, inspect it in
 MOS before removing it; the editor won't overwrite a recovery file.

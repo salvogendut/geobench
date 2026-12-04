@@ -27,6 +27,8 @@
                                     so the file dialog + extension filter fit without trimming */
 #ifdef GBDOC_BOUNDED_IO
 #define NP_BUF    NP_MAX          /* chunked reads obey their exact 512-byte destination cap */
+#elif defined(GB_AGON)
+#define NP_BUF    NP_MAX          /* MOS reads exactly the file's size, which is at most NP_MAX */
 #else
 #define NP_BUF    (NP_MAX + 512)  /* +1 sector of slack: gb_fs_load copies whole 512B
                                     sectors, so the buffer outruns the load cap */
@@ -91,8 +93,15 @@ static char line[MAXWRAP];  /* wide VGA rows cannot share the 84-byte icon scrat
 #else
 static char line[MAXWRAP];
 #endif
+/* A display row. 4096 bytes of text can hold more than 255 rows, which the
+   Agon's arrow keys reach in fullscreen; the other targets keep one byte. */
+#ifdef GB_AGON
+typedef unsigned int np_row;
+#else
+typedef unsigned char np_row;
+#endif
 static unsigned int len, cur;            /* text length, insertion index */
-static unsigned char view_first;         /* first visible display row */
+static np_row view_first;                /* first visible display row */
 static unsigned int sel_a, sel_b;        /* selection [sel_a, sel_b) in buffer order */
 static unsigned char sel_on;             /* a selection exists */
 static unsigned char keycool;            /* frames to flush keys after a click or fire */
@@ -102,7 +111,7 @@ static unsigned char keycool;            /* frames to flush keys after a click o
 #else
 #define KEYCOOL 4
 #endif
-static unsigned char prev_total;         /* display-row count at the last full draw */
+static np_row prev_total;                /* display-row count at the last full draw */
 #ifndef GBDOC_BOUNDED_IO
 static char fbase[14];                    /* "NAME.EXT" of the open file (title base) */
 static char wtitle[18];                   /* fbase + " *" when dirty (window title) */
@@ -128,10 +137,12 @@ static unsigned char full;               /* View > Fullscreen holds the whole sc
 static unsigned char arr_prev, arr_rep, arr_bits;
 
 /* pos_of: display (row,col) of buffer index idx (wrap + newlines). */
-static void pos_of(unsigned int idx, unsigned char *prow, unsigned char *pcol)
+static void pos_of(unsigned int idx, np_row *prow, unsigned char *pcol)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch;
     for (i = 0; i < idx; i++) {
         ch = buf[i];
         if (ch == '\n') { row++; col = 0; }
@@ -141,10 +152,12 @@ static void pos_of(unsigned int idx, unsigned char *prow, unsigned char *pcol)
 }
 
 /* idx_of: buffer index nearest the display position (trow,tcol). */
-static unsigned int idx_of(unsigned char trow, unsigned char tcol)
+static unsigned int idx_of(np_row trow, unsigned char tcol)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch;
     for (i = 0; i < len; i++) {
         if (row == trow && col >= tcol) return i;
         ch = buf[i];
@@ -220,14 +233,16 @@ static void status_line(void)
 static void draw_selection(void)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch, scr;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch, scr;
     char one[2];
     if (!sel_on || sel_a >= sel_b) return;
     one[1] = 0;
     for (i = 0; i < len && i < sel_b; i++) {
         ch = buf[i];
         if (i >= sel_a && ch >= 32 &&
-            row >= view_first && (unsigned char)(row - view_first) < MAX_LINES) {
+            row >= view_first && (np_row)(row - view_first) < MAX_LINES) {
             scr = (unsigned char)(row - view_first);
             one[0] = ch;
             gb_textbw(TX_COL + (col * 3) / 2, TX_Y0 + scr * LINE_H, one);
@@ -238,10 +253,12 @@ static void draw_selection(void)
 }
 
 /* count_lines: index of the last display row (newlines + wraps). */
-static unsigned char count_lines(void)
+static np_row count_lines(void)
 {
     unsigned int i;
-    unsigned char col = 0, n = 0, ch;
+    unsigned char col = 0;
+    np_row n = 0;
+    unsigned char ch;
     for (i = 0; i < len; i++) {
         ch = buf[i];
         if (ch == '\n') { n++; col = 0; }
@@ -271,11 +288,16 @@ static void draw_scrollbar(void)
 /* scroll_to_caret: adjust view_first so the caret's row is on screen. */
 static void scroll_to_caret(void)
 {
-    unsigned char r, c;
+    np_row r;
+    unsigned char c;
     pos_of(cur, &r, &c);
     if (r < view_first) view_first = r;
     else if (r >= view_first + MAX_LINES) view_first = r - MAX_LINES + 1;
 }
+
+#ifdef GB_AGON
+static unsigned char only_last;          /* render(only) repaints rows only..only_last too */
+#endif
 
 /* render: paint the text using the current view_first. only==0xFF -> full (frame,
    status, every visible row); otherwise repaint just that screen row (clearing it
@@ -284,7 +306,11 @@ static void scroll_to_caret(void)
 static void render(unsigned char only)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, scr, currow, curcol;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char scr;
+    np_row currow;
+    unsigned char curcol;
 
     pos_of(cur, &currow, &curcol);
     if (only == 0xFF) {                          /* the WM drew the frame/title (#146) */
@@ -295,27 +321,48 @@ static void render(unsigned char only)
         gb_draw_grip(win_x, win_y, win_w, win_h);   /* resize grip (#81) */
     }
     for (i = 0; i <= len; i++) {                  /* <= len: flush the last line */
+#ifdef GB_AGON
+        if (col == WRAP || i == len || buf[i] == '\n') {
+#else
         if (i == len || buf[i] == '\n' ||
             (buf[i] >= 32 && col == WRAP)) {
+#endif
             if (row >= view_first && row - view_first < MAX_LINES) {
                 scr = row - view_first;
+#ifdef GB_AGON
+                if (only >= 0xFE || scr == only || (scr > only && scr <= only_last)) {
+#else
                 if (only >= 0xFE || scr == only) {   /* 0xFF=full, 0xFE=body, else 1 row */
+#endif
                     line[col] = 0;
                     if (only < 0xFE)                 /* single-line: clear it first */
                         gb_fill(TX_BG_X, TX_Y0 + scr * LINE_H, TX_BG_W, LINE_H, 0);
                     gb_text(TX_COL, TX_Y0 + scr * LINE_H, line);
                 }
             }
+#ifdef GB_AGON
+            /* A full row ends at once, as in pos_of: a line break or the end
+               right after it gets a row of its own, where the caret before
+               it is drawn. */
+            if (col == WRAP) {
+                row++; col = 0;
+                if (i == len || buf[i] == '\n') { i--; continue; }
+            } else {
+                if (i == len) break;
+                row++; col = 0; continue;          /* a line break */
+            }
+#else
             if (i == len) break;
             if (buf[i] == '\n') { row++; col = 0; continue; }
             row++; col = 0;                        /* wrap: fall through to place buf[i] */
+#endif
         }
         if (buf[i] >= 32) {
             if (row >= view_first && col < WRAP) line[col] = buf[i];
             col++;
         }
     }
-    if (currow >= view_first && (unsigned char)(currow - view_first) < MAX_LINES) {
+    if (currow >= view_first && (np_row)(currow - view_first) < MAX_LINES) {
         scr = currow - view_first;
         cur_scr = scr; cur_col = curcol; /* remember for the blink redraw (#86) */
         cursor_at(curcol, scr);
@@ -647,13 +694,14 @@ __endasm;
    display column via the wrap-aware pos_of/idx_of; Left/Right walk the buffer. */
 static void move_caret(unsigned char dir)
 {
-    unsigned char r, c;
+    np_row r;
+    unsigned char c;
     if (dir == A_LEFT)  { if (cur) cur--; }
     else if (dir == A_RIGHT) { if (cur < len) cur++; }
     else {
         pos_of(cur, &r, &c);
-        if (dir == A_UP) { if (r) cur = idx_of((unsigned char)(r - 1), c); }
-        else             cur = idx_of((unsigned char)(r + 1), c);   /* A_DOWN (clamps) */
+        if (dir == A_UP) { if (r) cur = idx_of((np_row)(r - 1), c); }
+        else             cur = idx_of((np_row)(r + 1), c);   /* A_DOWN (clamps) */
     }
 }
 
@@ -661,7 +709,8 @@ static void move_caret(unsigned char dir)
    whole window if the view scrolled), keeping the cursor solid + the blink reset. */
 static void move_redraw(unsigned char dir)
 {
-    unsigned char oldscr = cur_scr, oldvf = view_first;
+    unsigned char oldscr = cur_scr;
+    np_row oldvf = view_first;
     move_caret(dir);
     caret_vis = 1; blink_ctr = 0;
     gb_curhide();
@@ -669,7 +718,11 @@ static void move_redraw(unsigned char dir)
     /* render() always (re)draws the caret at its current position, so repainting the
        OLD caret line both erases the old underscore and paints the new one (which sits
        on whatever line the caret moved to). A scroll needs the whole window. */
+#ifdef GB_AGON
+    if (view_first != oldvf) redraw_body();      /* cleared: shorter rows must not keep old text */
+#else
     if (view_first != oldvf) render(0xFF);
+#endif
     else                     render(oldscr);
     gb_curshow();
 }
@@ -703,8 +756,10 @@ static unsigned char handle_arrows(void)
 static void text_press(unsigned char mx, gb_scan_t my)
 {
     unsigned int anchor, ext, last;
-    unsigned char moved = 0, r, fl;
-    r = (unsigned char)(view_first + (my - TX_Y0) / LINE_H);
+    unsigned char moved = 0;
+    np_row r;
+    unsigned char fl;
+    r = (np_row)(view_first + (my - TX_Y0) / LINE_H);
     anchor = idx_of(r, (unsigned char)(((mx - TX_COL) * 2) / 3));
     ext = anchor; last = anchor;
     for (;;) {
@@ -712,7 +767,7 @@ static void text_press(unsigned char mx, gb_scan_t my)
         if (!(fl & GB_FIRE)) break;
         { unsigned char qx = gb_mx(); gb_scan_t qy = gb_my();
           r = (qy < TX_Y0) ? view_first
-                           : (unsigned char)(view_first + (qy - TX_Y0) / LINE_H);
+                           : (np_row)(view_first + (qy - TX_Y0) / LINE_H);
           ext = idx_of(r, (qx > TX_COL) ? (unsigned char)(((qx - TX_COL) * 2) / 3) : 0); }
         if (ext != anchor) moved = 1;
         if (ext != last) {                       /* selection changed -> repaint the body */
@@ -725,7 +780,9 @@ static void text_press(unsigned char mx, gb_scan_t my)
         }
     }
     if (!moved && (anchor != cur || sel_on)) {   /* plain click -> caret, no selection */
-        unsigned char oldscr = cur_scr, oldvf = view_first, hadsel = sel_on;
+        unsigned char oldscr = cur_scr;
+        np_row oldvf = view_first;
+        unsigned char hadsel = sel_on;
         cur = anchor; sel_on = 0;
         caret_vis = 1; blink_ctr = 0;
         gb_curhide();
@@ -804,32 +861,51 @@ static void n_close(void)
 }
 
 #ifdef GB_AGON
+/* The first byte the keys since the last repaint edited. They edit only at
+   the caret, which can't cross a line break without editing it, so the
+   caret's paragraph holds every edit. */
+static unsigned int edit_lo = 0xFFFF;
+
 /* Apply one typed key; 1 if it edits the text (other keys are ignored). */
 static unsigned char type_key(unsigned char c)
 {
+    unsigned int at = cur;
     if (c == K_BS || c == K_DEL) del_back();
     else if (c == K_ENTER) ins('\n');
     else if (c == K_TAB) { ins(' '); ins(' '); ins(' '); ins(' '); }
     else if (c >= 32 && c < 127) ins((char)c);
     else return 0;
+    if (cur < at) at = cur;                      /* Backspace: the edit is before it */
+    if (at < edit_lo) edit_lo = at;
     return 1;
 }
 
-/* After typing: repaint the caret's line, or the body if rows or the view changed. */
+/* After typing: repaint the body if the row count or the view changed.
+   Otherwise the edit moved characters only within its paragraph, across
+   its wrapped rows, so repaint from the edit's row to the paragraph's last
+   row (which also erases the old caret). */
 static void show_edit(void)
 {
-    unsigned char t = count_lines(), oldvf = view_first, cr, cc;
-    unsigned char had_sel = sel_on;               /* any edit collapses the selection (#99) */
+    np_row t = count_lines(), oldvf = view_first, r, last;
+    unsigned int i = cur;
+    unsigned char c, had_sel = sel_on;            /* any edit collapses the selection (#99) */
     sel_on = 0;
     caret_vis = 1; blink_ctr = 0;                 /* caret solid while typing (#86) */
     scroll_to_caret();
-    pos_of(cur, &cr, &cc);
     if (had_sel || t != prev_total || view_first != oldvf) {
         prev_total = t;
         redraw_body();
     } else {
-        render(cr - view_first);
+        while (i < len && buf[i] != '\n') i++;
+        pos_of(edit_lo, &r, &c);
+        pos_of(i, &last, &c);
+        if (r < view_first) r = view_first;      /* clipped to the screen, in one pass */
+        if (last >= view_first + MAX_LINES) last = view_first + MAX_LINES - 1;
+        only_last = (unsigned char)(last - view_first);
+        render((unsigned char)(r - view_first));
+        only_last = 0;
     }
+    edit_lo = 0xFFFF;
 }
 
 /* An idle frame: blink the caret (#86). */
