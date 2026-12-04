@@ -813,36 +813,14 @@ static void fit_picture(void)
 /* --- fullscreen and picture browsing --------------------------------------
  * The kernel saves the whole screen and hands this guest every key, click
  * and idle tick (253) until fullscreen ends, so the loop runs here and no
- * menu, window switch, saver or bar clock can draw meanwhile. Space, a click
- * or Right shows the next .PIC in the document's folder and Left the
- * previous one, wrapping at either end. F or Esc restores the screen; the
- * window keeps its rectangle and shows the picture browsed to. */
-
-/* Left and Right (bits 0 and 1) in MOS's held-key map, read as the kernel's
- * keyboard pointer reads them: their key events never reach a guest. */
-static unsigned char arrows(void) __naked
-{
-__asm
-    .db 0x5b
-    push ix                 ; PUSH.LIL: the frame pointer, all 24 bits
-    ld a,#0x1e              ; mos_getkbmap: IX = the map
-    .db 0x49
-    rst 0x08
-    ld l,#0
-    .db 0x5b
-    bit 1,3(ix)             ; Left
-    jr z,1$
-    inc l
-1$: .db 0x5b
-    bit 1,15(ix)            ; Right
-    jr z,2$
-    set 1,l
-2$: .db 0x5b
-    pop ix
-    ld a,l
-    ret
-__endasm;
-}
+ * menu, window switch, saver or bar clock can draw meanwhile. Keys typed
+ * during a picture's load stay queued, arrows included. Space, a click or
+ * Right shows the next .PIC in the document's folder and Left (or
+ * Backspace, which types the same code) the previous one, wrapping at either
+ * end. F or Esc restores the screen; the window keeps its rectangle and
+ * shows the picture browsed to. */
+#define KEY_LEFT  8
+#define KEY_RIGHT 21
 
 #define UPPER(c) ((c) >= 'a' && (c) <= 'z' ? (c) - 32 : (c))
 static unsigned char pic_ext(const char *s)
@@ -873,15 +851,17 @@ static unsigned char same_name(const char *a, const char *b)
 /* Point the document at the next (step 1) or previous (step -1) picture in
  * its folder and open it. Folders, volume labels and other types are
  * skipped: an entry is a picture when its long or 8.3 name ends in .PIC, as
- * for Files. Returns 0, changing nothing, if no other picture is found. */
+ * for Files. So is a picture whose path would not fit VIEW_PATH. Returns 0,
+ * changing nothing, if no other picture is found. */
 static unsigned char browse(signed char step)
 {
     char *path = (char *)VIEW_PATH, *cur = strrchr(path, '/');
     const char *name = (const char *)SCAN_INFO + 22;
-    unsigned n;
+    unsigned n, room;
     unsigned char rc, seen = 0, have = 0;
     if (!cur) return 0;
     n = (unsigned)(cur - path);
+    room = 254 - n;                             /* folder, '/' and name: 255 at most */
     if (!n) n = 1;                              /* the root keeps its slash */
     ++cur;
     cached_rows = 0;                            /* filebuf no longer holds rows */
@@ -889,7 +869,7 @@ static unsigned char browse(signed char step)
     memset(SCAN_DIR, 0, 256);
     if (gb_sd_diropen(SCAN_DIR, SCAN_FOLDER)) return 0;
     while (!(rc = gb_sd_dirnext(SCAN_DIR, SCAN_INFO)) && *name) {
-        if ((SCAN_INFO[8] & 0x18) ||
+        if ((SCAN_INFO[8] & 0x18) || strlen(name) > room ||
             (!pic_ext(name) && !pic_ext((const char *)SCAN_INFO + 9))) continue;
         if (same_name(name, cur)) {
             seen = 1;
@@ -904,30 +884,25 @@ static unsigned char browse(signed char step)
         }
     }
     gb_sd_dirclose(SCAN_DIR);
-    if (rc || !have || n + 1 + strlen(SCAN_NAME) >= 256) return 0;
-    strcpy(path, SCAN_FOLDER);
-    if (n > 1) strcat(path, "/");
-    strcat(path, SCAN_NAME);                    /* the window's document is now this */
+    if (rc || !have) return 0;
+    strcpy(cur, SCAN_NAME);                     /* the window's document is now this */
     agon_open();
     return 1;
 }
 
 static void fullscreen(void)
 {
-    unsigned char k, held, now;
+    unsigned char k;
     if (!*VIEW_PATH || !gb_agon_fullscreen(1)) return;
     full = 1;
-    held = arrows();                            /* a key already down doesn't step */
     v_draw();
     for (;;) {
         k = gb_agon_input();
         if (k == 27 || (k | 0x20) == 'f') break;
-        now = arrows();
-        if (k == ' ' || (now & ~held & 2)) { if (browse(1)) v_draw(); }
-        else if (now & ~held & 1) { if (browse(-1)) v_draw(); }
+        if (k == ' ' || k == KEY_RIGHT) { if (browse(1)) v_draw(); }
+        else if (k == KEY_LEFT) { if (browse(-1)) v_draw(); }
         else if (have_pic() && (k == '+' || k == '=' || k == '-')) change_zoom(k != '-');
         agon_tick();
-        held = now;
     }
     full = 0;
     gb_agon_fullscreen(0);

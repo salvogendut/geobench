@@ -30,6 +30,18 @@ PREEMPTIVE      equ 0
                 jp pointer_plot      ; apply a new cursor hotspot without moving the hit point
                 assert $ == AG_POINTER_PX
                 dw pointer_x          ; pointer x in pixels, for drag thresholds
+                assert $ == AG_FULLSCREEN
+                db 0                  ; set while gb_agon_fullscreen holds the screen
+; The space before MOS's header holds input_wait's fullscreen gates: the guest
+; gets every typed key, arrows too, and the hidden pointer stays where it was.
+fs_keys         ld hl,AG_FULLSCREEN   ; A = ASCII, E = VK
+                bit 0,(hl)
+                jp z,input_arrows
+                jp input_return
+fs_pointer      ld a,(AG_FULLSCREEN)
+                or a
+                ret nz
+                jp keyboard_pointer
                 defs #40-$
                 db "MOS",0,0          ; header v0, run in Z80 mode
 start

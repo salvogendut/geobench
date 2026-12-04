@@ -221,7 +221,7 @@ $(AGON_FM): apps/filemgr/main.c lib/gb/gbap.h Makefile tools/build_capp.sh tools
 	cp build/agon/FILEMGR.RAW $@
 
 $(AGON_PREVIEW) $(AGON_VIEWER): lib/gb/agon_pic.h
-$(AGON_VIEWER): apps/viewer/main.c apps/viewer/zoom.h apps/viewer/agon_bitmap.h apps/viewer/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbscroll16.c lib/gb/gbwin.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
+$(AGON_VIEWER): apps/viewer/main.c apps/viewer/zoom.h apps/viewer/agon_bitmap.h apps/viewer/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll16.c lib/gb/gbwin.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
 	APPDEFS=-DGB_AGON APP_ICON=apps/viewer/icon.asm APP_CFLAGS=--fno-omit-frame-pointer DATA_LOC=0x7000 SCROLL16=1 PICKER=1 bash tools/build_capp.sh apps/viewer build/agon/VIEWER.APP
 	mkdir -p $(@D)
 	cp build/agon/VIEWER.APP $@

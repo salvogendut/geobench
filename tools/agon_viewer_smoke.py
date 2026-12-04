@@ -13,8 +13,11 @@ horizontal scrollbar strip is drawn. Coordinates are native pixels.
 Fullscreen must hide the top bar, footer and pointer and centre the picture
 at 1:1 on a plain backdrop. Right and Space step forward, Left back, through
 the folder's pictures only, wrapping. The card lists a folder in its own
-order, so browsing is checked as a cycle, not as a fixed sequence. Leaving
-restores everything outside the Viewer, whose window keeps its rectangle."""
+order, so browsing is checked as a cycle, not as a fixed sequence. A picture
+whose path is exactly 255 characters is in it; one a character longer is
+skipped. A quick Right while a large picture loads still steps past it, and
+neither that nor a held Right moves the hidden pointer. Leaving restores
+everything outside the Viewer, whose window keeps its rectangle."""
 from functools import reduce
 from operator import xor
 from struct import pack
@@ -33,9 +36,14 @@ POINTER = ((0, 0, 0), (0, 1, 0), (1, 2, 255), (2, 2, 0), (2, 3, 255), (3, 3, 0),
 # name, width, height, GBPC mode
 FIXTURES = (("SMALL.PIC", 40, 20, 1), ("ODD.PIC", 113, 77, 1), ("TALL.PIC", 150, 300, 1),
             ("WIDE.PIC", 400, 60, 7), ("HUGE.PIC", 512, 512, 1))
-# Fullscreen: three pictures among a text file and two folders (one named
-# like a picture, one holding a picture), and a folder with one picture.
-MANY = (("A.PIC", 40, 20, 1), ("C.PIC", 113, 77, 1), ("D.PIC", 60, 150, 7))
+# Fullscreen: five pictures among a text file, two folders (one named like
+# a picture, one holding a picture) and a picture whose path, at 256
+# characters, is too long to open; and a folder with one picture. BIG.PIC
+# takes a while to load; the long name makes /VMANY/<name> 255 characters.
+LONG = "F" * 244 + ".PIC"
+TOO_LONG = "G" * 245 + ".PIC"
+MANY = (("A.PIC", 40, 20, 1), ("C.PIC", 113, 77, 1), ("D.PIC", 60, 150, 7),
+        ("BIG.PIC", 316, 236, 1), (LONG, 88, 50, 1))
 ONLY = ("ONLY.PIC", 72, 40, 1)
 
 
@@ -91,6 +99,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         fixture(many / name, w, h, mode)
     (many / "B.TXT").write_bytes(b"not a picture")
     fixture(many / "SUB/E.PIC", 32, 32, 1)
+    fixture(many / TOO_LONG, 96, 40, 1)
+    assert len(f"/VMANY/{LONG}") == 255 and len(f"/VMANY/{TOO_LONG}") == 256
     cfg = sd / "GBENCH/AGON.CFG"
     for vga in (False, True):
         cfg.write_bytes(config(vga))
@@ -123,12 +133,15 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                     run("xdotool", "key", "--repeat", str(v % 8), "--delay", "60", k)
                 pos[i] = v
 
+        def pointer_at(s, x, y):
+            im = native(s)
+            return all(im.getpixel((x + dx, y + dy)) == (v,) * 3 for dx, dy, v in POINTER)
+
         def go(x, y):
             """GEOBENCH drops arrow taps while it builds a large bitmap. Move
             until the built-in pointer's own pixels show at (x, y)."""
             def there(s):
-                im = native(s)
-                return all(im.getpixel((x + dx, y + dy)) == (v,) * 3 for dx, dy, v in POINTER)
+                return pointer_at(s, x, y)
             for attempt in range(5):
                 point(x, y)
                 try:
@@ -345,7 +358,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(40, 0, "System")
 
-        # Three pictures among other entries: F enters from the maximized
+        # Five pictures among other entries: F enters from the maximized
         # window, Right and Space step forward, Left back, both wrapping;
         # F leaves, and the window keeps the maximized rectangle.
         open_in("VMANY", MANY[0][0])
@@ -370,8 +383,34 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         assert back == order[::-1], f"{mode_name}: Left visited {back}, not {order[::-1]}"
         key("space")
         assert full(MANY, "Space did not step forward", "A.PIC") == order[1]
+        cycle, at = order[:-1], 1
+
+        def right(how, what):
+            nonlocal at
+            how()
+            at = (at + 1) % len(cycle)
+            wait(lambda s: shown(s, MANY) == cycle[at],
+                 f"{mode_name}: {what} did not show {cycle[at][:12]}", 30)
+
+        # Keys typed while a picture loads stay queued. Two quick Rights back
+        # to back: the second arrives while the Viewer is still busy with
+        # the first, which loads BIG.PIC, and must still step past it.
+        big = cycle.index("BIG.PIC")
+        while (at + 1) % len(cycle) != big:
+            right(lambda: key("Right"), "Right")
+        at = big
+        right(lambda: run("xdotool", "key", "--clearmodifiers", "--delay", "0", "Right", "Right"),
+              "a quick Right typed during BIG.PIC's load")
+        # Held, an arrow is one key, not pointer motion (checked on leaving).
+        right(lambda: run("xdotool", "keydown", "Right", "sleep", ".3", "keyup", "Right"),
+              "a held Right")
+        while cycle[at] != "C.PIC":
+            right(lambda: key("Right"), "Right")
         key("f")
-        name, w, h, mode = next(p for p in MANY if p[0] == order[1])
+        # The hidden pointer is still at rest, where it was on entering.
+        wait(lambda s: pointer_at(s, *rest),
+             f"{mode_name}: arrows in fullscreen moved the pointer from {rest}", 30)
+        name, w, h, mode = next(p for p in MANY if p[0] == "C.PIC")
         word((x + 1) * 4, y + 3, name, True)
         wait(lambda s: close_matches(s, sd, (x + ww) * 4 - 12, y + 3, (W, H)),
              f"{mode_name}: leaving fullscreen did not keep the {ww}-column window", 30)
@@ -390,7 +429,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         print(f"Agon Viewer {mode_name}: small, odd-width, tall, wide and oversized pictures "
               "open fitted at 1:1; zoom and File > Open still work; fullscreen hides the bar, "
               "footer and pointer, browses only the folder's pictures both ways with wrap, "
-              "and restores the screen and window", flush=True)
+              "keeps arrows typed during a load without moving the pointer, skips a path "
+              "too long to open, and restores the screen and window", flush=True)
     cfg.unlink()
     for p in folder.iterdir():
         p.unlink()

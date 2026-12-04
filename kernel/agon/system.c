@@ -225,17 +225,18 @@ void sys_init(void)
 }
 
 /* gb_agon_fullscreen (gbagon.h). The guest's loop holds the input as a
- * modal does, which also keeps the saver from starting meanwhile. A guest
- * runs only while no saver does, so here page==SAVER means fullscreen. */
+ * modal does, which also keeps the saver from starting meanwhile. The flag
+ * makes input_wait hand the guest arrow keys and leave the pointer still. */
+#define FULLSCREEN (*(volatile u8 *)0x1a)   /* input.inc AG_FULLSCREEN */
 u8 sys_fullscreen(u8 on)
 {
     if(on) {
         if(ag_modal || !take_screen()) return 0;
         ag_modal=2;                 /* idle ticks reach the guest as 253 */
-        return 1;
+        return FULLSCREEN=1;
     }
-    if(page!=SAVER) return 0;
-    ag_modal=0;
+    if(!FULLSCREEN) return 0;
+    ag_modal=FULLSCREEN=0;
     give_screen();
     return 1;
 }

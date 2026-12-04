@@ -341,8 +341,10 @@ in that window and fits the window to it. You can also launch
 `GBENCH/VIEWER.APP` directly.
 **View > Fullscreen** or **F** shows the picture centred on the whole
 screen, without the top bar, footer or pointer. **Space**, **Right** or a
-click shows the next `.PIC` in the same folder and **Left** the previous
-one. Browsing wraps at either end and skips other files and folders.
+click shows the next `.PIC` in the same folder and **Left** (or
+**Backspace**) the previous one. Keys pressed while a picture loads are
+kept; a click that short may not be. Browsing wraps at either end and skips
+other files, folders and any picture whose path is over 255 characters.
 **+** and **-** still zoom. **F** or **Esc** restores the screen; the
 window keeps its size and position and shows the picture you browsed to.
 The screensaver waits while fullscreen is on. If the VDP can't save the

@@ -86,7 +86,7 @@ mouse_button    pop bc               ; B = sampled physical button
                 ld (last_button),a
                 jr nz,input_click
 
-                call keyboard_pointer
+                call fs_pointer
                 call AG_PROBE+22
                 call AG_PROBE+25      ; dequeue one packet: C=state, D=ASCII, E=VK, B=mods
                 jr nc,input_idle
@@ -136,7 +136,7 @@ input_keydown   ld a,d
                 or a
                 jp z,input_again
                 cp ' '
-                jr nz,input_arrows
+                jp nz,fs_keys
                 ld a,(space_vk)
                 or a
                 jp nz,input_again    ; a held click must not start typing on refocus
@@ -188,7 +188,8 @@ system_input    db LIL
                 pop ix
                 ret
 
-; Motion is sampled independently of ASCII repeat; do not pass arrows to apps.
+; Motion is sampled independently of ASCII repeat; do not pass arrows to apps,
+; except in fullscreen (fs_keys).
 input_arrows    cp 21
                 jp z,input_again
                 cp 8

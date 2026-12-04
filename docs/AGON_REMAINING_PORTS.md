@@ -94,12 +94,19 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    the whole screen as the screensaver does and makes the Viewer modal, so
    its own loop gets every key, click and idle tick, and no menu, window
    switch, saver or bar clock draws over the picture. Leaving restores the
-   screen. Left and Right come from MOS's held-key map: their key events
-   never reach a guest. `make test-agon-viewer` checks, at both resolutions:
-   a one-picture folder (from a fitted window), three pictures among a text
-   file and two folders (from a maximized window), wrap both ways, and a
-   tall window with a line offset at 640x480. Package 5 can reuse the
-   service, with Notepad's own key loop while fullscreen.
+   screen. While it's on, the kernel queues arrow keys for the guest like
+   any other key (Left and Backspace both arrive as 8, Right as 21) and they
+   don't move the hidden pointer; the flag that switches this is a byte at
+   #1A, in the space before the MOS header. A mouse click is still sampled,
+   so a click shorter than a picture's load can be missed. Browsing skips a
+   picture whose path would be over 255 characters. `make test-agon-viewer`
+   checks, at both resolutions: a one-picture folder (from a fitted window);
+   five pictures among a text file, two folders and a picture whose path is
+   one character too long (from a maximized window), including one whose
+   path is exactly 255 characters; wrap both ways; a quick Right during a
+   large picture's load; a held Right; the pointer still where it was on
+   leaving; and a tall window with a line offset at 640x480. Package 5 can
+   reuse the service, with Notepad's own key loop while fullscreen.
 
 5. **Notepad: fullscreen without disturbing an edit.** Wire the Agon
    [Notepad](../apps/notepad/main.c) fullscreen callback into its existing
