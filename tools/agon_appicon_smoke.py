@@ -309,6 +309,21 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                            for y in range(SW16[1] - 1, SW16[1] + 35))
             wait(check, f"{command}: the 16-colour palette was left beside the four pens")
 
+        def select(x, y, frame):
+            """Click a swatch, then wait for its red selection frame: arrow
+            taps sent while ICONED redraws the palette can be lost."""
+            home()
+            click(x, y)
+            wait(lambda s: native(s).getpixel((frame[0], frame[1] + ybase[0])) == PENS[3],
+                 f"{command}: the swatch at {x},{y} was not selected")
+
+        def pen4(pen):
+            select(*(PEN2 if pen == 2 else PEN3), (148, 37 + 9 * pen))
+
+        def pen16(pen):
+            x, y = SW16[0] + 12 * (pen % 4), SW16[1] + 9 * (pen // 4)
+            select(*swatch16(pen), (x + 5, y - 1))
+
         def portable_of(data, off):
             return lambda x, y: portable_pen(data[off:off + 256], x, y)
 
@@ -329,7 +344,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         canvas(portable_of(formref, 32), PENS, "portable icon on open")
         word(140, 89, "1/2", blue=True)
         expect = bytearray(formref)
-        click(*PEN3)
+        pen4(3)
         click(CANVAS[0] + 1, CANVAS[1] + 1)
         set_portable(expect, 32, 0, 0, 3)
         canvas(portable_of(expect, 32), PENS, "portable paint")
@@ -338,7 +353,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         canvas(codec7_of(expect, 288), p16, "16-colour icon after Next")
         swatches16()
         for x, pen in ((1, 9), (2, 13)):                         # olive, magenta
-            click(*swatch16(pen))
+            pen16(pen)
             click(CANVAS[0] + 4 * x + 1, CANVAS[1] + 1)
             set_codec7(expect, 288, x, 0, pen)
         canvas(codec7_of(expect, 288), p16, "16-colour paint")
@@ -375,7 +390,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         word(12, 17, "AICONS.IST", True)
         open_doc("FORMREF.APP")
         pen = 2 if portable_pen(saved[32:288], 3, 3) == 3 else 3
-        click(*(PEN2 if pen == 2 else PEN3))
+        pen4(pen)
         click(CANVAS[0] + 13, CANVAS[1] + 13)
         snap("2-painted")
         menu(3)
@@ -421,7 +436,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         open_doc("MAHJONG.APP")
         canvas(portable_of(mahjong, 16), PENS, "Mahjong icon")
         pen = 2 if portable_pen(mahjong[16:272], 5, 5) == 3 else 3
-        click(*(PEN2 if pen == 2 else PEN3))
+        pen4(pen)
         click(CANVAS[0] + 21, CANVAS[1] + 21)
         menu(3)
         big = bytearray(mahjong)
@@ -445,7 +460,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             word(12, 17 + 240, "EDITED.APP", True)
             low = bytearray(saved)
             canvas(codec7_of(low, 288), p16, "16-colour icon below line 255")
-            click(*swatch16(4))
+            pen16(4)
             click(CANVAS[0] + 13, CANVAS[1] + 1)
             set_codec7(low, 288, 3, 0, 4)
             canvas(codec7_of(low, 288), p16, "16-colour paint below line 255")

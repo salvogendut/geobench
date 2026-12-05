@@ -201,8 +201,11 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    ran an app the loader refused: allowing class 11 had turned the launch
    check into `kind>7 && kind<10`, which lets the loader's 255 through, so a
    truncated app or another target's build was started anyway. The check
-   now refuses any class above 11. GEOBENCH.BIN is 32,756 bytes, 12 under
-   its limit.
+   now refuses any class above 11. These kernel changes (133 bytes) pushed
+   the `make agon-taskdiag` image past #8000, so `kernel/agon/document.c`
+   now builds with `--max-allocs-per-node 100000`, like `workspace.c`, which
+   saves 256 bytes. GEOBENCH.BIN is 32,500 bytes (268 under its limit) and
+   the task-probe image 32,604.
    `make test-agon-appicon` checks at both resolutions: in Files, eight
    variants (v1, dual, an invalid second entry, three truncations, a gap
    before the 16-colour icon, a headerless app) in the icon view and five

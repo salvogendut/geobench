@@ -166,7 +166,7 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/saver_screen.c -o $(@D)/saver_screen.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
 	sdcc -mz80 --opt-code-size -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/guest.c -o $(@D)/guest.rel
