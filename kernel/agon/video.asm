@@ -1,5 +1,18 @@
 ; The launcher and Settings use the same two profiles. Never enter here while
 ; guest windows own bitmap snapshots from the previous screen mode.
+; The desktop normally calls this from assembly. A workspace callback needs
+; its SDCC frame pointer back after MOS has returned sysvars in IX.
+guest_video     db LIL
+                push ix
+                db LIL
+                push iy
+                call change_video
+                db LIL
+                pop iy
+                db LIL
+                pop ix
+                ret
+
 video_pending   ld a,(AG_WANT_VGA)
                 ld hl,AG_VGA
                 cp (hl)

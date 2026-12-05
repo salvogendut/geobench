@@ -9,6 +9,7 @@
 #include "workspace.h"
 static __at(0x1448) volatile Rect live;
 static __at(0x17ef) volatile u8 mode;
+static __at(0x17e3) volatile u8 requested_vga;
 static __at(0x17e4) const char *const *titleptr;
 static __at(0x17e6) u8 slot;
 static __at(0x17fd) const char *docpath;
@@ -115,10 +116,15 @@ static void bind(u8 id)
     if (guests[id].desc) titleptr=&guests[id].desc->title;
 }
 
+static void store_active(void)
+{
+    guests[slot].rect=live; guests[slot].base=ag_ybase; guests[slot].hhi=ag_hhi; ws_store(slot);
+}
+
 static void activate(u8 id)
 {
     if (slot==id) return;
-    if (slot!=NONE) { guests[slot].rect=live; guests[slot].base=ag_ybase; guests[slot].hhi=ag_hhi; ws_store(slot); }
+    if (slot!=NONE) store_active();
     ws_fetch(id);
     bind(id);
 }
@@ -185,7 +191,7 @@ static void open_requested(void)
         guests[id].path[0]=0;
         memset(guests[id].raw,' ',11);
     }
-    guests[old].rect=live; guests[old].base=ag_ybase; guests[old].hhi=ag_hhi; ws_store(old);
+    store_active();
     kind=ag_load(app);
     /* 255: not in AGON.CAT (another target's build, cut short or changed) */
     if ((kind>7 && kind<10) || kind>11 || (expected!=1 && kind!=(expected==5?1:expected)) ||
@@ -196,6 +202,7 @@ static void open_requested(void)
     ws_entry();
     if (!guests[id].desc) { slot=NONE; activate(old); ws_error(); return; }
     order[count++]=id; used=count;
+    if(kind!=1) ++FX.video_blockers;
     ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
 }
 
@@ -218,6 +225,40 @@ static void raise_at(u8 at)
     ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
 }
 
+/* Old-mode save-unders cannot survive a mode switch. Keep the guest pages
+ * intact and take new backgrounds in stacking order after the desktop is up. */
+static void rebuild(u8 switching)
+{
+    u8 i,max_x,max_y,owner=ag_bar_owner;
+    for(i=count;i;) { activate(order[--i]); layer_close(); }
+    store_active();
+    ag_ybase=0;
+    if(switching) {
+        ((void (*)(void))0x001b)();
+        ws_fetch(slot);  /* read_logo borrowed this page, even on failure */
+        ag_bar_owner=owner;
+    } else ((void (*)(void))0x0012)();
+    bind(slot);
+    for(i=0;i<count;++i) {
+        activate(order[i]);
+        if(switching) {
+            ag_maximize_reset();
+            if(!ag_vga) {
+                if(live.w>79) live.w=79;
+                if(ag_hhi || live.h>223) live.h=223;
+                max_x=79-live.w; max_y=231-live.h;
+                if(live.x>max_x) live.x=max_x;
+                if(AG_PHYS_Y(live.y)>max_y) live.y=max_y;
+                else live.y+=ag_ybase;
+                ag_hhi=ag_ybase=0;
+            }
+            pending_key=250; message(GB_MSG_FRAME); /* discard old-mode VDP icons, not the listing */
+        }
+        layer_open(&guests[slot].desc->min_w); paint();
+    }
+    FX.repaint=0; ws_footer(); ag_bar();
+}
+
 void ws_run(void)
 {
     u8 k, i, hit, x;
@@ -228,19 +269,12 @@ void ws_run(void)
     bind(0); dirty=closing=want=pending_key=ag_modal=refresh=0;
     ws_footer(); ws_entry();
     if (!guests[0].desc) { used=0; ag_focus(BAR_SYSTEM); return; }
+    FX.video_blockers=mode!=1;
     while (count) {
-        if (FX.repaint==2) {
-            guests[slot].rect=live; guests[slot].base=ag_ybase; guests[slot].hhi=ag_hhi; ws_store(slot);
-            for(i=count;i;) { activate(order[--i]); layer_close(); }
-            ag_ybase=0;
-            ((void (*)(void))0x0012)();
-            for(i=0;i<count;++i) {
-                bind(order[i]); ws_fetch(slot);
-                layer_open(&guests[slot].desc->min_w); paint();
-            }
-            FX.repaint=0; ws_footer(); ag_bar();
-        }
+        if(!FX.video_blockers && requested_vga!=ag_vga) rebuild(1);
+        else if(FX.repaint==2) rebuild(0);
         if (closing) {
+            if(mode!=1) --FX.video_blockers;
             ag_worker_stop();
             closing=dirty=pending_key=0;
             layer_close(); guests[slot].desc=0; slot=NONE; used=--count;

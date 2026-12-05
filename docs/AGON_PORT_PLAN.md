@@ -115,8 +115,9 @@ classes 8 and 9 are reserved for savers and the desktop module respectively,
 not general app windows. Run `make test-agon-effects` to exercise both modes.
 
 **Display modes:** The standard `GEOBENCH.BIN` supports 320x240 and native
-640x480. Settings saves the resolution and applies it when the desktop has
-no open apps. File Manager, Notepad, Viewer and Quick Preview can resize
+640x480. Settings applies a saved resolution without closing Files windows;
+other open apps defer the switch until they close. File Manager, Notepad,
+Viewer and Quick Preview can resize
 across the workspace. They use 16-bit scanlines; fixed-layout guests keep
 the byte-coordinate ABI. The window manager uses physical bounds for
 hit testing, drag outlines and saving the pixels beneath windows. Test on

@@ -600,15 +600,49 @@ def smoke(card, host):
                 assert config.read_bytes()==b"GBA1\x01\x00\x03\xa7"
                 key("Escape"); time.sleep(.7); launch(); wide_desktop()
                 key("f"); vga_word(36,19,"SD:",True)
-                move_keys("Left",1); move_keys("Up",2); key("space")
+                move_keys("Right",6); move_keys("Down",3); double_click()
+                vga_word(36,19,"SD:/GBENCH",True)
+                tile=(128,32,160,63)
+                before=wait_for(lambda s:label_matches(native(s).crop((0,0,320,240)),
+                                font,124,64,"CALC.APP",blue=True),"missing Calculator tile")
+                icon_tile=native(before).crop(tile)
+                assert len(icon_tile.getcolors())>1, "empty Calculator icon in reference screen"
+                icon=icon_tile.tobytes()
+                key("o"); vga_word(48,27,"SD:",True)
+                move_keys("Right",26); move_keys("Up",1); key("space")
+                vga_word(4,11,"SD:",True)  # maximized second Files window
+                move_keys("Left",34); move_keys("Up",4); key("space")
+                vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
+                move_keys("Right",27); move_keys("Down",14); key("space")
+                vga_word(156,111,"320x240")
+                move_keys("Left",8); move_keys("Down",2); key("space")  # Save
+                # The pointer resets to (16,16), overlapping the title's colon.
+                wait_for(lambda s:label_matches(s,font,4,11,"SD",True)
+                         and label_matches(s,font,40,0,"File")
+                         and close_matches(s,sd,304,11,(320,240)),
+                         "Save did not switch to 320x240 with both Files windows open")
+                assert config.read_bytes()==b"GBA1\x01\x00\x01\xa5"
+                key("Escape"); title("SD:/GBENCH")
+                wait_for(lambda s:s.resize((320,240),Image.Resampling.NEAREST).crop(tile).tobytes()==icon,
+                         "the Files window lost its embedded icon in the new mode")
+                move_keys("Left",2); move_keys("Up",2); key("space"); label(4,10,"Settings")
+                key("s"); label(156,111,"320x240")
+                move_keys("Right",27); move_keys("Down",14); key("space")
+                label(156,111,"640x480"); key("Return")
+                vga_word(36,19,"SD:/GBENCH",True)
+                # Another app keeps its live display until it closes. Files
+                # must not then keep the saved resolution pending.
+                move_keys("Right",16); move_keys("Down",3); double_click()
+                vga_word(100,27,"Calculator",True)
+                move_keys("Left",18); move_keys("Up",5); key("space")
                 vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(68,145,"Applies when apps close")
-                key("Return"); vga_word(36,19,"SD:",True)
-                assert config.read_bytes()==b"GBA1\x01\x00\x01\xa5"
+                key("Return"); vga_word(100,27,"Calculator",True)
+                key("Escape"); title("SD:/GBENCH")
                 key("Escape"); wait_wallpaper()
                 key("Escape"); time.sleep(.7); launch(); wait_wallpaper(); key("Escape")
-                print("Agon resolution: legacy settings, Cancel, live 320->640, relaunch and deferred 640->320 OK")
+                print("Agon resolution: Cancel, live switches with Files, folder restoration and relaunch OK")
                 return
             if os.environ.get("AGON_VGA_ONLY"):
                 launch("gbvga")

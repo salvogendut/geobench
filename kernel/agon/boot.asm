@@ -32,6 +32,8 @@ PREEMPTIVE      equ 0
                 dw pointer_x          ; pointer x in pixels, for drag thresholds
                 assert $ == AG_FULLSCREEN
                 db 0                  ; set while gb_agon_fullscreen holds the screen
+                assert $ == AG_CHANGE_VIDEO
+                jp guest_video        ; workspace has saved its guests and removed all layers
 ; The space before MOS's header holds input_wait's fullscreen gates: the guest
 ; gets every typed key, arrows too, and the hidden pointer stays where it was.
 ; Left types 8 as Backspace does, so it arrives as AG_KEY_LEFT instead.
@@ -107,24 +109,30 @@ fx_ready
                 db LIL
                 ld a,(ix+#27)
                 ld (restore_mode),a   ; restore original MOS mode even after several changes
-                jr enter_video
-change_video    call read_logo        ; no guest windows open; leave old display intact on failure
+                xor a
+                ld (WM_NWIN),a
+                ld (AG_FILEMODE),a
+                call enter_video
+                jr wait_key
+change_video    call read_logo        ; leave old display intact on failure
                 jr z,release_display
                 ld a,(AG_VGA)
                 ld (AG_WANT_VGA),a
                 ld hl,logo_error
                 ld bc,logo_error_end-logo_error
-                jp paint
+                jp vdu
 release_display call AG_FILES+33      ; release old glyphs and icons before resetting VDP
 enter_video     call configure_video
                 call upload_logo
+                ld a,(WM_NWIN)        ; read_logo borrowed the active guest page
+                or a
+                ld a,(#17e6)
+                call nz,AG_SYSTEM+63  ; restore it before fx_call snapshots the page
                 ld hl,16
                 ld (pointer_x),hl
                 ld (pointer_y),hl
                 call input_init
                 xor a
-                ld (AG_FILEMODE),a
-                ld (WM_NWIN),a
                 ld (AG_YBASE),a
                 ld (AG_HHI),a
                 call AG_FILES+36     ; initialise the VDP icon cache
@@ -133,8 +141,7 @@ enter_video     call configure_video
                 ld a,8
                 call fx_call
                 call themed_desktop
-                call AG_SYSTEM       ; initialise preferences and draw the top bar
-                jr wait_key
+                jp AG_SYSTEM         ; draw the top bar in the new mode
 toggle_logo     xor 1
                 ld (visible),a
                 call themed_desktop
@@ -142,7 +149,7 @@ toggle_logo     xor 1
 paint
                 call vdu
 wait_key        call video_pending
-                jp nz,change_video
+                call nz,change_video
                 call AG_WAIT_INPUT
                 cp 27
                 jp z,leave
@@ -191,7 +198,7 @@ open_calc       call read_calc
                 call GB_INIT          ; single-app dispatcher; returns after close
 restore_desktop
                 call video_pending    ; all document windows have now closed
-                jp nz,change_video
+                jr nz,wait_key
                 call themed_desktop
                 ld hl,status_line
                 ld bc,setup_end-status_line
@@ -472,8 +479,6 @@ ist_path        db "/GBENCH/DEFAULT.IST",0
 logo_header     db "GBPC",2,1
                 dw LOGO_W,LOGO_H
                 db 1,26,0,6
-disk_text       db "SD:",0
-clock_text      db "Clock",0
 trash_text      db "Trash",0
 screen_setup    db 22,9
                 db 23,1,0             ; hide text cursor
@@ -526,6 +531,8 @@ icons_loaded    db 0
                 defs AG_WM-$
                 incbin "../../build/agon/window.bin"
                 include "video.asm"
+disk_text       db "SD:",0
+clock_text      db "Clock",0
 logo_path       db "/PICS/LOGO.PIC",0
 fx_path         db "/GBENCH/DESKFX.MOD",0
 error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10
@@ -559,7 +566,7 @@ drop_end
                 assert AG_SYSTEM+system_end-system_image <= #e700
                 assert AG_FILES+files_end-files_image <= #a000
                 assert #2000+IST_SIZE <= #3500 ; document path and MOS FILINFO follow
-picture         equ #4000            ; used only before or between guest lifetimes
+picture         equ #4000            ; live guests must be in their backing slots before read_logo
 row_buf         equ picture+PIC_SIZE+1
                 assert GB_KERNEL+runtime_end-runtime_image <= AG_FILES
                 assert row_buf+LOGO_W <= GB_KERNEL

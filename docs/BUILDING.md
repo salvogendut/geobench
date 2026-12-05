@@ -287,8 +287,11 @@ to the same directory. Double-click **..** to go up; **Esc** or the window's
 
 **Choosing a resolution:** copy the contents of `QA/AGON/CARD/` to the SD
 card and run `geobench` at MOS. In Settings, click **Resolution**, then
-**Save**. The desktop switches immediately if no apps are open; otherwise
-the change waits until the last app window closes. The same launcher uses
+**Save**. The desktop switches immediately when only Files windows are open
+or the desktop is empty. Files keeps its folders and view settings; windows
+that would extend off the smaller desktop are moved or shrunk to fit.
+If another app is open, the change waits until it closes; Files can stay
+open. The same launcher uses
 the saved choice next time. If the VDP cannot confirm 640x480 at 16 colours,
 GEOBENCH falls back to 320x240. **Cancel** changes neither the screen nor the SD.
 The optional `gbvga` launcher (`make run-agon-vga`, or `build/agon-vga-sd/`

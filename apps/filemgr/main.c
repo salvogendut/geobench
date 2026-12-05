@@ -1706,6 +1706,7 @@ static void fm_frame(void)
         static const char *const actions[]={"New window","New folder","Rename","Copy","Paste","Quick preview"};
         static const char *const layouts[]={"Icons","List"};
         unsigned char k=gb_getkey(),sel;
+        if(k==250) { appicon_pal[0]=0; return; } /* mode reset: invalidate opaque VDP pens */
         if(k>=251) {    /* 252: this folder changed; 251: a copy or delete elsewhere */
             if(k==252) { build_list(); nsel=dc_timer=0; clamp_top(); }
             free_known=gb_agon_free.known; free_kib=gb_agon_free.kib; win_title(); return;

@@ -376,7 +376,7 @@ static void settings(void) {
     button(X+2,Y+89,14,"Preview"); button(X+19,Y+89,11,"Save"); button(X+33,Y+89,14,"Cancel");
     if(FX.error==1) gb_textbw(X+2,Y+108,"Cannot write AGON.CFG");
     else if(FX.error) gb_textbw(X+2,Y+108,"Save keeps the defaults");
-    else if((A.basic.flags>>1)!=ag_vga && *(u8 *)0x1350) gb_textbw(X+2,Y+108,"Applies when apps close");
+    else if((A.basic.flags>>1)!=ag_vga && FX.video_blockers) gb_textbw(X+2,Y+108,"Applies when apps close");
     button(X+2,Y+122,16,FX.tab==0?"Appearance":FX.tab==1?"More...":FX.tab==2?"Colours":"General");
     if(options()) button(X+19,Y+122,12,"Options");
     button(X+33,Y+122,14,"Defaults");

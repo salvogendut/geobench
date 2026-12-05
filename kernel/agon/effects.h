@@ -12,6 +12,7 @@ typedef struct {
     Appearance saved, edit;
     fxbyte tab, repaint, saver_running, error, current, previewing;
     char path[32];
+    fxbyte video_blockers; /* open guests other than Files */
 } FxState;
 #define FX (*(FxState *)0x1e20)
 #define ART_BYTES (8+4)

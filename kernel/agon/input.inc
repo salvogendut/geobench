@@ -5,6 +5,7 @@ AG_POLL_HELD  equ 9                  ; inner drag poll, never consumes keys
 AG_LOAD_PREVIEW equ 12               ; load the associated preview guest
 AG_POINTER_PX equ #18                ; word: address of the pointer's x in pixels
 AG_FULLSCREEN equ #1a                ; byte: bit 0 while a guest holds the screen, bit 1 text
+AG_CHANGE_VIDEO equ #1b              ; requires all old-mode window layers removed
 AG_KEY_LEFT   equ #88                ; fullscreen Left, apart from Backspace (8)
 AG_FILES      equ #8800              ; resident MOS adapter jump table
 AG_FILEMODE   equ #17ef              ; 0 Calculator, 1 File Manager, 2 picture preview
@@ -26,7 +27,7 @@ AG_KEY_OFF    equ AG_SYSTEM+152     ; exit to MOS: clear the vector, then AG_PRO
 AG_NOW        equ #17e8             ; low word of the MOS centisecond counter
 AG_MOTION     equ #17ea             ; pointer activity serial, including fine nudges
 AG_VGA        equ #17eb
-AG_WANT_VGA   equ #17e3             ; saved choice; applied only at the bare desktop
+AG_WANT_VGA   equ #17e3             ; saved choice; non-Files guests defer the switch
 AG_HHI        equ #17e7
 AG_YBASE      equ #17ec
 AG_MOUSE_Y    equ #17ed             ; physical sprite Y, independent of the guest ABI
