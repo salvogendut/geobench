@@ -13,7 +13,8 @@ and reports it.
 
 ICONED, in /APPED: opened from an icon set there, it refuses an app whose
 directory is cut short and a 66-byte headerless app (a cursor's size), and
-keeps the set. File > Open edits a copy of
+keeps the set. A cursor whose artwork spells GBAP opens, saves exactly and
+reopens, and one whose bytes start like an icon set opens as a cursor. File > Open edits a copy of
 FORMREF. A portable pixel and two 16-colour pixels (Next) are kept
 across Prev, and Save writes exactly those bits. The Files window behind,
 at that folder, then shows the new icon, and the app still launches. A
@@ -63,6 +64,12 @@ def content(path):
         return path.read_bytes()
     except FileNotFoundError:
         return None
+
+
+def cursor_pen(data, x, y):
+    """Agon cursor: hotspot, then outline and fill planes, left 8 columns first."""
+    at, bit = (0 if x < 8 else 16) + y, 0x80 >> (x & 7)
+    return 1 if data[2 + at] & bit else 3 if data[34 + at] & bit else 0
 
 
 def set_codec7(data, off, x, y, pen):
@@ -274,14 +281,15 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             pick(name)
             word(12, 17 + ybase[0], name, True)
 
-        def canvas(pen_at, pens, what):
+        def canvas(pen_at, pens, what, size=32):
             park()
             ox, oy = CANVAS[0], CANVAS[1] + ybase[0]
-            px, py = PREVIEW[0], PREVIEW[1] + ybase[0]
+            px = PREVIEW[0] + (8 - size // 4) // 2 * 4                # centred in 8 x 32
+            py = PREVIEW[1] + (32 - size) // 2 + ybase[0]
             def check(s):
                 im = native(s)
-                for cy in range(32):
-                    for cx in range(32):
+                for cy in range(size):
+                    for cx in range(size):
                         want = pens[pen_at(cx, cy)]
                         if im.getpixel((px + cx, py + cy)) != want:
                             return False
@@ -332,6 +340,12 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         def codec7_of(data, off):
             return lambda x, y: codec7_pen(data[off:off + 512], x, y)
 
+        def stored(path, data, what):
+            """path holds data, and the save's temp and backup are gone."""
+            wait(lambda _: content(path) == data
+                 and not [p for p in apped.iterdir() if p.name.startswith("GBICON")],
+                 f"{command}: {what}")
+
         def editor_pixels():
             park()
             time.sleep(.5)
@@ -350,6 +364,31 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             word(12, 17, "AICONS.IST", True)
             assert editor_pixels() == set_pixels, f"{command}: refusing {name} changed the editor"
             (apped / name).unlink()
+
+        # A cursor is all artwork after its hotspot: GBAP in the outline plane
+        # (rows 1-4) is pixels. It opens, saves exactly and reopens.
+        sig = bytearray(66)
+        sig[3:7] = b"GBAP"
+        sigptr = apped / "SIGPTR.SPR"
+        sigptr.write_bytes(bytes(sig))
+        open_doc("SIGPTR.SPR")
+        canvas(lambda x, y: cursor_pen(sig, x, y), PENS, "GBAP-pattern cursor", 16)
+        pen4(3)
+        click(CANVAS[0] + 4 * 15 + 1, CANVAS[1] + 4 * 15 + 1)      # fill at (15,15)
+        sig[34 + 16 + 15] |= 0x01
+        menu(3)
+        stored(sigptr, bytes(sig), "the GBAP-pattern cursor did not save exactly")
+        open_doc("AICONS.IST")
+        open_doc("SIGPTR.SPR")
+        canvas(lambda x, y: cursor_pen(sig, x, y), PENS, "reopened GBAP-pattern cursor", 16)
+        sigptr.unlink()
+        # Bytes that start like an icon set still open as a cursor.
+        gbis = bytearray(66)
+        gbis[0:6] = b"GBIS\x02\x01"
+        (apped / "GBISPTR.SPR").write_bytes(bytes(gbis))
+        open_doc("GBISPTR.SPR")
+        canvas(lambda x, y: cursor_pen(gbis, x, y), PENS, "GBIS-pattern cursor", 16)
+        (apped / "GBISPTR.SPR").unlink()
 
         open_doc("FORMREF.APP")
         canvas(portable_of(formref, 32), PENS, "portable icon on open")
@@ -374,11 +413,6 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         menu(3)
         target = apped / "FORMREF.APP"
 
-        def stored(path, data, what):
-            """path holds data, and the save's temp and backup are gone."""
-            wait(lambda _: content(path) == data
-                 and not [p for p in apped.iterdir() if p.name.startswith("GBICON")],
-                 f"{command}: {what}")
 
         stored(target, bytes(expect), "Save did not write exactly the three pixels")
         saved = bytes(expect)

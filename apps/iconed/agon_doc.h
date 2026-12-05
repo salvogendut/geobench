@@ -98,11 +98,11 @@ static char ie_type(void)
     return dot && !strchr(dot, '/') ? (char)(dot[1] & 0xDF) : 0;
 }
 
-/* The extension decides what the content must be, since sniff() goes by the
- * content alone: an .APP needs a portable icon that passes lib/gb/gbap.h's
- * checks against the whole file, an .SPR is a 66-byte Agon cursor, and an
- * .IST a whole GBIS v2 set (every directory entry inside the file and after
- * the directory). Reads only the current half. */
+/* The extension decides what the content must be: an .APP needs a portable
+ * icon that passes lib/gb/gbap.h's checks against the whole file, an .SPR is
+ * any 66 bytes (all artwork after the hotspot, so never checked for
+ * signatures), and an .IST a whole GBIS v2 set (every directory entry inside
+ * the file and after the directory). Reads only the current half. */
 static unsigned char ie_valid(unsigned int len)
 {
     unsigned char n, k, *e;
@@ -110,9 +110,7 @@ static unsigned char ie_valid(unsigned int len)
     char type = ie_type();
     doc_read(0, len < BUFSZ ? len : BUFSZ);
     if (type == 'A') return (unsigned char)(gbap_bitmap(buf, len, 0) != 0);
-    if (type == 'S')         /* neither a set nor an app, which sniff() tries first */
-        return (unsigned char)(len == CURSOR_LEN && memcmp(buf, "GBIS\2", 5)
-                               && memcmp(buf + 3, "GBAP", 4));
+    if (type == 'S') return (unsigned char)(len == CURSOR_LEN);
     if (len < 16 || memcmp(buf, "GBIS\2", 5)) return 0;
     n = buf[5];
     first = 16 + 4 * (unsigned int)n;
@@ -130,6 +128,7 @@ static unsigned char ie_valid(unsigned int len)
 /* ---- Open ----------------------------------------------------------------------- */
 
 static void sniff(void);
+static void decode_cursor(void);
 
 static unsigned char ie_load(void)
 {
@@ -151,7 +150,10 @@ static unsigned char ie_load(void)
     if (off != len || !ie_valid(len)) { doc_half ^= 1; goto bad; }
     filelen = len;
     strcpy(gb_agon_path(), ie_path);            /* commit the new document */
-    sniff();
+    if (ie_type() == 'S') {                     /* sniff() would read its artwork as a set */
+        mode = M_CURSOR; count = 1; idx = 0;
+        decode_cursor();
+    } else sniff();
     return 1;
 bad:
     gb_alert("Cannot open: not an icon", "set, cursor or icon app");

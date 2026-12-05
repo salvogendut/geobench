@@ -196,7 +196,7 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    `make test-agon`, runs the real loader on the host against every
    catalogued guest and the CPC and MSX builds. ICONED opens and saves apps
    through File > Open, with a 16-pen palette for a codec-7 icon. Its data
-   moved from #7000 to #7200 for the extra code; 172 bytes of code space are
+   moved from #7000 to #7200 for the extra code; 186 bytes of code space are
    left. Testing this showed that, since the ICONED port (c02408c), Files
    ran an app the loader refused: allowing class 11 had turned the launch
    check into `kind>7 && kind<10`, which lets the loader's 255 through, so a
@@ -225,15 +225,19 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    exists"); before, it replaced Mahjong with an edited FORMREF and kept no
    backup. Save to the open file is unchanged. Open now goes by the
    picked file's extension: an `.APP` needs a portable icon that passes
-   `gbap.h`, an `.SPR` is a 66-byte cursor and an `.IST` a GBIS v2 set.
-   Before, a 66-byte headerless `.APP` opened as a cursor. A refused Open
+   `gbap.h`, an `.SPR` is any 66 bytes and an `.IST` a GBIS v2 set.
+   Before, a 66-byte headerless `.APP` opened as a cursor. A cursor is all
+   artwork after its hotspot, so an `.SPR` is never checked for "GBAP" or
+   "GBIS" and always opens as a cursor; a first version of this fix refused
+   a cursor whose outline spelled GBAP after saving it. A refused Open
    keeps the current document. `lib/gb/gbap.h` is now a dependency of
    ICONED in the Makefile and, for every app that includes it, in
    `tools/build_capp.sh`'s cache, which otherwise reported Files up to date
    after the header changed. `make test-agon-appicon` refuses a 66-byte
    headerless app at Open, with the editor's pixels unchanged, and Save As
-   FORMREF as MAHJONG, with both files unchanged; removing either fix
-   fails it.
+   FORMREF as MAHJONG, with both files unchanged. It saves and reopens a
+   cursor whose outline spells GBAP, and opens one whose bytes start like a
+   set as a cursor. Removing any of these fixes fails it.
    Known, not changed here: deselecting an icon-view cell in Files erases
    part of its label's first character. `sel_frame` erases the frame with
    pen 0, and its 4-pixel column covers the label (shared Files code,
