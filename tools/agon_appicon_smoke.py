@@ -12,13 +12,15 @@ refuses (cut short here, and later the CPC build in /APPED) opens nothing
 and reports it.
 
 ICONED, in /APPED: opened from an icon set there, it refuses an app whose
-directory is cut short and keeps the set. File > Open edits a copy of
+directory is cut short and a 66-byte headerless app (a cursor's size), and
+keeps the set. File > Open edits a copy of
 FORMREF. A portable pixel and two 16-colour pixels (Next) are kept
 across Prev, and Save writes exactly those bits. The Files window behind,
 at that folder, then shows the new icon, and the app still launches. A
 save that cannot create its temp file leaves the file and the other save's
 temp as they were; Cancel keeps the editor, Don't Save leaves the file,
-and the app launches again. Save As keeps .APP and that copy launches. A
+and the app launches again. Save As over another app is refused and leaves both files as they were;
+Save As to a new name keeps .APP and that copy launches. A
 13,528-byte Mahjong copy is saved whole with one pixel changed, and
 launches. At 640x480 the 16-colour canvas is also painted below line 255."""
 import os
@@ -330,15 +332,24 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         def codec7_of(data, off):
             return lambda x, y: codec7_pen(data[off:off + 512], x, y)
 
-        baddir = apped / "BADDIR.APP"
-        baddir.write_bytes(formref[:24])                        # directory cut short
-        menu(2)
-        word(56, 41, "Open file")
-        pick("BADDIR.APP")
-        word(96, 86, "Cannot open: not an icon")
-        key("space")
-        word(12, 17, "AICONS.IST", True)
-        baddir.unlink()
+        def editor_pixels():
+            park()
+            time.sleep(.5)
+            box = (CANVAS[0], CANVAS[1] + ybase[0], PREVIEW[0] + 32, PREVIEW[1] + 32 + ybase[0])
+            return native(screen()).crop(box).tobytes()
+
+        set_pixels = editor_pixels()
+        for name, data in (("BADDIR.APP", formref[:24]),               # directory cut short
+                           ("TINY.APP", (gb / "POINTER.SPR").read_bytes())):  # cursor-sized
+            (apped / name).write_bytes(data)
+            menu(2)
+            word(56, 41, "Open file")
+            pick(name)
+            word(96, 86, "Cannot open: not an icon")
+            key("space")
+            word(12, 17, "AICONS.IST", True)
+            assert editor_pixels() == set_pixels, f"{command}: refusing {name} changed the editor"
+            (apped / name).unlink()
 
         open_doc("FORMREF.APP")
         canvas(portable_of(formref, 32), PENS, "portable icon on open")
@@ -418,16 +429,28 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(36, 19, "SD:/APPED", True)
 
-        # Save As keeps .APP; the copy is byte-identical and launches.
+        # Save As over another app is refused: it would replace that app's code.
         enter("AICONS.IST")
         word(12, 17, "AICONS.IST", True)
         open_doc("FORMREF.APP")
-        menu(4)
-        word(56, 41, "Save in folder")
-        key("Return")
-        word(80, 85, "Save as:")
-        run("xdotool", "type", "--delay", "100", "edited")
-        key("Return")
+
+        def save_as(name):
+            menu(4)
+            word(56, 41, "Save in folder")
+            key("Return")
+            word(80, 85, "Save as:")
+            run("xdotool", "type", "--delay", "100", name)
+            key("Return")
+
+        save_as("mahjong")
+        word(96, 86, "Not saved: that app exists,")
+        key("space")
+        word(12, 17, "FORMREF.APP", True)
+        assert target.read_bytes() == saved and (apped / "MAHJONG.APP").read_bytes() == mahjong
+        assert not [p for p in apped.iterdir() if p.name.startswith("GBICON")]
+
+        # Save As to a new name keeps .APP; the copy is byte-identical and launches.
+        save_as("edited")
         word(12, 17, "EDITED.APP", True)
         stored(apped / "EDITED.APP", saved, "Save As did not write EDITED.APP")
         assert target.read_bytes() == saved
@@ -486,7 +509,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         print(f"Agon APP icons {w}x{h}: Files shows 16-colour, portable and generic icons in "
               "both views and opens no app the loader refuses; ICONED saves portable and 16-colour pixels exactly, Files relists, "
               "and edited apps launch; a failed save, Cancel and Don't Save keep the file; "
-              "Save As keeps .APP; Mahjong saved whole"
+              "headerless and cut-short apps don't open; Save As refuses another app and "
+              "keeps .APP; Mahjong saved whole"
               + (", 16-colour canvas below line 255" if w == 640 else ""), flush=True)
     for folder in (sd / "ICONS7", sd / "APPED"):
         for p in folder.iterdir():

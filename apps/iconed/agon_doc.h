@@ -90,17 +90,30 @@ static void doc_xfer(unsigned char *at, unsigned int off, unsigned int len,
 
 /* ---- validation --------------------------------------------------------------- */
 
-/* A whole GBIS v2 set (every directory entry inside the file and after the
- * directory), an app whose portable icon passes lib/gb/gbap.h's checks
- * against the whole file, or a 66-byte Agon cursor. Reads only the current
- * half. */
+/* The picked file's type, from its extension: 'A'pp, 'S'pr or 'I'st (the
+ * picker offers nothing else). */
+static char ie_type(void)
+{
+    const char *dot = strrchr(ie_path, '.');
+    return dot && !strchr(dot, '/') ? (char)(dot[1] & 0xDF) : 0;
+}
+
+/* The extension decides what the content must be, since sniff() goes by the
+ * content alone: an .APP needs a portable icon that passes lib/gb/gbap.h's
+ * checks against the whole file, an .SPR is a 66-byte Agon cursor, and an
+ * .IST a whole GBIS v2 set (every directory entry inside the file and after
+ * the directory). Reads only the current half. */
 static unsigned char ie_valid(unsigned int len)
 {
     unsigned char n, k, *e;
     unsigned int first, off;
+    char type = ie_type();
     doc_read(0, len < BUFSZ ? len : BUFSZ);
-    if (len >= 16 && !memcmp(buf + 3, "GBAP", 4)) return (unsigned char)(gbap_bitmap(buf, len, 0) != 0);
-    if (len < 16 || memcmp(buf, "GBIS\2", 5)) return (unsigned char)(len == CURSOR_LEN);
+    if (type == 'A') return (unsigned char)(gbap_bitmap(buf, len, 0) != 0);
+    if (type == 'S')         /* neither a set nor an app, which sniff() tries first */
+        return (unsigned char)(len == CURSOR_LEN && memcmp(buf, "GBIS\2", 5)
+                               && memcmp(buf + 3, "GBAP", 4));
+    if (len < 16 || memcmp(buf, "GBIS\2", 5)) return 0;
     n = buf[5];
     first = 16 + 4 * (unsigned int)n;
     if (!n || n > 32 || len < first) return 0;
@@ -153,6 +166,7 @@ static unsigned char same_path(const char *a, const char *b)
     do {
         x = (unsigned char)*a++; y = (unsigned char)*b++;
         if (x >= 'a' && x <= 'z') x -= 32;
+        if (y >= 'a' && y <= 'z') y -= 32;
         if (x != y) return 0;
     } while (x);
     return 1;
@@ -203,6 +217,11 @@ static unsigned char ie_store(void)
     if (!sibling(ie_temp, "GBICON.TMP")) goto bad;
     exists = (unsigned char)!gb_sd_stat(buf, ie_path);
     if (exists && (buf[8] & 16)) goto bad;      /* a folder has that name */
+    /* An app is saved whole, code included: Save As must not replace another. */
+    if (exists && mode == M_APP && !same_path(ie_path, gb_agon_path())) {
+        gb_alert("Not saved: that app exists,", "choose a new name");
+        return 0;
+    }
     h = gb_sd_create(ie_temp);
     if (!h) goto bad;                            /* never remove another save's temp */
     for (off = 0; off < filelen; off += n) {

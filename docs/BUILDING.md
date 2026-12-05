@@ -419,7 +419,8 @@ offers sixteen pens: the desktop's four and twelve palette colours (orange
 and lime show as olive, and pink, grey and mint as silver, as in Files).
 Save rewrites only the icon bitmaps, so the app still launches. A failed
 save leaves the file as it was, but a successful one replaces it, so try
-edits on a copy first. Files shows the new icon once the save completes. Run
+edits on a copy first. Save As won't replace a different app that already
+exists; choose a new name. Files shows the new icon once the save completes. Run
 `make test-agon-iconed` (same host options as `test-agon`) to check both
 display modes on a scratch card, and `make test-agon-appicon` for app
 icons in Files and ICONED.

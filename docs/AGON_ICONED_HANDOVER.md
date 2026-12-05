@@ -151,7 +151,11 @@ Step 5 is done on `port/agonlight2-app-icons16` (package 6 in
   An app must pass the same checks as in Files, so a truncated directory,
   invalid ranges or a missing header are refused. Save writes the whole
   file, changing only the re-encoded bitmaps, through the existing temp,
-  verify and publish path, then notifies Files. Save As keeps `.APP`.
+  verify and publish path, then notifies Files. Save As keeps `.APP` and
+  refuses to replace an existing app other than the open one, since the
+  whole file, code included, would be written. Open checks the content
+  against the picked extension (`.APP`, `.SPR` or `.IST`), so a small
+  headerless app can't open as a cursor.
 - Files no longer runs an app the loader refuses. The class-11 change in
   `workspace.c` had let the loader's 255 through, so any uncatalogued APP
   double-clicked in Files was started.

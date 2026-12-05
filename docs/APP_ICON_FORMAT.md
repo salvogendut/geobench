@@ -101,8 +101,9 @@ desktop pens and pens 4..15 become the nearest of its 16 palette colours
 olive, and pink, grey and mint as silver.
 
 ICONED on Agon opens and saves apps through File > Open, Save and Save As
-(which keeps `.APP`), editing the first two resources that pass
-`lib/gb/gbap.h`, including a 16-colour one. Double-clicking an app in Files
+(which keeps `.APP` and won't replace another existing app), editing the
+first two resources that pass `lib/gb/gbap.h`, including a 16-colour one.
+An `.APP` without such a portable icon is refused. Double-clicking an app in Files
 still launches it. Every other byte of the file is saved unchanged.
 
 An edited app still launches because the Agon catalogue (`AGON.CAT`
