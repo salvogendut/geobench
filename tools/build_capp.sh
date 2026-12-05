@@ -136,6 +136,8 @@ if [ "$TASK_ROOT_FLAG" = "1" ] && [ ! -s "$TASK_RUNTIME_RAW" ]; then
 fi
 
 deps=("$0" "tools/build_cache.sh" "tools/check_app_layout.py" "$GB/crt0.s" "$GBLIB_SRC" "$GB/gb.h")
+# Files and ICONED must ship the same APP reader.
+if grep -Rqs '"gbap.h"' "$APP"; then deps+=("$GB/gbap.h"); fi
 case " $ALL_APPDEFS " in
     *" -DGB_AGON "*)
         deps+=("$GB/gbagon.h")

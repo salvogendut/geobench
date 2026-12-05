@@ -57,7 +57,7 @@ $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefi
 	cp build/agon/SHELL.APP $@
 
 # Class 11: documents live in this slot's private RAM (apps/iconed/agon_doc.h).
-$(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gbwidgets.c lib/gb/gblib.s lib/gb/crt0.s
+$(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm lib/gb/gbap.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gbwidgets.c lib/gb/gblib.s lib/gb/crt0.s
 	APP_ICON=apps/iconed/icon.asm APPDEFS='-DGB_AGON -DGBDOC_OWNED_IO' APP_CFLAGS='--max-allocs-per-node 100000' DATA_LOC=0x7200 GBWIN=0 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/iconed build/agon/ICONED.APP
 	mkdir -p $(@D)
 	cp build/agon/ICONED.APP $@
