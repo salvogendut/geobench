@@ -1,10 +1,10 @@
 # Agon handover: SNDTEST and desktop gaps
 
-**Start with SNDTEST.** It is the only new application requested. The remaining
-work is to finish workflows in apps already on the Agon card. Start from the
-latest `port/agonlight2`; the reviewed baseline is `9155a99` (Viewer fit, #512).
-Do not take on networking or Browser (including offline browsing), BASIC,
-Paint, or Disk Utility. No network adapter or second storage device is required.
+**Integration status:** All six packages below are implemented. The board
+tester also confirmed that saving a resolution change works with Files open.
+The package notes distinguish emulator coverage from recorded board tests.
+Networking, Browser (including offline browsing), BASIC, Paint and Disk Utility
+were explicitly outside the scope of this port.
 
 ## Work packages
 
@@ -179,8 +179,8 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** verify both icon views and fallback. On a disposable app copy,
    edit, save, reopen and launch; failed or cancelled saves must leave the
    original launchable. Rerun `make test-agon-iconed` for IST/SPR regressions.
-   **Status:** emulator-verified on `port/agonlight2-app-icons16`; board test
-   pending. Step 1: Files shows FORMREF's 16-colour icon in both views. It
+   **Status:** emulator-verified on `port/agonlight2-app-icons16` and accepted
+   after board testing. Step 1: Files shows FORMREF's 16-colour icon in both views. It
    streams a codec-7 resource at or after byte 288 from the open file, so
    the 288-byte read and Files' code size are unchanged. Pens 4..15 map to
    the nearest of mode 9's 16 colours (`lib/gb/gbagon.h`,

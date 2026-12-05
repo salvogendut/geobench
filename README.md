@@ -66,10 +66,19 @@ the CPC (Albireo/M4 card + AMSDOS floppy), the [MSX2](docs/MSX2.md)
 (8256/8512 — boots standalone from its own boot sector, CGA2 colour in the
 1985 emulator).
 
+The [AgonLight2 port](docs/BUILDING.md#experimental-agonlight2-target) runs
+under MOS and supports 320x240 and 640x480. It is an opt-in build target.
+
 ## Quick start
 
 The ready-to-run media is committed under `QA/` — no build needed. Copy it to real
 hardware, or use the disk images in an emulator.
+
+### AgonLight2
+
+Copy the contents of [`QA/AGON/CARD/`](QA/AGON/CARD) to the root of the SD
+card and run `geobench` at the MOS prompt. Choose **Settings > Resolution**
+to switch display modes.
 
 ### Amstrad CPC
 
