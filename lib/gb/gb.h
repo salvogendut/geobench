@@ -23,7 +23,11 @@
 #define GB_XPIX  360
 #else
 #define GB_COLS  80
+#ifdef GB_AGON
+#define GB_LINES 240
+#else
 #define GB_LINES 200
+#endif
 #define GB_XPIX  320
 #endif
 #endif
@@ -114,7 +118,12 @@ void gb_button(unsigned char x, unsigned char y, unsigned char w, unsigned char 
                const char *label, unsigned char flags);
 void gb_field(unsigned char x, unsigned char y, unsigned char w, unsigned char h,
               const char *text, unsigned char flags);
-void gb_vscroll(unsigned char x, unsigned char y, unsigned char w, unsigned char h,
+#ifdef GB_AGON
+typedef unsigned int gb_scan_t;
+#else
+typedef unsigned char gb_scan_t;
+#endif
+void gb_vscroll(unsigned char x, gb_scan_t y, unsigned char w, gb_scan_t h,
                 unsigned char pos, unsigned char total, unsigned char page,
                 unsigned char flags);
 unsigned char gb_widget_hit(unsigned char x, unsigned char y,
@@ -123,20 +132,20 @@ unsigned char gb_widget_hit(unsigned char x, unsigned char y,
 #define gb_button_hit(x, y, w, h, mx, my, flags) \
     ((unsigned char)(!((flags) & GB_WIDGET_DISABLED) && \
      gb_widget_hit((x), (y), (w), (h), (mx), (my))))
-unsigned char gb_vscroll_hit(unsigned char x, unsigned char y,
-                             unsigned char w, unsigned char h,
+unsigned char gb_vscroll_hit(unsigned char x, gb_scan_t y,
+                             unsigned char w, gb_scan_t h,
                              unsigned char pos, unsigned char total,
                              unsigned char page, unsigned char mx,
-                             unsigned char my, unsigned char flags);
-void gb_vscroll16(unsigned char x, unsigned char y,
+                             gb_scan_t my, unsigned char flags);
+void gb_vscroll16(unsigned char x, gb_scan_t y,
+                  unsigned char w, gb_scan_t h,
+                  unsigned int pos, unsigned int total, unsigned int page);
+void gb_hscroll16(unsigned char x, gb_scan_t y,
                   unsigned char w, unsigned char h,
                   unsigned int pos, unsigned int total, unsigned int page);
-void gb_hscroll16(unsigned char x, unsigned char y,
-                  unsigned char w, unsigned char h,
-                  unsigned int pos, unsigned int total, unsigned int page);
-unsigned int gb_vscroll16_value(unsigned char y, unsigned char h,
+unsigned int gb_vscroll16_value(gb_scan_t y, gb_scan_t h,
                                 unsigned int total, unsigned int page,
-                                unsigned char my);
+                                gb_scan_t my);
 unsigned int gb_hscroll16_value(unsigned char x, unsigned char w,
                                 unsigned int total, unsigned int page,
                                 unsigned char mx);
@@ -238,7 +247,11 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
  * SOUND=1 links the target backend into this application only. It adds no
  * resident-kernel code or ABI entry. CPC/MSX use PSG channel A. PCW probes for
  * the DK'tronics AY and falls back to its fixed 3.75 kHz beeper when absent.
- * Apps own duration and call gb_sound_stop() from frame/close handlers.
+ * Agon uses VDP audio channel 0 (square tone, simple noise without a rate).
+ * Apps own duration and call gb_sound_stop() from frame/close handlers. An
+ * Agon guest gets no frames while another window has focus, so there each
+ * tone or noise also stops by itself after GB_SOUND_AGON_MS; a new call
+ * replaces the current sound.
  *
  * Notes cover C3..B6 as a zero-based chromatic index. Build them from a pitch
  * and octave with GB_SOUND_NOTE(), or use the common aliases below. */
@@ -261,6 +274,7 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
 #define GB_NOTE_C5 GB_SOUND_NOTE(GB_PITCH_C, 5)
 #define GB_NOTE_C6 GB_SOUND_NOTE(GB_PITCH_C, 6)
 #define GB_SOUND_VOLUME_MAX 15
+#define GB_SOUND_AGON_MS    1000
 #define GB_SOUND_CAP_PITCH  0x01
 #define GB_SOUND_CAP_NOISE  0x02
 #define GB_SOUND_CAP_VOLUME 0x04
@@ -268,6 +282,12 @@ unsigned char gb_form_modal_run(const gb_form_modal_t *modal);
     (GB_SOUND_CAP_PITCH | GB_SOUND_CAP_NOISE | GB_SOUND_CAP_VOLUME)
 
 unsigned char gb_sound_caps(void);
+#ifdef GB_AGON
+/* All 32 bits of the MOS clock (sysvar_time). It adds 2 per vertical blank,
+ * 120 a second in the 60 Hz modes, so it wraps after 414 days; its low word
+ * alone wraps every nine minutes. Time sounds against GB_SOUND_AGON_MS. */
+unsigned long gb_sound_clock(void);
+#endif
 void gb_sound_tone(unsigned char note, unsigned char volume);
 void gb_sound_noise(unsigned char period, unsigned char volume);
 void gb_sound_stop(void);
@@ -429,6 +449,16 @@ typedef struct {
     const char *const *view_items;
     void         (*on_view)(unsigned char item);
     unsigned char flags;
+#ifdef GB_AGON
+    unsigned char (*validate)(const void *,unsigned int); /* before committing Open */
+#ifdef GBDOC_OWNED_IO
+    /* The app reads (save=0) or writes (save=1) the whole document itself,
+     * from gb_agon_doc_path(save); returns 1 when committed. Open restores
+     * the previous name on failure; Save marks the document clean only on
+     * success. buf is not filled or written by the framework. */
+    unsigned char (*io)(unsigned char save);
+#endif
+#endif
 } gb_doc_t;
 #define GB_DOC_LOAD_NOCONFIRM 0x01
 #define GB_DOC_OPEN_OWNS_LOAD 0x02
@@ -564,7 +594,11 @@ void gb_wm_setpos(unsigned char x, unsigned char y);  /* move our hit rect (drag
  * which keeps the top-left fixed and pulls the bottom-right corner. After the drag,
  * call gb_wm_setsize so click-to-focus + the restack use the new size, then redraw.
  * Apps reflow content to win_w/win_h; fixed-layout apps (e.g. ICONED) skip it. */
+#ifdef GB_AGON
+#define GRIP_W 3          /* VDP frames use a full column on each side */
+#else
 #define GRIP_W 2          /* grip size: 2 bytes (8px) x 6px */
+#endif
 #define GRIP_H 6
 void gb_wm_setsize(unsigned char w, unsigned char h);
 void gb_draw_grip(unsigned char x, unsigned char y, unsigned char w, unsigned char h);

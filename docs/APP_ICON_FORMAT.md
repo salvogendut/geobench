@@ -88,6 +88,34 @@ therefore sufficient to opt an application into a native 16-colour icon. CPC
 and PCW continue to embed only the canonical fallback unless `APP_ICON16` is
 passed explicitly.
 
+## Agon
+
+Files on Agon shows the 16-colour icon of a dual v2 app in both views. It
+reads the first 288 bytes, so the portable icon must start at byte 32 (as
+`build_capp.sh` writes it), and then streams a codec-7 icon that starts at
+or after byte 288. If that resource is absent or invalid, or the file ends
+before its offset, Files shows the portable icon; if the file ends at its
+offset or inside it, the generic icon. The desktop runs in a 16-colour VDP mode: pens 0..3 are the
+desktop pens and pens 4..15 become the nearest of its 16 palette colours
+(`GB_AGON_PEN16_*` in `lib/gb/gbagon.h`). Orange and lime both show as
+olive, and pink, grey and mint as silver.
+
+ICONED on Agon opens and saves apps through File > Open, Save and Save As
+(which keeps `.APP` and won't replace another existing app), editing the
+first two resources that pass `lib/gb/gbap.h`, including a 16-colour one.
+An `.APP` without such a portable icon is refused. Double-clicking an app in Files
+still launches it. Every other byte of the file is saved unchanged.
+
+An edited app still launches because the Agon catalogue (`AGON.CAT`
+version 2) identifies a guest by its size and the CRC of its bytes outside
+its icon bitmaps: from the end of the directory to the end of the preamble
+(bytes 16..271 for v1). The loader takes that range from the file's own
+header but never starts it inside the header, so the header stays in the
+CRC and only a file whose header equals the catalogued one can match.
+`tools/agon_catalog.py` accepts a header only if its validated resources
+fill exactly that range. Code, the jump and the length are identified as
+before, so a truncated, longer, or other target's file is still refused.
+
 ## Resident-set impact
 
 A portable APP header costs 272 bytes. Removing one 32x32 icon from an IST

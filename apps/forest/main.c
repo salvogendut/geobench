@@ -6,7 +6,9 @@
  * into a sin table. A fresh stand of trees is grown every few seconds. */
 #include "gb.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_BORDER (*(volatile unsigned char *)0x1230)
 #define KCFG_INK(p) (((volatile unsigned char *)0x122C)[(p)])
 
@@ -22,7 +24,7 @@
 #define FOREST_GROW  1
 #define FOREST_HOLD  2
 
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON_SAVER)
 #define MSX_SCRMOD (*(volatile unsigned char *)0xFCAF)
 #define BLOSSOM_SET   0
 #define BLOSSOM_TREE  1
@@ -124,6 +126,11 @@ static void draw_branch(int x0, int y0, int x1, int y1, int ang,
 static void plot_dot(int x, int y, unsigned char ink) { draw_line(x, y, x, y, ink); }
 static void set_border(void) { (void)brd_ink; }
 #else
+#ifdef GB_AGON_SAVER
+#define plot_dot sav_pixel
+#define draw_line sav_line
+static void set_border(void) { }
+#else
 static void set_border(void) __naked
 {
 __asm
@@ -166,6 +173,7 @@ static void draw_line(int x0, int y0, int x1, int y1, unsigned char ink)
         if (e2 <  dx) { err += dx; y0 += sy; }
     }
 }
+#endif
 static void draw_branch(int x0, int y0, int x1, int y1, int ang,
                         unsigned char thick)
 {
@@ -178,7 +186,7 @@ static void draw_branch(int x0, int y0, int x1, int y1, int ang,
 
 static unsigned char blossom_ink(void)
 {
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON_SAVER)
     if (mode7) {
         if (blossom_mode == BLOSSOM_SET) return set_blossom_ink;
         if (blossom_mode == BLOSSOM_TREE) return tree_blossom_ink[forest_tree];
@@ -257,7 +265,7 @@ static void branch_work(void)
 
 static void begin_forest(void)
 {
-#ifdef GB_MSX2
+#if defined(GB_MSX2) || defined(GB_AGON_SAVER)
     if (mode7) {
         blossom_mode = (unsigned char)(rnd() % 3);
         set_blossom_ink = (unsigned char)(4 + rnd() % 12);
@@ -347,7 +355,9 @@ void main(void)
     gb_time();
     rng = (unsigned int)((gb_sec << 8) ^ (gb_min << 3) ^ gb_hour ^ 0x464Fu);
     if (!rng) rng = 0x464Fu;
-#ifdef GB_MSX2
+#ifdef GB_AGON_SAVER
+    mode7 = 1;
+#elif defined(GB_MSX2)
     mode7 = (MSX_SCRMOD == 7);
 #endif
 

@@ -10,7 +10,9 @@
  * exactly with GEOBENCH byte columns - so the fills map straight onto gb_fill. */
 #include "gb.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)   /* app-side full-screen flag */
+#endif
 
 /* The screen, in GEOBENCH units: byte columns (x/w, 4px each) and lines (y/h).
    Derived from the platform geometry so the layout fills the MSX2 512x212 screen
@@ -107,7 +109,9 @@ static void panel_fill(unsigned char x, unsigned char y,
 
 static unsigned char panel_ink(void)
 {
-#ifdef GB_MSX2
+#ifdef GB_AGON_SAVER
+    return (unsigned char)((rnd()%15+3)&15); /* exclude the black border pen (2) */
+#elif defined(GB_MSX2)
     if (mode7) return inks16[rnd() % 15];
 #endif
     return inks[rnd() % 3];

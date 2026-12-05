@@ -14,6 +14,7 @@
  *
  * Mirrors the desktop's icon-drag: the outline erases against the solid backdrop
  * pen (no save-under); the cursor is lifted around each outline edit. */
+#ifndef GBWIN_GRIP_ONLY
 unsigned char gb_drag_window(unsigned char *x, unsigned char *y,
                              unsigned char w, unsigned char h)
 {
@@ -60,6 +61,7 @@ unsigned char gb_drag_window(unsigned char *x, unsigned char *y,
     return 1;
 }
 
+#endif
 #ifndef GBWIN_DRAG_ONLY
 /* gb_draw_grip: the resize grip in a window's bottom-right corner (#81) - a small
  * white box with a black edge. Apps that resize draw it in their frame. */
@@ -73,6 +75,7 @@ void gb_draw_grip(unsigned char x, unsigned char y, unsigned char w, unsigned ch
 
 /* gb_in_grip: is (mx,my) on the grip? The hit area is a touch larger than the glyph,
  * so it's easy to grab with the joystick pointer. */
+#ifndef GBWIN_GRIP_ONLY
 unsigned char gb_in_grip(unsigned char x, unsigned char y, unsigned char w,
                          unsigned char h, unsigned char mx, unsigned char my)
 {
@@ -125,4 +128,5 @@ unsigned char gb_drag_resize(unsigned char x, unsigned char y,
     *h = oh;
     return 1;
 }
+#endif
 #endif

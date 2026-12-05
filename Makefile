@@ -3,6 +3,334 @@
 
 all: cpc msx pcw
 
+# Opt-in Agon MOS bring-up; not a release target yet.
+AGON_CARD := QA/AGON/CARD
+AGON_RUN_CARD := build/agon-sd
+RASM ?= rasm
+.PHONY: agon run-agon test-agon
+AGON_CALC := QA/CPC/CARD/GBENCH/CALC.APP
+AGON_FM := $(AGON_CARD)/GBENCH/FILEMGR.APP
+AGON_IST := $(AGON_CARD)/GBENCH/DEFAULT.IST
+AGON_PREVIEW := $(AGON_CARD)/GBENCH/PICVIEW.APP
+AGON_NOTE := $(AGON_CARD)/GBENCH/NOTEPAD.APP
+AGON_XAOS := $(AGON_CARD)/GBENCH/XAOS.APP
+AGON_VIEWER := $(AGON_CARD)/GBENCH/VIEWER.APP
+AGON_FORM := $(AGON_CARD)/GBENCH/FORMREF.APP
+AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
+AGON_SHELL := $(AGON_CARD)/GBENCH/SHELL.APP
+AGON_ICONED := $(AGON_CARD)/GBENCH/ICONED.APP
+AGON_SOUND := $(AGON_CARD)/GBENCH/SNDTEST.APP
+AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
+AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
+agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
+
+$(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
+	mkdir -p $(@D)
+	cp $< $@
+
+include kernel/agon/effects.mk
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_SOUND) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
+$(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
+$(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
+	python3 $< $@ $(AGON_GUESTS)
+
+$(AGON_FORM) $(AGON_GAME): Makefile tools/build_capp.sh lib/gb/gb.h lib/gb/gblib.s lib/gb/gbwin.c lib/gb/gbagon.h
+$(AGON_FORM): apps/formref/main.c apps/formref/icon.asm apps/formref/icon16.asm $(wildcard lib/gb/gbform*.c lib/gb/gbwidgets*.c) lib/gb/gbactions.c lib/gb/gbstepper.c lib/gb/gbselect.c
+	APP_ICON=apps/formref/icon.asm APP_ICON16=apps/formref/icon16.asm APPDEFS=-DGB_AGON DATA_LOC=0x6800 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 bash tools/build_capp.sh apps/formref build/agon/FORMREF.APP
+	mkdir -p $(@D)
+	cp build/agon/FORMREF.APP $@
+
+$(AGON_GAME): apps/mahjong/main.c apps/mahjong/agon_tiles.h apps/mahjong/kana.h apps/mahjong/icon.asm lib/gb/agon_display.h
+	APP_ICON=apps/mahjong/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x7900 DIALOGS=1 GBWIN=0 bash tools/build_capp.sh apps/mahjong build/agon/MAHJONG.APP
+	mkdir -p $(@D)
+	cp build/agon/MAHJONG.APP $@
+
+# Class 7 delivers frames while focused; the VDP backend is linked into this app.
+$(AGON_SOUND): apps/sndtest/main.c lib/gb/gbsound.c lib/gb/agon_display.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbwidgets.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/crt0.s
+	APPDEFS=-DGB_AGON DATA_LOC=0x6200 BUTTON=1 SOUND=1 bash tools/build_capp.sh apps/sndtest build/agon/SNDTEST.APP
+	mkdir -p $(@D)
+	cp build/agon/SNDTEST.APP $@
+
+$(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll.c lib/gb/agon_viewport.h lib/gb/agon_display.h lib/gb/crt0.s lib/gb/gblib.s
+	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6500 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
+	mkdir -p $(@D)
+	cp build/agon/SHELL.APP $@
+
+# Class 11: documents live in this slot's private RAM (apps/iconed/agon_doc.h).
+$(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm lib/gb/gbap.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gbwidgets.c lib/gb/gblib.s lib/gb/crt0.s
+	APP_ICON=apps/iconed/icon.asm APPDEFS='-DGB_AGON -DGBDOC_OWNED_IO' APP_CFLAGS='--max-allocs-per-node 100000' DATA_LOC=0x7200 GBWIN=0 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/iconed build/agon/ICONED.APP
+	mkdir -p $(@D)
+	cp build/agon/ICONED.APP $@
+
+$(AGON_NOTE): apps/notepad/main.c apps/notepad/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh lib/gb/gb.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/gbwin.c
+	APPDEFS=-DGB_AGON APP_ICON=apps/notepad/icon.asm DOC=1 APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x6e00 bash tools/build_capp.sh apps/notepad build/agon/NOTEPAD.RAW
+	cp build/agon/NOTEPAD.RAW $@
+
+$(AGON_CARD)/GEOBENCH.BIN: kernel/agon/boot.asm kernel/agon/video.asm kernel/agon/input.asm kernel/agon/input.inc kernel/lowram.inc lib/gbapp.inc build/agon/runtime.bin build/agon/files.bin build/agon/window.bin build/agon/gesture.bin build/agon/system.bin build/agon/drop.bin build/agon/worker.bin build/agon/ist.inc
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
+
+# Keep the trial card separate so the tested normal card remains usable.
+AGON_VGA_SD := build/agon-vga-sd
+AGON_VGA_BIN := QA/AGON/VGA/GBVGA.BIN
+.PHONY: agon-vga run-agon-vga test-agon-vga test-agon-resolution
+agon-vga: agon $(AGON_VGA_BIN)
+	mkdir -p $(AGON_VGA_SD)
+	cp -R $(AGON_CARD)/. $(AGON_VGA_SD)/
+	cp $(AGON_VGA_BIN) $(AGON_VGA_SD)/
+
+$(AGON_VGA_BIN): kernel/agon/boot.asm $(AGON_CARD)/GEOBENCH.BIN
+	mkdir -p $(@D)
+	$(RASM) $< -DAGON_VGA=1 -ob $@
+
+run-agon-vga: agon-vga
+	flatpak run --filesystem="$(abspath $(AGON_VGA_SD)):rw" io.github.tomm.fab_agon_emulator --sdcard "$(abspath $(AGON_VGA_SD))"
+
+test-agon-vga: agon-vga
+	AGON_VGA_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+
+# Fab draws each VDP primitive at once; the board queues them for the next
+# frame. The pointer test needs the board's ordering to see #511.
+FAB_SRC ?= $(HOME)/Dev/fab-agon-emulator
+AGON_DEFER_VDP := build/fabvdp/vdp_defer.so
+$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@
+AGON_NORTC_VDP := build/fabvdp/vdp_nortc.so
+$(AGON_NORTC_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_NO_RTC
+AGON_RTCRO_VDP := build/fabvdp/vdp_rtcro.so
+$(AGON_RTCRO_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_RTC_READONLY
+.PHONY: test-agon-viewer
+test-agon-viewer: agon
+	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-dnd
+test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
+	build/agon/test_drop
+	build/agon/test_workspace
+	AGON_FREE_ONLY=drag16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_FREE_ONLY=drag32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_FREE_ONLY=fat16 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_FREE_ONLY=fat32 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_DND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+# Notepad: three-window focus, safe saves, a cancelled Save As, and keys
+# typed straight after a dialog.
+.PHONY: test-agon-notepad
+test-agon-notepad: agon build/agon/test_notepad
+	build/agon/test_notepad
+	AGON_DOCUMENT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_NOTEPAD_FS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+# Every per-feature Fab target in turn. The default test-agon covers the
+# whole boot path; run both before merging.
+.PHONY: test-agon-features
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag
+.PHONY: test-agon-clock
+test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
+	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=nortc AGON_VDP=$(abspath $(AGON_NORTC_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=readonly AGON_VDP=$(abspath $(AGON_RTCRO_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+	AGON_CLOCK_ONLY=midnight AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-sound
+test-agon-sound: agon build/agon/test_sndtest
+	build/agon/test_sndtest
+	AGON_SOUND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+.PHONY: test-agon-pointer
+test-agon-pointer: agon $(AGON_DEFER_VDP)
+	AGON_POINTER_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
+test-agon-resolution: agon
+	AGON_RESOLUTION_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-guests
+.PHONY: test-agon-shell
+test-agon-shell: agon-vga
+	AGON_SHELL_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-iconed
+test-agon-iconed: agon-vga
+	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-appicon
+test-agon-appicon: agon-vga
+	AGON_APPICON_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-effects
+test-agon-effects: agon-vga
+	AGON_EFFECTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+test-agon-guests: agon-vga
+	AGON_GUESTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+
+# Resident accessories, input and window dispatch; the artwork and savers live on SD.
+build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	sdasz80 -o $(@D)/system_entry.rel kernel/agon/system_entry.s
+	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
+	sdcc -mz80 --opt-code-size -c kernel/agon/saver_screen.c -o $(@D)/saver_screen.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
+	sdcc -mz80 --opt-code-size -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
+	sdcc -mz80 --opt-code-size -c kernel/agon/guest.c -o $(@D)/guest.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
+	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
+	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A093\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a093)"; assert re.search(r"0000A098\s+key_off\b",m), "Agon key_off is not at AG_KEY_OFF (a098)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
+	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
+	# The drag handler sits above the gestures; keep 1 KiB below SP for the stack.
+	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
+
+build/agon/window.bin build/agon/gesture.bin &: tools/agon_sections.py kernel/agon/window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window_entry.s lib/gb/gb.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	sdasz80 -o $(@D)/window_entry.rel kernel/agon/window_entry.s
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/window.c -o $(@D)/window.rel
+	sdcc -mz80 --opt-code-size --codeseg GESTURE -DGB_AGON -Ilib/gb -c kernel/agon/gesture.c -o $(@D)/gesture.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0x0900 --data-loc 0x1e00 -Wl-b_GESTURE=0xf240 $(@D)/window_entry.rel $(@D)/window.rel $(@D)/gesture.rel -o $(@D)/window.ihx
+	makebin -s 65536 -p $(@D)/window.ihx $(@D)/window.flat
+	python3 tools/agon_sections.py $(@D)/window CODE:0x900:0x1000:window GESTURE:0xf240:0xf700:gesture
+	python3 -c 'import re; s=open("$(@D)/window.map").read(); assert all(0x1e00<=int(a,16) and int(a,16)+int(n,16)<=0x1e20 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon window data overlaps the FX state at 1e20"'
+
+build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon/input.inc lib/gbapp.inc kernel/lowram.inc QA/CPC/CARD/GBENCH/DEFAULT.FNT
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
+
+# Resident MOS directory/icon services and compact long-name browser.
+build/agon/system.bin: kernel/agon/prefs.h kernel/agon/effects.h kernel/agon/maximize.c
+build/agon/files.bin: kernel/agon/files.c kernel/agon/prefs.c kernel/agon/prefs.h kernel/agon/viewport.c lib/gb/agon_viewport.h kernel/agon/icons.c kernel/agon/files_entry.s lib/gb/gb.h lib/gb/gblib.s lib/gb/agon_display.h
+	mkdir -p $(@D)
+	sdasz80 -o $(@D)/files_entry.rel kernel/agon/files_entry.s
+	sdasz80 -o $(@D)/gblib.rel lib/gb/gblib.s
+	sdcc -mz80 --fomit-frame-pointer -Ilib/gb -c $< -o $(@D)/files.rel
+	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/viewport.c -o $(@D)/viewport.rel
+	sdcc -mz80 --opt-code-size -c kernel/agon/prefs.c -o $(@D)/prefs.rel
+	sdcc -mz80 -c kernel/agon/icons.c -o $(@D)/icons.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0x8800 --data-loc 0xf200 $(@D)/files_entry.rel $(@D)/files.rel $(@D)/icons.rel $(@D)/viewport.rel $(@D)/prefs.rel $(@D)/gblib.rel -o $(@D)/files.ihx
+	python3 -c 'import re; s=open("$(@D)/files.map").read(); assert all(int(a,16)+int(n,16)<=0xf240 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon Files data overlaps WM gestures"'
+	makebin -s 65536 -p $(@D)/files.ihx $(@D)/files.flat
+	tail -c +34817 $(@D)/files.flat > $@
+
+# Only the boot icon set is a fixed kernel resource. Guests are in AGON.CAT.
+build/agon/ist.inc: $(AGON_IST) tools/agon_signatures.py
+	mkdir -p $(@D)
+	python3 tools/agon_signatures.py $(AGON_IST) > $@
+
+$(AGON_PREVIEW): kernel/agon/picview/main.c Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gblib.s lib/gb/gbwin.c lib/gb/crt0.s
+	APPDEFS=-DGB_AGON APP_CFLAGS=--fno-omit-frame-pointer GBWIN=1 bash tools/build_capp.sh kernel/agon/picview build/agon/PICVIEW.RAW
+	mkdir -p $(@D)
+	cp build/agon/PICVIEW.RAW $@
+
+$(AGON_FM): apps/filemgr/main.c lib/gb/gbap.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbwin.c lib/gb/gbdoc.c lib/gb/gbscroll.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
+	APPDEFS=-DGB_AGON APP_CFLAGS='--opt-code-size --max-allocs-per-node 30000' DATA_LOC=0x7700 DIALOGS=1 SCROLL=1 bash tools/build_capp.sh apps/filemgr build/agon/FILEMGR.RAW
+	mkdir -p $(@D)
+	cp build/agon/FILEMGR.RAW $@
+
+$(AGON_PREVIEW) $(AGON_VIEWER): lib/gb/agon_pic.h
+$(AGON_VIEWER): apps/viewer/main.c apps/viewer/zoom.h apps/viewer/agon_bitmap.h apps/viewer/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll16.c lib/gb/gbwin.c lib/gb/gbui_stub.c lib/gb/gblib.s lib/gb/crt0.s
+	APPDEFS=-DGB_AGON APP_ICON=apps/viewer/icon.asm APP_CFLAGS=--fno-omit-frame-pointer DATA_LOC=0x7000 SCROLL16=1 PICKER=1 bash tools/build_capp.sh apps/viewer build/agon/VIEWER.APP
+	mkdir -p $(@D)
+	cp build/agon/VIEWER.APP $@
+
+$(AGON_IST): QA/CPC/CARD/GBENCH/DEFAULT.IST
+	mkdir -p $(@D)
+	cp $< $@
+
+$(AGON_CARD)/GBENCH/CALC.APP: $(AGON_CALC)
+	mkdir -p $(@D)
+	cp $< $@
+
+$(AGON_CARD)/PICS/%.PIC: assets/pictures/%.PIC
+	mkdir -p $(@D)
+	cp $< $@
+
+run-agon: agon
+	mkdir -p $(AGON_RUN_CARD)
+	cp -R $(AGON_CARD)/. $(AGON_RUN_CARD)/
+	flatpak run --filesystem="$(abspath $(AGON_RUN_CARD)):rw" io.github.tomm.fab_agon_emulator --sdcard "$(abspath $(AGON_RUN_CARD))"
+
+# Separate disposable card with timer telemetry and the non-yielding test guest.
+AGON_DIAG := build/agon-task-sd
+.PHONY: agon-taskdiag run-agon-taskdiag test-agon-taskdiag
+build/agon/task_probe.bin: PROBE_FLAGS := -DAGON_TASK_PROBE=1
+build/agon/worker.bin build/agon/task_probe.bin: kernel/agon/worker.asm kernel/agon/input.inc lib/gbapp.inc
+	mkdir -p $(@D)
+	$(RASM) $< $(PROBE_FLAGS) -ob $@
+
+build/agon/TASKDEMO.APP: kernel/agon/taskdemo/main.c tools/build_capp.sh lib/gb/gb.h
+	APPDEFS=-DGB_AGON TASK_STACK_RESERVE=512 GBWIN=1 bash tools/build_capp.sh kernel/agon/taskdemo $@
+
+$(AGON_XAOS): apps/xaos/main.c apps/xaos/agon.h apps/xaos/icon.asm lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbdoc.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gbui_stub.c lib/gb/gbwidgets.c tools/build_capp.sh Makefile
+	APPDEFS=-DGB_AGON APP_ICON=apps/xaos/icon.asm DATA_LOC=0x7000 TASK_STACK_RESERVE=512 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/xaos build/agon/XAOS.APP
+	cp build/agon/XAOS.APP $@
+
+agon-taskdiag: agon build/agon/task_probe.bin build/agon/TASKDEMO.APP
+	mkdir -p $(AGON_DIAG)
+	cp -R $(AGON_CARD)/. $(AGON_DIAG)/
+	$(RASM) kernel/agon/boot.asm -DAGON_TASK_PROBE=1 -ob $(AGON_DIAG)/GEOBENCH.BIN
+	cp build/agon/TASKDEMO.APP $(AGON_DIAG)/
+	python3 tools/agon_catalog.py $(AGON_DIAG)/GBENCH/AGON.CAT $(AGON_GUESTS) 4:$(AGON_DIAG)/TASKDEMO.APP
+
+run-agon-taskdiag: agon-taskdiag
+	flatpak run --filesystem="$(abspath $(AGON_DIAG)):rw" io.github.tomm.fab_agon_emulator --sdcard "$(abspath $(AGON_DIAG))"
+
+test-agon-taskdiag: agon-taskdiag
+	AGON_TASK_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_DIAG) $(AGON_TEST_HOST)
+
+build/agon/test_glyphs: tools/test_agon_glyphs.c kernel/agon/icons.c
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 $< -o $@
+
+build/agon/test_saver_screen: tools/test_agon_saver_screen.c kernel/agon/saver_screen.c
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 $^ -o $@
+
+build/agon/test_gbap: tools/test_gbap.c lib/gb/gbap.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall $< -o $@
+
+build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/agon/geometry.h kernel/agon/window.c lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -fsanitize=bounds -fsanitize-trap=bounds -Ilib/gb $< -o $@
+
+# The Files drag handler and the workspace's refresh rules, from their sources.
+build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
+build/agon/test_workspace: tools/test_agon_workspace.c kernel/agon/workspace.c kernel/agon/workspace.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
+	mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
+
+# Notepad's fullscreen editing, compiled from the app source onto a glyph-map screen.
+build/agon/test_guest: tools/test_agon_guest.c kernel/agon/guest.c kernel/agon/storage.h lib/gb/gbap.h
+	$(CC) -std=c99 -O2 -Wall -Wno-unused-function -Ikernel/agon $< -o $@
+
+build/agon/test_notepad: tools/test_agon_notepad.c apps/notepad/main.c lib/gb/gb.h lib/gb/gbagon.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wno-unused-function -Ilib/gb $< -o $@
+
+# SNDTEST's frame handler, compiled from the app source with stubbed audio.
+build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
+
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_guest build/agon/test_sndtest build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
+	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
+	python3 tools/test_agon_catalog.py
+	build/agon/test_guest $(AGON_CARD)/GBENCH/AGON.CAT $(AGON_GUESTS) -- $(wildcard QA/CPC/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP)
+	build/agon/test_glyphs
+	build/agon/test_saver_screen
+	build/agon/test_window
+	build/agon/test_sndtest
+	build/agon/test_notepad
+	build/agon/test_drop
+	build/agon/test_workspace
+	python3 tools/test_agon_pen16.py
+	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
+build/agon/system.bin build/agon/window.bin build/agon/files.bin $(AGON_XAOS) $(AGON_VIEWER) $(AGON_PREVIEW) build/agon/test_glyphs build/agon/test_window: lib/gb/agon_display.h
+
+$(AGON_NOTE) $(AGON_FM) $(AGON_PREVIEW) $(AGON_VIEWER): lib/gb/agon_viewport.h lib/gb/agon_display.h
+
 cpc:
 	bash tools/build_kernel.sh
 

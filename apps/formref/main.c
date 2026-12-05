@@ -99,7 +99,13 @@ static unsigned char form_key(unsigned char key)
         focus = (unsigned char)(focus == 3 ? 1 : focus + 1);
         return GB_FORM_REDRAW;
     }
-    if (focus != 1) return GB_FORM_STAY;
+    if (focus != 1) {
+        if (key!=' ' && key!='+' && key!='-') return GB_FORM_STAY;
+        if (focus==2) draft_style=(draft_style+(key=='-'?2:1))%3;
+        else if (key=='-') draft_level=draft_level==1?9:draft_level-1;
+        else draft_level=draft_level==9?1:draft_level+1;
+        return GB_FORM_REDRAW;
+    }
     while (draft_name[n] && n < 12) n++;
     if ((key == 0x08 || key == 0x7F) && n) {
         draft_name[--n] = 0;

@@ -10,9 +10,25 @@
 #include "gb.h"
 #include <string.h>
 #include "zoom.h"
+#ifdef GB_AGON
+#include "agon_viewport.h"
+#include "gbagon.h"
+#endif
 
 #define VIEW_MAX  2560    /* ten maximum-width Screen-7 rows per buffered read */
-#define TX_Y0     (unsigned char)(win_y + 12)
+#ifdef GB_AGON
+#define TITLE_PAD 15
+static unsigned char full;                         /* gb_agon_fullscreen holds the screen */
+#define WM_FS (&full)
+#define SCREEN_COLS  (ag_vga ? 160 : 80)
+#define SCREEN_LINES (ag_vga ? 480u : 240u)
+#else
+#define TITLE_PAD 12
+#define WM_FS     ((volatile unsigned char *)0x130A)
+#define SCREEN_COLS  GB_COLS
+#define SCREEN_LINES GB_LINES
+#endif
+#define TX_Y0     (unsigned char)(win_y + TITLE_PAD)
 
 #define DEF_X     2
 #define DEF_Y     14
@@ -20,20 +36,24 @@
 #define DEF_H     180
 #define MIN_W     30
 #define MIN_H     72
-#define WM_FS     ((volatile unsigned char *)0x130A)   /* 1 = fullscreen (kernel sets it) */
 #define SB_W      3       /* scrollbar width, byte cols (#166) */
 #define HSB_H     7       /* horizontal scrollbar height, pixel lines */
 #define ZOOM_W    4       /* four byte columns = 16 logical pixels */
 #define ZOOM_H    16
 #define ZOOM_STEP (ZOOM_W + 1)
-#define BODY_PAD  (14 + ZOOM_H)
+#define BODY_PAD  (TITLE_PAD + 2 + ZOOM_H)
 #define ZOOM_X    ((unsigned char)(win_x + win_w - GRIP_W - 2 - ZOOM_STEP - ZOOM_W))
-#define ZOOM_Y    ((unsigned char)(win_y + win_h - 1 - ZOOM_H))
+#define ZOOM_Y    ((gb_scan_t)(win_y + win_h - 1 - ZOOM_H))
 
 static char filebuf[VIEW_MAX];
-static unsigned char rowbuf[GB_COLS * 2];    /* one visible row, even in Screen 7 */
+#ifdef GB_AGON
+static unsigned char rowbuf[640/2];
+#else
+static unsigned char rowbuf[GB_COLS * 2];
+#endif    /* one visible row, even in Screen 7 */
 static unsigned int filen;
-static unsigned char win_x, win_y, win_w, win_h;   /* refreshed from the WM each draw */
+static unsigned char win_x, win_y, win_w;
+static gb_scan_t win_h;   /* refreshed from the WM each draw */
 static char vtitle[14];                            /* "NAME.EXT" - the WM draws it */
 static unsigned char opened;                       /* 0 -> the next frame sizes to a picture */
 static unsigned char loaded;                       /* 0 until the file is read (blank, no msg) */
@@ -66,8 +86,9 @@ static unsigned int scroll_x;                          /* left displayed four-pi
 static unsigned char zoom;
 static unsigned int pic_pixels, display_w, visible_src_h;
 static unsigned char tail_pixels;
-static unsigned char view_x, view_y, view_w, view_h, view_vsb, view_hsb;
-static unsigned char hbar_x, hbar_y, hbar_w;
+static unsigned char view_x, view_y, view_w, view_vsb, view_hsb;
+static unsigned char hbar_x, hbar_w;
+static gb_scan_t view_h, hbar_y;
 static unsigned char streamed;                         /* no bank: read visible source rows on demand */
 static unsigned char invalid_pic;                      /* malformed or unsupported .PIC */
 #define PIC_PAGE_K (*(volatile unsigned char *)0x130B) /* the kernel's single "active pic bank";
@@ -91,6 +112,9 @@ static unsigned char invalid_pic;                      /* malformed or unsupport
 #define MSX_SCRMOD    (*(volatile unsigned char *)0xFCAF)
 #endif
 
+#ifdef GB_AGON
+#include "agon_bitmap.h"
+#else
 static void select_banked_picture(void)
 {
     PIC_PAGE_K = banked;
@@ -263,17 +287,18 @@ static void size_to_pic(void)   /* size the window to the picture, clamped on sc
     if (w > GB_COLS - x) w = GB_COLS - x;
     gb_wm_setsize(w, h);
 }
+#endif
 
 /* Keep vertical positions in source rows: a tall picture at 4x need not
    fit a 16-bit display coordinate. Horizontal positions fit at all scales. */
-static unsigned int source_height(unsigned char lines)
+static unsigned int source_height(gb_scan_t lines)
 {
     if (zoom == HALF) return (unsigned int)lines * 2;
     if (zoom == QUAD) return (lines + 3u) >> 2;
     if (zoom == DOUBLE) return (lines + 1u) >> 1;
     return lines;
 }
-static unsigned int display_height(unsigned int rows, unsigned char limit)
+static unsigned int display_height(unsigned int rows, gb_scan_t limit)
 {
     if (rows >= source_height(limit)) return limit;
     if (zoom == HALF) return (rows >> 1) + (rows & 1);
@@ -289,10 +314,10 @@ static void calc_view(void)
     if (*WM_FS) {
         view_vsb = view_hsb = 0;
         hbar_w = 0;
-        view_x = (unsigned char)(display_w < GB_COLS ? (GB_COLS - display_w) / 2 : 0);
-        view_y = (unsigned char)((GB_LINES - display_height(pic_h, GB_LINES)) / 2);
-        view_w = (unsigned char)(GB_COLS - view_x);
-        view_h = (unsigned char)(GB_LINES - view_y);
+        view_x = (unsigned char)(display_w < SCREEN_COLS ? (SCREEN_COLS - display_w) / 2 : 0);
+        view_y = (unsigned char)((SCREEN_LINES - display_height(pic_h, SCREEN_LINES)) / 2);
+        view_w = (unsigned char)(SCREEN_COLS - view_x);
+        view_h = (gb_scan_t)(SCREEN_LINES - view_y);
     } else {
         view_h = win_h - BODY_PAD;
         view_vsb = pic_h > source_height(view_h);
@@ -332,6 +357,7 @@ static unsigned char native_pic_byte(unsigned char b)
 
 /* Scale only the visible portion. Read consecutive rows in batches, then
    convert each source row once, including when it is displayed four times. */
+#ifndef GB_AGON
 static void blit_buffered(unsigned char w, unsigned char rows)
 {
     unsigned int sy = scroll_y, i, batch, take, start = scroll_x, count = w;
@@ -407,19 +433,27 @@ static void blit_pic(unsigned char x, unsigned char y, unsigned char w,
     }
 }
 
+#endif
 static void draw_pic(void)
 {
-    unsigned char rows, draw_w;
+    unsigned char draw_w;
+    gb_scan_t rows;
+#ifndef GB_AGON
     unsigned int src;
+#endif
     calc_view();
     if (!view_w || !view_h) return;
     draw_w = (display_w - scroll_x > view_w) ? view_w : (unsigned char)(display_w - scroll_x);
-    rows = (unsigned char)display_height(pic_h - scroll_y, view_h);
+    rows = (gb_scan_t)display_height(pic_h - scroll_y, view_h);
+#ifdef GB_AGON
+    agon_view(draw_w, rows);
+#else
     if (streamed || zoom != NORMAL) blit_buffered(draw_w, rows);
     else {
         src = pic_off + scroll_y * pic_stride + (pic_mode == 7 ? scroll_x * 2 : scroll_x);
         blit_pic(view_x, view_y, draw_w, rows, src);
     }
+#endif
     if (view_vsb)                                      /* vertical scrollbar at the LEFT edge (#166) */
         gb_vscroll16((unsigned char)(win_x + 1), TX_Y0, SB_W, view_h,
                      scroll_y, pic_h, visible_src_h);
@@ -432,10 +466,24 @@ static void draw_pic(void)
 static void sb_drag(void)
 {
     unsigned int ny;
+#ifdef GB_AGON
+    unsigned int thumb=scroll_y;
+    unsigned char held;
+    do {
+        held=gb_poll() & GB_FIRE;
+        ny = gb_vscroll16_value(TX_Y0, view_h, pic_h, visible_src_h, gb_my());
+        if(held && ny!=thumb) {
+            thumb=ny; gb_vscroll16(win_x+1,TX_Y0,SB_W,view_h,ny,pic_h,visible_src_h);
+        }
+    } while (held);
+    if (ny != scroll_y) { scroll_y = ny; draw_pic(); }
+    else if(thumb!=ny) gb_vscroll16(win_x+1,TX_Y0,SB_W,view_h,ny,pic_h,visible_src_h);
+#else
     while (gb_poll() & GB_FIRE) {
         ny = gb_vscroll16_value(TX_Y0, view_h, pic_h, visible_src_h, gb_my());
         if (ny != scroll_y) { scroll_y = ny; gb_curhide(); draw_pic(); gb_curshow(); }
     }
+#endif
 }
 
 static void hsb_drag(void)
@@ -443,6 +491,19 @@ static void hsb_drag(void)
     unsigned int nx;
     calc_view();
     if (!view_hsb || !hbar_w || display_w <= view_w) return;
+#ifdef GB_AGON
+    unsigned int thumb=scroll_x;
+    unsigned char held;
+    do {
+        held=gb_poll() & GB_FIRE;
+        nx = gb_hscroll16_value(hbar_x, hbar_w, display_w, view_w, gb_mx());
+        if(held && nx!=thumb) {
+            thumb=nx; gb_hscroll16(hbar_x,hbar_y,hbar_w,HSB_H-1,nx,display_w,view_w);
+        }
+    } while (held);
+    if (nx != scroll_x) { scroll_x = nx; draw_pic(); }
+    else if(thumb!=nx) gb_hscroll16(hbar_x,hbar_y,hbar_w,HSB_H-1,nx,display_w,view_w);
+#else
     while (gb_poll() & GB_FIRE) {
         nx = gb_hscroll16_value(hbar_x, hbar_w, display_w, view_w, gb_mx());
         if (nx != scroll_x) {
@@ -450,11 +511,12 @@ static void hsb_drag(void)
             gb_curhide(); draw_pic(); gb_curshow();
         }
     }
+#endif
 }
 
 static void zoom_button(unsigned char x, const char *label)
 {
-    unsigned char y = ZOOM_Y;
+    gb_scan_t y = ZOOM_Y;
     gb_fill(x, y, ZOOM_W, ZOOM_H, 1);
     /* A leading 6px space centres the glyph between the byte-wide edges. */
     gb_textbw(x, y + 4, label);
@@ -467,8 +529,11 @@ static void v_draw(void)
     win_x = gb_wm_x(); win_y = gb_wm_y(); win_w = gb_wm_w(); win_h = gb_wm_h();
     if (*WM_FS) {                               /* true fullscreen: blue backdrop, centred image,
                                                    no chrome/grip (the WM drops the frame+title) */
-        gb_fill(0, 0, GB_COLS, GB_LINES, 0);    /* pen 0 = desktop blue, whole screen */
+        gb_fill(0, 0, SCREEN_COLS, SCREEN_LINES, 0);  /* pen 0 = desktop blue, whole screen */
         if (loaded && have_pic()) draw_pic();
+#ifdef GB_AGON
+        else if (invalid_pic) { gb_text(1, 2, vtitle); gb_text(1, 14, "Invalid picture"); }
+#endif
         return;
     }
     if (!loaded)           ;   /* still loading -> leave the window body blank */
@@ -481,6 +546,7 @@ static void v_draw(void)
     gb_draw_grip(win_x, win_y, win_w, win_h);   /* resize grip (#146) */
 }
 
+#ifndef GB_AGON
 static void v_fullscreen(unsigned char on);    /* defined below */
 
 /* --- fullscreen image cycling: Space / Right = next, Left = previous (#viewer) -------
@@ -615,9 +681,11 @@ static void fs_nav(unsigned char c)
     else if (lr_bits & 0x01) { cycle(-1); cyc_cool = 10; }   /* Left  -> previous */
 }
 
+#endif
 static void change_zoom(unsigned char increase)
 {
     if (increase ? zoom == QUAD : zoom == HALF) return;
+#ifndef GB_AGON
     if (!pic_pixels) {
         pic_pixels = (unsigned int)pic_wb * 4;
         if (pic_off == 14 && read_picture(6, 2)) {
@@ -625,18 +693,21 @@ static void change_zoom(unsigned char increase)
             if (w && w <= pic_pixels && pic_pixels - w < 4) pic_pixels = w;
         }
     }
+#endif
     if (increase) { ++zoom; scroll_x <<= 1; }
     else { --zoom; scroll_x >>= 1; }
     gb_curhide();
     if (!*WM_FS) {
-        /* Erase the old picture and any scrollbars that just disappeared. */
-        gb_fill(win_x + 1, TX_Y0, win_w - 2, win_h - 13, 0);
+        /* Erase the old picture and any scrollbars that just disappeared,
+           down to the line above the bottom frame. */
+        gb_fill(win_x + 1, TX_Y0, win_w - 2, win_h - TITLE_PAD - 1, 0);
     }
     v_draw();
     gb_curshow();
 }
 
 /* Size the window on the first frame after File > Load; handle menus/keys. */
+#ifndef GB_AGON
 static void v_frame(void)
 {
     unsigned char menu, c = gb_getkey();
@@ -673,14 +744,15 @@ static void v_drag(void)
     }
 }
 
+#endif
 /* A content press can operate a zoom button, scrollbar, or the resize grip. */
 static void v_click(void)
 {
-    unsigned char w = gb_wm_w(), h = gb_wm_h();
+    unsigned char w = gb_wm_w(); gb_scan_t h = gb_wm_h();
     win_x = gb_wm_x(); win_y = gb_wm_y(); win_w = w; win_h = h;   /* draw_pic/TX_Y0 read these */
     if (have_pic()) {
         if (*WM_FS) return;
-        if ((unsigned char)(gb_my() - ZOOM_Y) < ZOOM_H) {
+        if ((gb_scan_t)(gb_my() - ZOOM_Y) < ZOOM_H) {
             unsigned char dx = gb_mx() - ZOOM_X;
             if (dx < ZOOM_W || (unsigned char)(dx - ZOOM_STEP) < ZOOM_W) {
                 change_zoom(dx >= ZOOM_STEP);
@@ -691,27 +763,184 @@ static void v_click(void)
     }
     if (have_pic() && view_vsb && gb_mx() >= (unsigned char)(win_x + 1)
         && gb_mx() < (unsigned char)(win_x + 1 + SB_W)
-        && gb_my() >= TX_Y0 && gb_my() < (unsigned char)(TX_Y0 + view_h)) {
+        && gb_my() >= TX_Y0 && gb_my() < (gb_scan_t)(TX_Y0 + view_h)) {
         sb_drag();                                 /* drag the LEFT scrollbar (#166) */
         return;
     }
     if (have_pic() && view_hsb && hbar_w) {
         if (gb_mx() >= hbar_x && gb_mx() < (unsigned char)(hbar_x + hbar_w)
-            && gb_my() >= hbar_y && gb_my() < (unsigned char)(hbar_y + HSB_H)) {
+            && gb_my() >= hbar_y && gb_my() < (gb_scan_t)(hbar_y + HSB_H)) {
             hsb_drag();
             return;
         }
     }
+#ifndef GB_AGON
     if (gb_in_grip(win_x, win_y, w, h, gb_mx(), gb_my()))
         if (gb_drag_resize(win_x, win_y, &w, &h, MIN_W, MIN_H)) {
             gb_wm_setsize(w, h);
             gb_restore_parent();
         }
+#endif
 }
 
 /* View > Fullscreen (gb_doc) / the 'F' key: TRUE fullscreen. WM_FS (the shared low-RAM byte)
    tells the desktop to blank its top bar; we cover the WHOLE screen (so v_draw's blue fill
    paints over the WM's chrome) and centre the image. Off restores the exact prior window. */
+#ifdef GB_AGON
+/* Open a picture at 1:1 in a window that shows all of it (#512). Only a
+ * dimension that can't fit the workspace is clamped and scrolls. The window
+ * keeps its corner unless it has to move up or left to fit, and the bar and
+ * footer stay clear. Zoom, scroll and resize remain the user's afterwards. */
+static ag_box fit;
+static void fit_picture(void)
+{
+    unsigned char vsb = 0, right = ag_vga ? 159 : 79;
+    unsigned bottom = ag_vga ? 471 : 231;
+    if (!have_pic()) return;
+    fit.h = pic_h + BODY_PAD;
+    if (fit.h < MIN_H) fit.h = MIN_H;
+    if (fit.h > bottom - 8) { fit.h = bottom - 8; vsb = SB_W; }
+    fit.w = pic_wb + 3 + vsb;
+    if (fit.w < MIN_W) fit.w = MIN_W;
+    if (fit.w > right) fit.w = right;
+    fit.x = gb_wm_x();
+    if (fit.x > right - fit.w) fit.x = right - fit.w;
+    fit.y = AG_PHYS_Y(gb_wm_y());
+    if (fit.y > bottom - fit.h) fit.y = bottom - fit.h;
+    ag_place(&fit);
+}
+
+/* --- fullscreen and picture browsing --------------------------------------
+ * The kernel saves the whole screen and hands this guest every key, click
+ * and idle tick (253) until fullscreen ends, so the loop runs here and no
+ * menu, window switch, saver or bar clock can draw meanwhile. Keys typed
+ * during a picture's load stay queued, arrows included. Space, a click or
+ * Right shows the next .PIC in the document's folder and Left or Backspace
+ * the previous one, wrapping at either end. F or Esc restores the screen;
+ * the window keeps its rectangle and shows the picture browsed to. */
+#define KEY_BS    8
+#define KEY_RIGHT 21
+
+#define UPPER(c) ((c) >= 'a' && (c) <= 'z' ? (c) - 32 : (c))
+static unsigned char pic_ext(const char *s)
+{
+    unsigned n = strlen(s);
+    if (n < 5 || s[n - 4] != '.') return 0;
+    s += n - 3;
+    return (unsigned char)(UPPER(s[0]) == 'P' && UPPER(s[1]) == 'I' && UPPER(s[2]) == 'C');
+}
+static unsigned char same_name(const char *a, const char *b)
+{
+    unsigned char x, y;
+    do {
+        x = *a++; y = *b++;
+        if (UPPER(x) != UPPER(y)) return 0;
+    } while (x);
+    return 1;
+}
+
+/* The row cache is idle while the folder is read: a directory handle, MOS's
+ * FILINFO (attributes at 8, 8.3 name at 9, long name at 22), a name and the
+ * folder, as the kernel's own picker lays them out. */
+#define SCAN_DIR    ((unsigned char *)filebuf)
+#define SCAN_INFO   ((unsigned char *)filebuf + 256)
+#define SCAN_NAME   (filebuf + 544)
+#define SCAN_FOLDER (filebuf + 800)
+
+/* Point the document at the next (step 1) or previous (step -1) picture in
+ * its folder and open it. Folders, volume labels and other types are
+ * skipped: an entry is a picture when its long or 8.3 name ends in .PIC, as
+ * for Files. So is a picture whose path would not fit VIEW_PATH. Returns 0,
+ * changing nothing, if no other picture is found. */
+static unsigned char browse(signed char step)
+{
+    char *path = (char *)VIEW_PATH, *cur = strrchr(path, '/');
+    const char *name = (const char *)SCAN_INFO + 22;
+    unsigned n, room;
+    unsigned char rc, seen = 0, have = 0;
+    if (!cur) return 0;
+    n = (unsigned)(cur - path);
+    room = 254 - n;                             /* folder, '/' and name: 255 at most */
+    if (!n) n = 1;                              /* the root keeps its slash */
+    ++cur;
+    cached_rows = 0;                            /* filebuf no longer holds rows */
+    memcpy(SCAN_FOLDER, path, n); SCAN_FOLDER[n] = 0;
+    memset(SCAN_DIR, 0, 256);
+    if (gb_sd_diropen(SCAN_DIR, SCAN_FOLDER)) return 0;
+    while (!(rc = gb_sd_dirnext(SCAN_DIR, SCAN_INFO)) && *name) {
+        if ((SCAN_INFO[8] & 0x18) || strlen(name) > room ||
+            (!pic_ext(name) && !pic_ext((const char *)SCAN_INFO + 9))) continue;
+        if (same_name(name, cur)) {
+            seen = 1;
+            if (step < 0 && have) break;        /* the one before it */
+            continue;
+        }
+        /* Back: the latest so far, which is the last one if the document is
+         * first. Forward: the first one, kept for the wrap, then the next. */
+        if (step < 0 || seen || !have) {
+            strcpy(SCAN_NAME, name); have = 1;
+            if (step > 0 && seen) break;
+        }
+    }
+    gb_sd_dirclose(SCAN_DIR);
+    if (rc || !have) return 0;
+    strcpy(cur, SCAN_NAME);                     /* the window's document is now this */
+    agon_open();
+    return 1;
+}
+
+static void fullscreen(void)
+{
+    unsigned char k;
+    if (!*VIEW_PATH || !gb_agon_fullscreen(GB_AGON_FS_PICTURE)) return;
+    full = 1;
+    v_draw();
+    for (;;) {
+        k = gb_agon_input();
+        if (k == 27 || (k | 0x20) == 'f') break;
+        if (k == ' ' || k == KEY_RIGHT) { if (browse(1)) v_draw(); }
+        else if (k == GB_AGON_KEY_LEFT || k == KEY_BS) { if (browse(-1)) v_draw(); }
+        else if (have_pic() && (k == '+' || k == '=' || k == '-')) change_zoom(k != '-');
+        agon_tick();
+    }
+    full = 0;
+    gb_agon_fullscreen(0);
+    gb_restore_parent();                        /* the title and picture may have changed */
+}
+
+static void v_proc(void)
+{
+    static const char *const menu[]={"Open","Close"};
+    static const char *const view[]={"Fullscreen"};
+    static const char *const pics[]={"PIC",0};
+    char name[11];
+    unsigned char k;
+    switch(gb_msg.type) {
+    case GB_MSG_DRAW: v_draw(); break;
+    case GB_MSG_CLICK: v_click(); break;
+    case GB_MSG_FRAME:
+        k=gb_getkey();
+        if(have_pic() && (k=='+' || k=='=' || k=='-')) change_zoom(k!='-');
+        else if((k|0x20)=='f') fullscreen();
+        else agon_tick();
+        break;
+    case GB_MSG_MENU:
+        if(gb_msg.p0>=17) { if(!gb_popup(17,8,view,1)) fullscreen(); break; }
+        k=gb_popup(10,8,menu,2);
+        if(k==0 && gb_pickfile(name,pics)) {
+            agon_open(); fit_picture(); gb_restore_parent();
+        }
+        if(k!=1) break;
+        /* fall through */
+    case GB_MSG_CLOSE: agon_close(); gb_wm_close(); break;
+    }
+}
+static const gb_mwin_t vmw={9,17,62,166,MIN_W,MIN_H,v_proc,vtitle};
+void main(void) {
+    static const unsigned char menu[]={2,10,'F','i','l','e',0,0,0,0,17,'V','i','e','w',0,0,0,0};
+    gb_wm_managed(&vmw); gb_menu(menu); agon_open(); fit_picture(); loaded=1;
+}
+#else
 static void v_fullscreen(unsigned char on)
 {
     static unsigned char px, py, pw, ph;
@@ -784,3 +1013,4 @@ void main(void)
     gb_repaint_top();                /* FIRST paint: the new opaque z-top only. Lower windows are
                                         already valid and must not flash while the picture opens. */
 }
+#endif

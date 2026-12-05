@@ -14,7 +14,9 @@
 #include "gbcfg.h"
 #include "gbsaver.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #ifdef GB_MSX2
 #define KCFG_BORDER (*(volatile unsigned char *)0x122C) /* MSX: border==paper==palette[0] (INKS[0]) */
 #else
@@ -51,7 +53,10 @@ static unsigned int rnd(void)
    firmware SET-BORDER (&BC38). MSX2 has no memory-mapped screen or that firmware,
    so it plots via a zero-length GB_LINE (V9938 point) and skips the border; the
    320x200 star coords scale up to fill the 512x212 Screen 6. (#287) */
-#ifdef GB_MSX2
+#if defined(GB_AGON_SAVER)
+#define plot_dot sav_pixel
+static void set_border(void) { }
+#elif defined(GB_MSX2)
 #define GLINE_X0  (*(volatile unsigned int  *)0xC030)
 #define GLINE_Y0  (*(volatile unsigned int  *)0xC032)
 #define GLINE_X1  (*(volatile unsigned int  *)0xC034)

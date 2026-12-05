@@ -66,6 +66,7 @@ fi
 # allowed one target to link another target's conditional drawing code. That is
 # fatal on MSX for CPC apps that write directly to #C000.
 case " $ALL_APPDEFS " in
+    *" -DGB_AGON "*) work="build/agon-obj/$(basename "$APP")" ;;
     *" -DGB_MSX2 "*) work="build/msx-obj/$(basename "$APP")" ;;
     *" -DGB_PCW "*)  work="build/pcw-obj/$(basename "$APP")" ;;
     *)                work="build/$(basename "$APP")" ;;
@@ -135,6 +136,15 @@ if [ "$TASK_ROOT_FLAG" = "1" ] && [ ! -s "$TASK_RUNTIME_RAW" ]; then
 fi
 
 deps=("$0" "tools/build_cache.sh" "tools/check_app_layout.py" "$GB/crt0.s" "$GBLIB_SRC" "$GB/gb.h")
+# Files and ICONED must ship the same APP reader.
+if grep -Rqs '"gbap.h"' "$APP"; then deps+=("$GB/gbap.h"); fi
+case " $ALL_APPDEFS " in
+    *" -DGB_AGON "*)
+        deps+=("$GB/gbagon.h")
+        if grep -Rqs '"agon_viewport.h"' "$APP"; then deps+=("$GB/agon_viewport.h" "$GB/agon_display.h"); fi
+        if grep -Rqs '"agon_display.h"' "$APP"; then deps+=("$GB/agon_display.h"); fi
+        if grep -Rqs '"agon_pic.h"' "$APP"; then deps+=("$GB/agon_pic.h"); fi ;;
+esac
 if [ -n "$APP_ICON" ]; then
     deps+=("tools/embed_app_icon.py" "$APP_ICON")
 fi

@@ -25,6 +25,11 @@ than in a growing checklist here.
 
 ## Longer-term investigations
 
+- Bring the [Agon Settings layout](BUILDING.md#experimental-agonlight2-target)
+  to MSX2, CPC, and PCW. Prefer a compact window with everyday settings on
+  the first page and related choices grouped on short pages such as
+  Appearance, rather than one tall list. Keep each target's supported
+  options and existing configuration files.
 - A constrained MSX1 port, documented separately in [MSX1_port.md](MSX1_port.md).
 - More app-carried 16-color icons and MSX Screen-7-aware application artwork.
 - Additional external applications that use the reusable UI and document

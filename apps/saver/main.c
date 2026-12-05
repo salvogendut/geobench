@@ -12,10 +12,15 @@
  *   - its per-frame handler animates, and closes the moment it sees ANY input
  *     (a typed key, a click/fire/ESC, or a pointer move), handing back to the desktop. */
 #include "gb.h"
+#ifdef GB_AGON
+#include "agon_display.h"
+#endif
 
 /* WM_FS (#130A): the app-side full-screen flag the desktop's bar_draw reads each
  * frame. 1 = a borderless window owns lines 0-7, so the bar suppresses itself. */
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 
 #define CLEAR_EVERY 120    /* squares between full clears (~2.4 s at one per frame) */
 
@@ -40,10 +45,26 @@ static unsigned int rnd(void) { rng = (unsigned int)(rng * 25173u + 13849u); ret
 static void step(void)
 {
     unsigned char w   = (unsigned char)(2 + rr(9));            /* 2..10 bytes = 8..40 px wide */
+#ifdef GB_AGON
+    unsigned char h   = w * 4;
+#else
     unsigned char h   = (unsigned char)((w * 10) / 3);         /* visually square height */
+#endif
     unsigned char x   = rr((unsigned char)(GB_COLS - w));       /* fits horizontally */
     unsigned char y   = rr((unsigned char)(GB_LINES - h));      /* fits vertically */
     unsigned char pen = (unsigned char)(1 + rr(3));            /* pens 1..3 (not the bg) */
+#ifdef GB_AGON
+    if (ag_vga) {
+        if (tick & 1) x+=GB_COLS;
+        if (tick & 2) ag_ybase=240;
+        gb_fill(x,y,w,h,pen); ag_ybase=0;
+        if (++tick==CLEAR_EVERY) {
+            gb_fill(0,0,160,240,0); ag_ybase=240;
+            gb_fill(0,0,160,240,0); ag_ybase=0; tick=0;
+        }
+        return;
+    }
+#endif
     gb_fill(x, y, w, h, pen);
     if (++tick >= CLEAR_EVERY) { tick = 0; gb_fill(0, 0, GB_COLS, GB_LINES, 0); }
 }
@@ -54,6 +75,10 @@ static void ss_paint(void)
     tick = 0;
 }
 
+#ifdef GB_AGON
+void agon_squares_start(unsigned int seed) { rng = seed; ss_paint(); }
+void agon_squares_tick(void) { step(); }
+#else
 static void ss_frame(void)
 {
     unsigned char f = gb_flags();
@@ -104,3 +129,4 @@ void main(void)
     ss_paint();                     /* clear now (don't wait for the first repaint) */
     gb_wm_add(&sswin);              /* register the window, return to the opener */
 }
+#endif

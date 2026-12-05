@@ -3,9 +3,129 @@
  * This unit deliberately owns no timer or sequence state. Applications drive
  * note duration from GB_MSG_FRAME and stop sound before closing. CPC and MSX
  * use PSG channel A. PCW uses the DK'tronics AY when detected and otherwise
- * falls back to its fixed-frequency built-in beeper.
+ * falls back to its fixed-frequency built-in beeper. Agon uses VDP audio
+ * channel 0 through VDU 23,0,&85.
  */
 #include "gb.h"
+
+#ifdef GB_AGON
+
+/* The VDP refuses a note while the channel is playing one. Selecting the
+ * waveform first ends the current note, so a tone or noise always replaces
+ * what was playing. A guest receives no frames while another window has
+ * focus, so each sound also ends by itself after GB_SOUND_AGON_MS. */
+#define AG_LEASE GB_SOUND_AGON_MS
+static unsigned char play[] = {
+    23, 0, 0x85, 0, 4, 0,               /* [5] waveform: 0 square, 4 noise */
+    23, 0, 0x85, 0, 6, 0,               /* no volume envelope */
+    23, 0, 0x85, 0, 7, 0,               /* no frequency envelope */
+    23, 0, 0x85, 0, 0, 0, 0, 0,         /* play: [23] volume, [24] Hz */
+    AG_LEASE & 255, AG_LEASE >> 8       /* milliseconds */
+};
+static const unsigned char silence[] = {23, 0, 0x85, 0, 2, 0};
+
+/* C6..B6 in Hz; lower octaves halve with rounding. */
+static const unsigned int note_hz[12] = {
+    1047, 1109, 1175, 1245, 1319, 1397, 1480, 1568, 1661, 1760, 1865, 1976
+};
+
+static void vdu(const void *p, unsigned int len) __naked
+{
+    (void)p; (void)len;
+__asm
+    ld   b,d
+    ld   c,e
+    .db  0x49                           ; RST.LIS 18h: MOS block output
+    rst  0x18
+    ret
+__endasm;
+}
+
+static void agon_play(unsigned char wave, unsigned int hz, unsigned char volume)
+{
+    volume &= GB_SOUND_VOLUME_MAX;
+    if (!volume) {
+        gb_sound_stop();
+        return;
+    }
+    play[5] = wave;
+    play[23] = (unsigned char)((volume << 3) | (volume >> 1));  /* 15 -> 127 */
+    play[24] = (unsigned char)hz;
+    play[25] = (unsigned char)(hz >> 8);
+    vdu(play, sizeof play);
+}
+
+/* sysvar_time: MOS adds 2 to all 32 bits at each vertical blank. */
+static volatile unsigned long mos_clock;
+static void read_mos_clock(void) __naked
+{
+__asm
+    .db  0x5b                           ; PUSH.LIL IX: keep all 24 bits
+    push ix
+    ld   a,#8                           ; mos_sysvars: IXU = system variables
+    .db  0x49
+    rst  0x08
+09301$:
+    .db  0x5b
+    ld   a,0 (ix)
+    ld   (_mos_clock),a
+    .db  0x5b
+    ld   a,1 (ix)
+    ld   (_mos_clock+1),a
+    .db  0x5b
+    ld   a,2 (ix)
+    ld   (_mos_clock+2),a
+    .db  0x5b
+    ld   a,3 (ix)
+    ld   (_mos_clock+3),a
+    .db  0x5b
+    ld   a,0 (ix)                       ; a vertical blank during the copy
+    ld   hl,#_mos_clock                 ; changed the low byte: copy again
+    cp   (hl)
+    jr   nz,09301$
+    .db  0x5b
+    pop  ix
+    ret
+__endasm;
+}
+
+unsigned long gb_sound_clock(void)
+{
+    read_mos_clock();
+    return mos_clock;
+}
+
+unsigned char gb_sound_caps(void)
+{
+    return GB_SOUND_CAP_PITCH | GB_SOUND_CAP_NOISE | GB_SOUND_CAP_VOLUME;
+}
+
+void gb_sound_tone(unsigned char note, unsigned char volume)
+{
+    unsigned char shift = 3;
+    unsigned int hz;
+    if (note > 47) note = 47;
+    while (note >= 12) {
+        note = (unsigned char)(note - 12);
+        shift--;
+    }
+    hz = note_hz[note];
+    if (shift) hz = (unsigned int)((hz + (1u << (shift - 1))) >> shift);
+    agon_play(0, hz, volume);
+}
+
+void gb_sound_noise(unsigned char period, unsigned char volume)
+{
+    (void)period;                       /* the VDP's simple noise has no rate */
+    agon_play(4, 0, volume);
+}
+
+void gb_sound_stop(void)
+{
+    vdu(silence, sizeof silence);
+}
+
+#else
 
 #ifdef GB_MSX2
 /* Base octave C3..B3 for the 1.789773 MHz MSX PSG clock. */
@@ -315,3 +435,5 @@ void gb_sound_stop(void)
 }
 
 #endif
+
+#endif /* GB_AGON */

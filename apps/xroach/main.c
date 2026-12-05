@@ -13,7 +13,9 @@
  * is at its 64K ceiling). */
 #include "gb.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_PAPER  (*(volatile unsigned char *)0x122C) /* pen-0 (background) hardware ink (INKS= 1st) */
 #define KCFG_BORDER (*(volatile unsigned char *)0x1230) /* desktop's configured border ink (INKS= 5th) */
 
@@ -53,7 +55,9 @@ static unsigned int rnd(void)
 /* SCR SET BORDER (&BC38): drive the CPC border to the hardware ink in brd_ink. On start
    we match the blue background; on exit we restore the desktop's configured border. */
 static volatile unsigned char brd_ink;
-#ifdef GB_MSX2
+#if defined(GB_AGON_SAVER)
+static void set_border(void) { }
+#elif defined(GB_MSX2)
 static void set_border(void) { (void)brd_ink; }   /* no #BC38 on MSX (like ANT) */
 #else
 static void set_border(void) __naked
@@ -150,6 +154,10 @@ static void build_sprite(unsigned char *dst, const char *const *art, unsigned ch
 
 /* ---- Direct #C000 blit (x must be a multiple of 4; coords stay fully on-screen) -- */
 
+#ifdef GB_AGON_SAVER
+static void xr_blit(int x,int y,const unsigned char *s) { sav_blit(x>>2,y,4,16,s); }
+static void xr_erase(int x,int y) { sav_fill(x>>2,y,4,16,0); }
+#else
 static unsigned char *scr_addr(int x, int y)
 {
     return (unsigned char *)(0xC000u + (unsigned int)(y >> 3) * 80u
@@ -173,6 +181,7 @@ static void xr_erase(int x, int y)
         for (c = 0; c < 4; c++) p[c] = 0;       /* pen 0 background */
     }
 }
+#endif
 #endif
 
 /* ---- Roach state + AI -------------------------------------------------------- */

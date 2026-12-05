@@ -17,12 +17,18 @@
  * n_close. The modal popups (menu, Load, confirm) still poll themselves. Click our window
  * to focus it; the view scrolls to keep the caret visible. */
 #include "gb.h"
+#ifdef GB_AGON
+#include "agon_viewport.h"
+#include "gbagon.h"
+#endif
 
 #define NP_MAX    4096           /* editable text capacity - restored to 4096 (#142): the
                                     shared clipboard (gb_clip_*) replaced the local clip[512],
                                     so the file dialog + extension filter fit without trimming */
 #ifdef GBDOC_BOUNDED_IO
 #define NP_BUF    NP_MAX          /* chunked reads obey their exact 512-byte destination cap */
+#elif defined(GB_AGON)
+#define NP_BUF    NP_MAX          /* MOS reads exactly the file's size, which is at most NP_MAX */
 #else
 #define NP_BUF    (NP_MAX + 512)  /* +1 sector of slack: gb_fs_load copies whole 512B
                                     sectors, so the buffer outruns the load cap */
@@ -44,7 +50,9 @@
 #endif
 #define MAX_LINES ((win_h - TITLE_H - 15) / LINE_H)   /* visible text rows (runtime) */
 #define WRAP      ((win_w - SB_W - 4) * 2 / 3)        /* chars per wrapped line (runtime) */
-#ifdef GB_MSX2
+#ifdef GB_AGON
+#define MAXWRAP 106 /* 159 byte-columns, plus terminator */
+#elif defined(GB_MSX2)
 #define MAXWRAP   84           /* line[] cap = max WRAP on the 128-col MSX window */
 #elif defined(GB_PCW)
 #define MAXWRAP   58           /* line[] cap = max WRAP on the 90-col PCW window */
@@ -58,7 +66,7 @@
 #define TX_BG_W   (win_w - SB_W - 2)
 #define TX_COL    (win_x + SB_W + 2)
 #define TX_Y0     (win_y + TITLE_H + 2)   /* +2: a 2px gap so the title bar doesn't clip line 1 */
-#define TX_H      ((unsigned char)(MAX_LINES * LINE_H))
+#define TX_H      ((gb_scan_t)(MAX_LINES * LINE_H))
 
 #define K_ENTER   0x0D
 #define K_BS      0x08
@@ -69,28 +77,51 @@
 
 static unsigned char win_x = DEF_X;      /* live window position (draggable) */
 static unsigned char win_y = DEF_Y;
-static unsigned char win_w = DEF_W, win_h = DEF_H;   /* live size (resizeable, #81) */
+static unsigned char win_w = DEF_W;
+static gb_scan_t win_h = DEF_H;   /* live size (resizeable, #81) */
 static char buf[NP_BUF];
 #ifdef GBDOC_BOUNDED_IO
 /* Reuse the executable icon after entry. The document framework uses 0x4084+
  * for its bounded-I/O state, leaving these display buffers below it. */
+#ifdef GB_AGON
+static char line[MAXWRAP];  /* wide VGA rows cannot share the 84-byte icon scratch */
+#else
 #define line   ((char *)0x4010)
+#endif
 #define fbase  ((char *)0x4064)
 #define wtitle ((char *)0x4072)
 #else
 static char line[MAXWRAP];
 #endif
+/* A display row. 4096 bytes of text can hold more than 255 rows, which the
+   Agon's arrow keys reach in fullscreen; the other targets keep one byte. */
+#ifdef GB_AGON
+typedef unsigned int np_row;
+#else
+typedef unsigned char np_row;
+#endif
 static unsigned int len, cur;            /* text length, insertion index */
-static unsigned char view_first;         /* first visible display row */
+static np_row view_first;                /* first visible display row */
 static unsigned int sel_a, sel_b;        /* selection [sel_a, sel_b) in buffer order */
 static unsigned char sel_on;             /* a selection exists */
 static unsigned char keycool;            /* frames to flush keys after a click or fire */
-static unsigned char prev_total;         /* display-row count at the last full draw */
+#ifdef GB_AGON
+#define KEYCOOL 0   /* Agon clicks and Shift+Space never arrive as typed characters, so a
+                       key typed straight after a click or dialog is real typing: keep it */
+#else
+#define KEYCOOL 4
+#endif
+static np_row prev_total;                /* display-row count at the last full draw */
 #ifndef GBDOC_BOUNDED_IO
 static char fbase[14];                    /* "NAME.EXT" of the open file (title base) */
 static char wtitle[18];                   /* fbase + " *" when dirty (window title) */
 #endif
 static unsigned char blink_ctr, caret_vis, cur_scr, cur_col;  /* caret blink (#86) */
+#ifdef GB_AGON
+static unsigned char full;               /* View > Fullscreen holds the whole screen */
+#define SCREEN_COLS  (ag_vga ? 160 : 80)
+#define SCREEN_LINES (ag_vga ? 480u : 240u)
+#endif
 #define BLINK_FRAMES 16                   /* ~3 Hz caret blink at 50 fps */
 
 /* arrow-key caret nav (#86): the pointer PLACES the caret, the keyboard arrows
@@ -106,10 +137,12 @@ static unsigned char blink_ctr, caret_vis, cur_scr, cur_col;  /* caret blink (#8
 static unsigned char arr_prev, arr_rep, arr_bits;
 
 /* pos_of: display (row,col) of buffer index idx (wrap + newlines). */
-static void pos_of(unsigned int idx, unsigned char *prow, unsigned char *pcol)
+static void pos_of(unsigned int idx, np_row *prow, unsigned char *pcol)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch;
     for (i = 0; i < idx; i++) {
         ch = buf[i];
         if (ch == '\n') { row++; col = 0; }
@@ -119,10 +152,12 @@ static void pos_of(unsigned int idx, unsigned char *prow, unsigned char *pcol)
 }
 
 /* idx_of: buffer index nearest the display position (trow,tcol). */
-static unsigned int idx_of(unsigned char trow, unsigned char tcol)
+static unsigned int idx_of(np_row trow, unsigned char tcol)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch;
     for (i = 0; i < len; i++) {
         if (row == trow && col >= tcol) return i;
         ch = buf[i];
@@ -183,6 +218,12 @@ static void status_line(void)
     if (busy == 1) { gb_text(TX_COL, win_y + win_h - 11, "Loading..."); return; }
     if (busy == 2) { gb_text(TX_COL, win_y + win_h - 11, "Saving..."); return; }
 #endif
+#ifdef GB_AGON
+    if (full) {
+        gb_text(TX_COL, win_y + win_h - 11, "Arrows move the caret. Esc=window Ctrl-Q=quit");
+        return;
+    }
+#endif
     gb_text(TX_COL, win_y + win_h - 11, "Click text to place caret. Ctrl-Q=quit");
 }
 
@@ -192,14 +233,16 @@ static void status_line(void)
 static void draw_selection(void)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, ch, scr;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char ch, scr;
     char one[2];
     if (!sel_on || sel_a >= sel_b) return;
     one[1] = 0;
     for (i = 0; i < len && i < sel_b; i++) {
         ch = buf[i];
         if (i >= sel_a && ch >= 32 &&
-            row >= view_first && (unsigned char)(row - view_first) < MAX_LINES) {
+            row >= view_first && (np_row)(row - view_first) < MAX_LINES) {
             scr = (unsigned char)(row - view_first);
             one[0] = ch;
             gb_textbw(TX_COL + (col * 3) / 2, TX_Y0 + scr * LINE_H, one);
@@ -210,10 +253,12 @@ static void draw_selection(void)
 }
 
 /* count_lines: index of the last display row (newlines + wraps). */
-static unsigned char count_lines(void)
+static np_row count_lines(void)
 {
     unsigned int i;
-    unsigned char col = 0, n = 0, ch;
+    unsigned char col = 0;
+    np_row n = 0;
+    unsigned char ch;
     for (i = 0; i < len; i++) {
         ch = buf[i];
         if (ch == '\n') { n++; col = 0; }
@@ -225,16 +270,16 @@ static unsigned char count_lines(void)
 #ifdef GBDOC_BOUNDED_IO
 static void draw_scrollbar(void)
 {
-    unsigned char ty = TX_Y0 + SB_ARROW;
+    gb_scan_t ty = TX_Y0 + SB_ARROW;
     gb_fill(SB_X, TX_Y0, SB_W, TX_H, 1);
     gb_textbw((unsigned char)(SB_X + 1), TX_Y0, GLYPH_TRI_UP);
-    gb_textbw((unsigned char)(SB_X + 1), (unsigned char)(TX_Y0 + TX_H - SB_ARROW),
+    gb_textbw((unsigned char)(SB_X + 1), (gb_scan_t)(TX_Y0 + TX_H - SB_ARROW),
               GLYPH_TRI_DOWN);
     if (view_first) {
         if ((unsigned char)(view_first + MAX_LINES) > prev_total)
-            ty = (unsigned char)(TX_Y0 + TX_H - SB_ARROW - SB_THUMB);
+            ty = (gb_scan_t)(TX_Y0 + TX_H - SB_ARROW - SB_THUMB);
         else
-            ty = (unsigned char)(TX_Y0 + TX_H / 2 - SB_THUMB / 2);
+            ty = (gb_scan_t)(TX_Y0 + TX_H / 2 - SB_THUMB / 2);
     }
     gb_fill(SB_X, ty, SB_W, SB_THUMB, 3);
 }
@@ -243,11 +288,16 @@ static void draw_scrollbar(void)
 /* scroll_to_caret: adjust view_first so the caret's row is on screen. */
 static void scroll_to_caret(void)
 {
-    unsigned char r, c;
+    np_row r;
+    unsigned char c;
     pos_of(cur, &r, &c);
     if (r < view_first) view_first = r;
     else if (r >= view_first + MAX_LINES) view_first = r - MAX_LINES + 1;
 }
+
+#ifdef GB_AGON
+static unsigned char only_last;          /* render(only) repaints rows only..only_last too */
+#endif
 
 /* render: paint the text using the current view_first. only==0xFF -> full (frame,
    status, every visible row); otherwise repaint just that screen row (clearing it
@@ -256,35 +306,63 @@ static void scroll_to_caret(void)
 static void render(unsigned char only)
 {
     unsigned int i;
-    unsigned char col = 0, row = 0, scr, currow, curcol;
+    unsigned char col = 0;
+    np_row row = 0;
+    unsigned char scr;
+    np_row currow;
+    unsigned char curcol;
 
     pos_of(cur, &currow, &curcol);
     if (only == 0xFF) {                          /* the WM drew the frame/title (#146) */
         status_line();
+#ifdef GB_AGON
+        if (!full)
+#endif
         gb_draw_grip(win_x, win_y, win_w, win_h);   /* resize grip (#81) */
     }
     for (i = 0; i <= len; i++) {                  /* <= len: flush the last line */
+#ifdef GB_AGON
+        if (col == WRAP || i == len || buf[i] == '\n') {
+#else
         if (i == len || buf[i] == '\n' ||
             (buf[i] >= 32 && col == WRAP)) {
+#endif
             if (row >= view_first && row - view_first < MAX_LINES) {
                 scr = row - view_first;
+#ifdef GB_AGON
+                if (only >= 0xFE || scr == only || (scr > only && scr <= only_last)) {
+#else
                 if (only >= 0xFE || scr == only) {   /* 0xFF=full, 0xFE=body, else 1 row */
+#endif
                     line[col] = 0;
                     if (only < 0xFE)                 /* single-line: clear it first */
                         gb_fill(TX_BG_X, TX_Y0 + scr * LINE_H, TX_BG_W, LINE_H, 0);
                     gb_text(TX_COL, TX_Y0 + scr * LINE_H, line);
                 }
             }
+#ifdef GB_AGON
+            /* A full row ends at once, as in pos_of: a line break or the end
+               right after it gets a row of its own, where the caret before
+               it is drawn. */
+            if (col == WRAP) {
+                row++; col = 0;
+                if (i == len || buf[i] == '\n') { i--; continue; }
+            } else {
+                if (i == len) break;
+                row++; col = 0; continue;          /* a line break */
+            }
+#else
             if (i == len) break;
             if (buf[i] == '\n') { row++; col = 0; continue; }
             row++; col = 0;                        /* wrap: fall through to place buf[i] */
+#endif
         }
         if (buf[i] >= 32) {
             if (row >= view_first && col < WRAP) line[col] = buf[i];
             col++;
         }
     }
-    if (currow >= view_first && (unsigned char)(currow - view_first) < MAX_LINES) {
+    if (currow >= view_first && (np_row)(currow - view_first) < MAX_LINES) {
         scr = currow - view_first;
         cur_scr = scr; cur_col = curcol; /* remember for the blink redraw (#86) */
         cursor_at(curcol, scr);
@@ -316,6 +394,11 @@ static void draw(void)
 #endif
     scroll_to_caret();
     prev_total = count_lines();
+#ifdef GB_AGON
+    /* Keep the last page full when widening the wrap or adding visible rows. */
+    if (view_first && view_first + MAX_LINES > prev_total + 1u)
+        view_first = prev_total + 1u > MAX_LINES ? prev_total + 1u - MAX_LINES : 0;
+#endif
     gb_fill(TX_BG_X, TX_Y0, TX_BG_W, TX_H, 0);  /* clear text (#146) */
 #ifdef GBDOC_BOUNDED_IO
     draw_scrollbar();
@@ -459,7 +542,11 @@ static void np_saved(void)
 }
 
 /* the file types Notepad opens - the file dialog shows only these (+ folders) */
+#ifdef GB_AGON
+static const char *const np_exts[] = { "TXT", 0 };
+#else
 static const char *const np_exts[] = { "TXT", "BAS", "CFG", 0 };
+#endif
 static void select_all(void);            /* the Edit-menu hooks (defined below) */
 static void copy_sel(void);
 static void paste_clip(void);
@@ -467,6 +554,7 @@ static void paste_clip(void);
 /* np_fullscreen: View > Fullscreen - resize our window to cover the screen (below the
  * top bar) and back. Notepad is resizable (#81), so the text just reflows. Restoring
  * repaints the desktop we vacated. */
+#ifndef GB_AGON
 static void np_fullscreen(unsigned char on)
 {
     if (on) { gb_wm_setpos(0, 8); gb_wm_setsize(GB_COLS, GB_LINES - 8); }
@@ -475,9 +563,15 @@ static void np_fullscreen(unsigned char on)
                                             repainting here too double-paints (the flicker, #153) */
 }
 
+#else
+static void np_fullscreen(unsigned char on);   /* borderless editing loop, below */
+#endif
+
 static const gb_doc_t npdoc = {
     buf, NP_MAX, np_new, np_open, np_save, np_saved, copy_sel, paste_clip, select_all,
-    np_exts, 0, 0, np_fullscreen, 0, 0
+    np_exts, 0, 0,
+    np_fullscreen,
+    0, 0
 };
 
 /* --- Edit menu: copy / paste over a selection (#99) ----------------------- */
@@ -541,7 +635,7 @@ static unsigned char try_close(void)
    pointer when it actually sits over the text - no per-blink pointer flicker.) */
 static unsigned char cursor_over(void)
 {
-    unsigned char mx = gb_mx(), my = gb_my();
+    unsigned char mx = gb_mx(); gb_scan_t my = gb_my();
     return (unsigned char)(mx >= win_x && mx < win_x + win_w &&
                            my >= win_y && my < win_y + win_h);
 }
@@ -554,7 +648,7 @@ static unsigned char cursor_over(void)
    directly so the keys stay globally disarmed (no char-buffer flood) yet still reach
    us. Only A + arr_bits cross each call, so a KM_TEST_KEY register clobber can't
    corrupt the accumulator. */
-#if defined(GB_MSX2) || defined(GB_PCW)
+#if defined(GB_MSX2) || defined(GB_PCW) || defined(GB_AGON)
 /* MSX2/PCW have no CPC firmware: #BB1E is not KM_TEST_KEY there, and calling it wrote an
    invalid i8255 PPI mode that HUNG the machine the instant a text app tried to read
    the cursor keys (#287). On MSX the cursor keys ARE the pointer (GTSTCK 0) anyway,
@@ -600,13 +694,14 @@ __endasm;
    display column via the wrap-aware pos_of/idx_of; Left/Right walk the buffer. */
 static void move_caret(unsigned char dir)
 {
-    unsigned char r, c;
+    np_row r;
+    unsigned char c;
     if (dir == A_LEFT)  { if (cur) cur--; }
     else if (dir == A_RIGHT) { if (cur < len) cur++; }
     else {
         pos_of(cur, &r, &c);
-        if (dir == A_UP) { if (r) cur = idx_of((unsigned char)(r - 1), c); }
-        else             cur = idx_of((unsigned char)(r + 1), c);   /* A_DOWN (clamps) */
+        if (dir == A_UP) { if (r) cur = idx_of((np_row)(r - 1), c); }
+        else             cur = idx_of((np_row)(r + 1), c);   /* A_DOWN (clamps) */
     }
 }
 
@@ -614,7 +709,12 @@ static void move_caret(unsigned char dir)
    whole window if the view scrolled), keeping the cursor solid + the blink reset. */
 static void move_redraw(unsigned char dir)
 {
-    unsigned char oldscr = cur_scr, oldvf = view_first;
+    unsigned char oldscr = cur_scr;
+    np_row oldvf = view_first;
+#ifdef GB_AGON
+    unsigned char had_sel = sel_on;
+    sel_on = 0;                                  /* an arrow ends the selection */
+#endif
     move_caret(dir);
     caret_vis = 1; blink_ctr = 0;
     gb_curhide();
@@ -622,7 +722,11 @@ static void move_redraw(unsigned char dir)
     /* render() always (re)draws the caret at its current position, so repainting the
        OLD caret line both erases the old underscore and paints the new one (which sits
        on whatever line the caret moved to). A scroll needs the whole window. */
+#ifdef GB_AGON
+    if (had_sel || view_first != oldvf) redraw_body();  /* cleared: no old text or highlight */
+#else
     if (view_first != oldvf) render(0xFF);
+#endif
     else                     render(oldscr);
     gb_curshow();
 }
@@ -653,19 +757,21 @@ static unsigned char handle_arrows(void)
    any selection); a drag (fire held + the pointer moved) selects the dragged range,
    highlighted in reverse video. anchor = idx under the press, extent follows the
    pointer (wrap-aware idx_of). (#99) */
-static void text_press(unsigned char mx, unsigned char my)
+static void text_press(unsigned char mx, gb_scan_t my)
 {
     unsigned int anchor, ext, last;
-    unsigned char moved = 0, r, fl;
-    r = (unsigned char)(view_first + (my - TX_Y0) / LINE_H);
+    unsigned char moved = 0;
+    np_row r;
+    unsigned char fl;
+    r = (np_row)(view_first + (my - TX_Y0) / LINE_H);
     anchor = idx_of(r, (unsigned char)(((mx - TX_COL) * 2) / 3));
     ext = anchor; last = anchor;
     for (;;) {
         fl = gb_poll();
         if (!(fl & GB_FIRE)) break;
-        { unsigned char qx = gb_mx(), qy = gb_my();
+        { unsigned char qx = gb_mx(); gb_scan_t qy = gb_my();
           r = (qy < TX_Y0) ? view_first
-                           : (unsigned char)(view_first + (qy - TX_Y0) / LINE_H);
+                           : (np_row)(view_first + (qy - TX_Y0) / LINE_H);
           ext = idx_of(r, (qx > TX_COL) ? (unsigned char)(((qx - TX_COL) * 2) / 3) : 0); }
         if (ext != anchor) moved = 1;
         if (ext != last) {                       /* selection changed -> repaint the body */
@@ -678,7 +784,9 @@ static void text_press(unsigned char mx, unsigned char my)
         }
     }
     if (!moved && (anchor != cur || sel_on)) {   /* plain click -> caret, no selection */
-        unsigned char oldscr = cur_scr, oldvf = view_first, hadsel = sel_on;
+        unsigned char oldscr = cur_scr;
+        np_row oldvf = view_first;
+        unsigned char hadsel = sel_on;
         cur = anchor; sel_on = 0;
         caret_vis = 1; blink_ctr = 0;
         gb_curhide();
@@ -687,7 +795,7 @@ static void text_press(unsigned char mx, unsigned char my)
         else render(oldscr == 0xFF ? 0xFD : oldscr); /* erase only the old caret line */
         gb_curshow();
     }
-    keycool = 4;
+    keycool = KEYCOOL;
 }
 
 /* on_draw (#146): the WM drew the frame/title; paint the content (status + text + sel). */
@@ -701,10 +809,11 @@ static void n_draw(void)
    WM; here only the resize grip and a text click matter. */
 static void n_click(void)
 {
-    unsigned char mx = gb_mx(), my = gb_my();
-    unsigned char vis, txbot;
+    unsigned char mx = gb_mx(); gb_scan_t my = gb_my();
+    unsigned char vis; gb_scan_t txbot;
     sync_rect();
-    keycool = 4;                                 /* flush the click's buffered keys */
+    keycool = KEYCOOL;                                 /* flush the click's buffered keys */
+#ifndef GB_AGON
     if (gb_in_grip(win_x, win_y, win_w, win_h, mx, my)) {  /* resize grip (#81) */
         if (gb_drag_resize(win_x, win_y, &win_w, &win_h, MIN_W, MIN_H)) {
             gb_wm_setsize(win_w, win_h);         /* commit size + damage clip */
@@ -712,6 +821,7 @@ static void n_click(void)
         }
         return;
     }
+#endif
 #ifdef GBDOC_BOUNDED_IO
     if (mx >= SB_X && mx < SB_X + SB_W && my >= TX_Y0 && my < TX_Y0 + TX_H) {
         unsigned char old = view_first, max = 0;
@@ -731,7 +841,7 @@ static void n_click(void)
     /* text area bottom, precomputed flat: the summed (win_y+TITLE_H)+(win_h-...) form
        SDCC miscompiles - cf. the FM CT_BOT fix (#81). TX_Y0 + a runtime value is safe. */
     vis = MAX_LINES;
-    txbot = (unsigned char)(TX_Y0 + vis * LINE_H);
+    txbot = (gb_scan_t)(TX_Y0 + vis * LINE_H);
     if (my >= TX_Y0 && my < txbot && mx >= TX_COL)
         text_press(mx, my);                      /* click = caret, drag = select (#99) */
 }
@@ -754,6 +864,114 @@ static void n_close(void)
     else gb_restore_parent();
 }
 
+#ifdef GB_AGON
+/* The first byte the keys since the last repaint edited. They edit only at
+   the caret, which can't cross a line break without editing it, so the
+   caret's paragraph holds every edit. */
+static unsigned int edit_lo = 0xFFFF;
+
+/* Apply one typed key; 1 if it edits the text (other keys are ignored). */
+static unsigned char type_key(unsigned char c)
+{
+    unsigned int at = cur;
+    if (c == K_BS || c == K_DEL) del_back();
+    else if (c == K_ENTER) ins('\n');
+    else if (c == K_TAB) { ins(' '); ins(' '); ins(' '); ins(' '); }
+    else if (c >= 32 && c < 127) ins((char)c);
+    else return 0;
+    if (cur < at) at = cur;                      /* Backspace: the edit is before it */
+    if (at < edit_lo) edit_lo = at;
+    return 1;
+}
+
+/* After typing: repaint the body if the row count or the view changed.
+   Otherwise the edit moved characters only within its paragraph, across
+   its wrapped rows, so repaint from the edit's row to the paragraph's last
+   row (which also erases the old caret). */
+static void show_edit(void)
+{
+    np_row t = count_lines(), oldvf = view_first, r, last;
+    unsigned int i = cur;
+    unsigned char c, had_sel = sel_on;            /* any edit collapses the selection (#99) */
+    sel_on = 0;
+    caret_vis = 1; blink_ctr = 0;                 /* caret solid while typing (#86) */
+    scroll_to_caret();
+    if (had_sel || t != prev_total || view_first != oldvf) {
+        prev_total = t;
+        redraw_body();
+    } else {
+        while (i < len && buf[i] != '\n') i++;
+        pos_of(edit_lo, &r, &c);
+        pos_of(i, &last, &c);
+        if (r < view_first) r = view_first;      /* clipped to the screen, in one pass */
+        if (last >= view_first + MAX_LINES) last = view_first + MAX_LINES - 1;
+        only_last = (unsigned char)(last - view_first);
+        render((unsigned char)(r - view_first));
+        only_last = 0;
+    }
+    edit_lo = 0xFFFF;
+}
+
+/* An idle frame: blink the caret (#86). */
+static void blink_tick(void)
+{
+    if (++blink_ctr < BLINK_FRAMES) return;
+    blink_ctr = 0;
+    caret_vis ^= 1;
+    if (cur_scr == 0xFF) return;                  /* caret is above/below a scrolled view */
+    if (caret_vis) cursor_at(cur_col, cur_scr);
+    else caret_erase();
+}
+
+/* View > Fullscreen. The kernel saves the whole screen and hands this loop
+ * every key, as typed, until Esc. The text fills the screen under a title
+ * band that shows the unsaved mark; the arrows move the caret, since the
+ * pointer is hidden and a click or Shift+Space does nothing. The window's
+ * rectangle is untouched: the framework repaints it afterwards with the
+ * text, caret and dirty state as left here. Ctrl-Q leaves and then closes
+ * as usual, offering to save. */
+static unsigned char fs_quit;
+
+static void fs_title(void)
+{
+    gb_fill(0, 0, win_w, TITLE_H, 0);
+    gb_text(TX_COL, 3, win_title());
+}
+
+static void np_fullscreen(unsigned char on)
+{
+    unsigned char k, was;
+    (void)on;                                     /* each View > Fullscreen enters; Esc leaves */
+    if (!gb_agon_fullscreen(GB_AGON_FS_TEXT)) return;
+    full = 1;
+    win_x = 0; win_y = 0; win_w = SCREEN_COLS; win_h = SCREEN_LINES;
+    gb_fill(0, 0, win_w, win_h, 0);
+    fs_title();
+    draw();
+    for (;;) {
+        k = gb_agon_input();
+        if (k == 27) break;
+        if (k == K_QUIT) { fs_quit = 1; break; }
+        if (k == 253) blink_tick();               /* idle */
+        else if (k == GB_AGON_KEY_LEFT) move_redraw(A_LEFT);
+        else if (k == 21) move_redraw(A_RIGHT);
+        else if (k == 11) move_redraw(A_UP);
+        else if (k == 10) move_redraw(A_DOWN);
+        else if (k != ' ') {                      /* ' ' is a click; typed Space is 254 */
+            if (k == 254) k = ' ';
+            was = gb_doc_modified();
+            if (type_key(k)) {
+                show_edit();
+                if (gb_doc_modified() != was) fs_title();
+            }
+        }
+    }
+    full = 0;
+    gb_agon_fullscreen(0);
+    sync_rect();                                  /* the window's own rectangle again */
+}
+#endif
+
 /* on_frame (#146): the WM handled close/drag/grip routing; run the menu framework, then
    the keyboard (typing + arrows) and the caret blink. */
 static void n_frame(void)
@@ -762,6 +980,9 @@ static void n_frame(void)
 
     sync_rect();
     win_title();                                 /* keep wtitle fresh for the WM title draw */
+#ifdef GB_AGON
+    if (fs_quit) { fs_quit = 0; n_close(); return; }   /* Ctrl-Q in fullscreen, now repainted */
+#endif
 
     {
 #ifdef GBDOC_BOUNDED_IO
@@ -769,7 +990,7 @@ static void n_frame(void)
 #endif
         unsigned char r = gb_doc_frame();         /* a File/Edit menu/dialog ran (#142) */
         if (r) {
-            keycool = 4;                          /* flush the dialog click's buffered keys */
+            keycool = KEYCOOL;                          /* flush the dialog click's buffered keys */
 #ifdef GBDOC_BOUNDED_IO
             if (was_busy) {                       /* completed a background load/save: only our
                                                      opaque top window changed */
@@ -783,6 +1004,9 @@ static void n_frame(void)
                                                      smoothly, with the frame untouched (no flash) */
                 gb_curhide(); draw(); gb_curshow();
             } else {                              /* File/View action (or a fallback picker): full repaint */
+#ifndef GBDOC_BOUNDED_IO
+                win_title();                     /* synchronous File actions already changed the name/dirty flag */
+#endif
                 gb_restore_parent();
             }
             return;
@@ -792,7 +1016,7 @@ static void n_frame(void)
 #endif
     }
 
-    if (gb_flags() & GB_FIRE) keycool = 4;        /* fire held -> flush its 'Z'/'X' */
+    if (gb_flags() & GB_FIRE) keycool = KEYCOOL;        /* fire held -> flush its 'Z'/'X' */
 
     if (keycool) {                                /* after a click/fire: drop the */
         keycool--;                                 /* buffered fire/direction chars */
@@ -808,10 +1032,23 @@ static void n_frame(void)
 #else
     n = 8;
 #endif
+#ifdef GB_AGON
     while (n--) {
         c = gb_getkey();
         if (!c) break;
-        if (c == K_QUIT) { gb_wm_close(); return; }
+        if (c == K_QUIT) { n_close(); return; }
+        edited |= type_key(c);
+    }
+    if (edited) show_edit();
+    else blink_tick();
+#else
+    while (n--) {
+        c = gb_getkey();
+        if (!c) break;
+        if (c == K_QUIT) {
+            gb_wm_close();
+            return;
+        }
         if (c == K_BS || c == K_DEL) { del_back(); edited = 1; }
         else if (c == K_ENTER) { ins('\n'); edited = 1; }
         else if (c == K_TAB) { ins(' '); ins(' '); ins(' '); ins(' '); edited = 1; }
@@ -843,6 +1080,7 @@ static void n_frame(void)
         else caret_erase();                       /* erase just the cell - no line flash */
         if (co) gb_curshow();
     }
+#endif
 }
 
 /* a kernel-managed window (#146): the WM owns the frame/title/close/drag/grip; we supply
@@ -878,6 +1116,9 @@ void main(void)
     gb_doc_startup_load();                       /* one 512-byte read per focused frame */
 #else
     len = gb_fs_load(buf, NP_MAX);              /* load the launch file (0 if none) */
+#ifdef GB_AGON
+    if (len==0xffff) { gb_wm_close(); return; }
+#endif
     if (is_bas()) len = strip_cr(len);           /* .BAS in CR+LF -> edit as plain \n */
     cur = len; view_first = 0;
 #endif

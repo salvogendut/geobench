@@ -14,7 +14,9 @@
 #include "gb.h"
 #include "../savdraw.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 
 #define F_SIER   1
 #define F_KOCH   2
@@ -62,7 +64,7 @@ static unsigned int rnd(void)
 }
 
 /* plot one Mode-1 pixel straight into #C000 (same as mountain). */
-#ifndef GB_MSX2
+#if !defined(GB_MSX2) && !defined(GB_AGON_SAVER)
 static void vram_pixel(int x, int y, unsigned char ink)
 {
     unsigned char *p, pos, lo, hi, b;

@@ -9,7 +9,9 @@
 #include "gb.h"
 #include "catimg.h"
 
+#ifndef WM_FS
 #define WM_FS (*(volatile unsigned char *)0x130A)
+#endif
 #define KCFG_BORDER (*(volatile unsigned char *)0x1230)
 #define KCFG_INK(p) (((volatile unsigned char *)0x122C)[(p)])
 
@@ -43,7 +45,11 @@ static volatile unsigned char brd_ink;
    would miss the unscaled dial). Instead it draws everything at native size,
    centred in the 512x212 screen by a constant offset, and transcodes the Mode-1
    cat bytes to Screen-6 on the fly. (#287) */
-#ifdef GB_MSX2
+#if defined(GB_AGON_SAVER)
+#define vram_pixel sav_pixel
+#define vram_line sav_line
+static void set_border(void) { }
+#elif defined(GB_MSX2)
 #define SAV_OFFX    24    /* byte cols: (128-80)/2 -> centre the 320px image */
 #define SAV_OFFX_PX 96    /* = SAV_OFFX * 4, in pixels */
 #define SAV_OFFY    6     /* lines: (212-200)/2 */
@@ -145,7 +151,13 @@ static void fill_disc(int cx, int cy, int r, unsigned char ink)
 /* blit a byte-column / row sub-rectangle of the cat bitmap. CPC writes the packed
    Mode-1 bytes straight to #C000; MSX transcodes each row to Screen-6 and blits it
    with gb_restorerect, centred by the saver offset. */
-#ifdef GB_MSX2
+#if defined(GB_AGON_SAVER)
+static void blit(unsigned char c0,unsigned char c1,int r0,int r1)
+{
+    int y;
+    for(y=r0;y<=r1;y++) sav_blit(CAT_X0COL+c0,y,c1-c0+1,1,cat_img+y*CAT_BPR+c0);
+}
+#elif defined(GB_MSX2)
 static unsigned char catrow[CAT_BPR];   /* one transcoded Screen-6 row */
 static void blit(unsigned char c0, unsigned char c1, int r0, int r1)
 {

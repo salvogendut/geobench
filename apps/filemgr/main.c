@@ -14,12 +14,24 @@
  * rect-clipped repaint); the contents - views, grid, scrollbar - are drawn here
  * with gb_dir*, gb_blite, gb_fill/gb_frame/gb_text. No kernel changes. */
 #include "gb.h"
+#ifdef GB_AGON
+#include "agon_viewport.h"
+#include "gbagon.h"
+#include "gbap.h"
+#endif
 #include <string.h>
 
+#ifdef GB_AGON
+#define DEF_X    8
+#define DEF_Y    16
+#define DEF_W    64
+#define DEF_H    168
+#else
 #define DEF_X    4            /* window position */
 #define DEF_Y    26
 #define DEF_W    56            /* default size; the window is resizeable (#81) */
 #define DEF_H    158           /* taller default so full icons still show ~3 rows (#88) */
+#endif
 #define CASCADE_X 4
 #define CASCADE_Y 4
 #define MIN_W    24            /* min size keeps the title + a couple of rows usable */
@@ -44,7 +56,12 @@
 #define LVIS     (CT_H / ROW_H)          /* visible rows (6) */
 
 /* icons view */
+#ifdef GB_AGON
+static unsigned char grid_cols = 3;
+#define ICOLS grid_cols
+#else
 #define ICOLS    3
+#endif
 #define CELL_W   (CT_W / ICOLS)          /* cell width (17) */
 #define CELL_H   44                      /* full icon (32) + name (8) + gap (#88) */
 #define IVIS     (CT_H / CELL_H)         /* visible grid rows (4) */
@@ -91,7 +108,8 @@ extern unsigned char gb_app_probe(char *dst);
 #endif
 
 static unsigned char win_x = DEF_X, win_y = DEF_Y;
-static unsigned char win_w = DEF_W, win_h = DEF_H;
+static unsigned char win_w = DEF_W;
+static gb_scan_t win_h = DEF_H;
 static unsigned char total;       /* number of files on the disk          */
 static unsigned char top;         /* first visible LINE (row / grid row)  */
 static unsigned char nsel;        /* 0 = none, else selected index + 1    */
@@ -369,7 +387,7 @@ static void draw_scrollbar(void)
 /* Draw a name truncated to the current icon cell. Calculate the dynamic limit
    once: expanding NAME_MAX in the loop condition makes SDCC run two signed
    divisions per character and corrupts the longest CPC label. */
-static void draw_name(unsigned char col, unsigned char line, char *name)
+static void draw_name(unsigned char col, gb_scan_t line, char *name)
 {
     static char tmp[14];
     unsigned char i, limit = NAME_MAX;
@@ -485,6 +503,8 @@ static const char *win_title(void)               /* "Disk C/path 32MiB free" -> 
     const char *d;
     msx_drive_title[5] = (char)gb_msx_drive_letter(my_drive);
     d = msx_drive_title;
+#elif defined(GB_AGON)
+    const char *d = "SD:";
 #else
     const char *d = drive_title[my_drive];
 #endif
@@ -594,8 +614,13 @@ static unsigned char rank_of(unsigned char ic)
     ic &= APPICON_SLOTMASK;
     switch (ic) {
         case ICON_FOLDER:   return 0;
+#ifdef GB_AGON
+        case ICON_SCREENSAVER: return 5;    /* effects run separately from app windows */
+#else
+        case ICON_SCREENSAVER:
+#endif
         case ICON_DESKTOP: case ICON_FILEMGR: case ICON_CLOCK:
-        case ICON_SCREENSAVER: case ICON_CALCULATOR:
+        case ICON_CALCULATOR:
         case ICON_APP:      return 1;
         case ICON_PICTURE:  return 2;
         case ICON_TEXT:     return 3;
@@ -622,7 +647,7 @@ static unsigned char appicon_native(unsigned char value)
 }
 #endif
 
-#ifndef GB_PREEMPTIVE
+#if !defined(GB_PREEMPTIVE) && !defined(GB_AGON)
 /* appicon_load: read and validate the GBAP resources into gb_copybuf. The File
    Manager's launch name is parked beyond the probe while gb_fs_load temporarily
    targets the APP. Mode 7 selects codec 7 when present; every other target/mode
@@ -703,13 +728,235 @@ static unsigned char appicon_load(unsigned char raw)
 }
 #endif
 
+#ifdef GB_AGON
+/* Embedded GBAP icons on Agon. The first repaint after a listing reads each
+   visible APP's header once and keeps its icon as two VDP bitmaps (full and
+   middle-16-row) in this window's own bank pair, keyed by the raw entry;
+   later repaints only plot. One read covers v1 and the portable icon of a
+   dual v2 header. A valid 16-colour (codec 7) resource after it is streamed
+   from the still-open file instead, so it needs no 512-byte buffer: rows
+   8..23 are kept for the list-view bitmap in place of the portable icon, the
+   other rows pass through appicon_px. The resolved path is built in the same
+   buffer before the header replaces it. */
+#define APPICON_READ  (APPICON_OFF + 16 + APPICON_LEN)
+#define AG_GUEST_SLOT (*(volatile unsigned char *)0x17e6)
+#define ag_vdu_fence() ((unsigned char (*)(unsigned char))0xa009)(0)
+typedef char *(*ag_dir_fn)(void);  /* SDCC rejects an inline char *(*)(void) cast */
+#define ag_window_dir ((ag_dir_fn)0xa036)                /* this window's directory */
+static unsigned char appicon_buf[APPICON_READ];
+static unsigned char appicon_px[4 * APPICON_WB * 4];   /* four rows of RGBA2222 */
+/* RGBA2222 per pen: the desktop pens as last converted, then GB_AGON_PEN16_RGBA. */
+static unsigned char appicon_pal[16] = { 0, 0, 0, 0, GB_AGON_PEN16_RGBA };
+static unsigned int appicon_off7;                      /* 16-colour bitmap, or 0 */
+static unsigned char appicon_h;                        /* its open file          */
+static unsigned char appicon_fence;
+static unsigned char appicon_hi;                       /* ids below this may be defined */
+/* VDU templates: buffer clear/write, bitmap select, create and plot. */
+static struct { unsigned char vdu[3], id, bank, op; unsigned int len; } appicon_buffer = {
+    {23, 0, 0xa0}, 0, 0, 0, 0 };
+static struct { unsigned char vdu[3], id, bank; } appicon_select = { {23, 27, 0x20}, 0, 0 };
+static struct { unsigned char vdu[3]; unsigned int w, h; unsigned char rgba2222; } appicon_create = {
+    {23, 27, 0x21}, APPICON_WB * 4, 0, 1 };
+static struct { unsigned char vdu[3]; unsigned int x, y; } appicon_plot = { {23, 27, 3}, 0, 0 };
+
+static void appicon_send(const void *p, unsigned int n) __naked
+{
+    (void)p; (void)n;
+__asm
+    ld b,d
+    ld c,e
+    .db 0x49
+    rst 0x18
+    ret
+__endasm;
+}
+
+static unsigned char appicon_read(unsigned char raw)
+{
+    unsigned char *d = appicon_buf;
+    unsigned int got;
+    unsigned char h;
+    const char *dir = ag_window_dir();
+    strcpy((char *)d, dir);
+    if (d[1]) strcat((char *)d, "/");
+    strcat((char *)d, name83(NAME_AT(raw)));
+    h = gb_sd_open((char *)d);
+    if (!h) return 0;
+    gb_sd_select(h);
+    got = gb_sd_read(d, APPICON_READ);
+    /* Only the bytes actually read are trusted; the rest still hold the path. */
+    appicon_off = gbap_bitmap(d, got, 0);
+    appicon_off7 = 0;
+    /* Resource 0 passing with the bytes read proves the whole directory was
+       read, so resource 1 can be checked against the declared preamble. A
+       short first read means the file ends before any codec-7 bytes. */
+    if (appicon_off && got == APPICON_READ && d[7] == 2 && d[8] > 1) {
+        unsigned int off = gbap_bitmap(d, 0xFFFF, 1), n;
+        if (off >= APPICON_READ && gbap_codec(d, 1) == GBAP_CODEC_MODE7) {
+            for (got = off - APPICON_READ; got; got -= n) {   /* skip to it */
+                n = got > sizeof appicon_px ? sizeof appicon_px : got;
+                if (gb_sd_read(appicon_px, n) != n) break;
+            }
+            if (!got) { appicon_off7 = off; appicon_h = h; return 1; }
+        }
+    }
+    gb_sd_close(h);
+    return (unsigned char)(appicon_off != 0);
+}
+
+/* Start a `rows`-row bitmap in the selected id/bank: exactly that many rows of
+   pixels must follow before appicon_end(), or the VDP would read later
+   commands as pixels. */
+static void appicon_begin(unsigned char rows)
+{
+    appicon_buffer.op = 2;                          /* clear */
+    appicon_send(&appicon_buffer, 6);
+    appicon_buffer.op = 0;                          /* write one block */
+    appicon_buffer.len = (unsigned int)rows * (APPICON_WB * 4);
+    appicon_send(&appicon_buffer, sizeof appicon_buffer);
+    appicon_create.h = rows;
+}
+
+static void appicon_end(void)
+{
+    appicon_send(&appicon_select, sizeof appicon_select);
+    appicon_send(&appicon_create, sizeof appicon_create);
+}
+
+/* Define the selected id/bank from `rows` portable icon rows starting at
+   `row`, with the current desktop pens, streaming four converted rows at a time. */
+static void appicon_upload(unsigned char row, unsigned char rows)
+{
+    const unsigned char *src = appicon_buf + appicon_off + row * APPICON_WB;
+    unsigned char i, k, b, *out;
+    appicon_begin(rows);
+    for (; rows; rows -= 4) {
+        out = appicon_px;
+        for (i = 0; i < 4 * APPICON_WB; i++) {
+            b = *src++;
+            for (k = 4; k; k--, b <<= 1) *out++ = appicon_pal[(b >> 7) | ((b >> 2) & 2)];
+        }
+        appicon_send(appicon_px, sizeof appicon_px);
+    }
+    appicon_end();
+}
+
+/* Send `rows` (a multiple of 4) 16-colour rows from src. Four rows may be
+   read into the upper half of appicon_px itself: each input byte becomes
+   two pixels, so the output never overtakes the input. */
+static void appicon_send7(const unsigned char *src, unsigned char rows)
+{
+    unsigned char i, b, *out;
+    for (; rows; rows -= 4) {
+        out = appicon_px;
+        for (i = 0; i < 4 * APPICON7_WB; i++) {
+            b = *src++;
+            *out++ = appicon_pal[b >> 4];
+            *out++ = appicon_pal[b & 15];
+        }
+        appicon_send(appicon_px, sizeof appicon_px);
+    }
+}
+
+#define APPICON_KEEP (appicon_buf + APPICON_READ - 16 * APPICON7_WB)  /* rows 8..23 */
+
+/* Both bitmaps from the open file at the 16-colour icon. Every declared row
+   is sent even if the file ends early; 0 then means "use the generic icon". */
+static unsigned char appicon_stream7(unsigned char bank)
+{
+    unsigned char row, whole = 1;
+    gb_sd_select(appicon_h);
+    appicon_buffer.bank = appicon_select.bank = bank;
+    appicon_begin(APPICON_H);
+    for (row = 0; row < APPICON_H; row += 4) {
+        if (row == 8) {
+            whole &= gb_sd_read(APPICON_KEEP, 16 * APPICON7_WB) == 16 * APPICON7_WB;
+            appicon_send7(APPICON_KEEP, 16);
+            row = 20;
+        } else {
+            whole &= gb_sd_read(appicon_px + 64, 4 * APPICON7_WB) == 4 * APPICON7_WB;
+            appicon_send7(appicon_px + 64, 4);
+        }
+    }
+    appicon_end();
+    gb_sd_close(appicon_h);
+    appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
+    appicon_begin(16);
+    appicon_send7(APPICON_KEEP, 16);
+    appicon_end();
+    return whole;
+}
+
+/* Plot raw's embedded icon, loading it first if needed. 0 = draw the IST slot. */
+static unsigned char appicon_draw(unsigned char raw, unsigned char x, gb_scan_t y,
+                                  unsigned char half)
+{
+    unsigned char i, bank = (unsigned char)(0x68 + 2 * AG_GUEST_SLOT);
+    appicon_buffer.id = appicon_select.id = raw;
+    if (memcmp(appicon_pal, AG_RGBA, 4)) {      /* Colours changed: re-convert */
+        memcpy(appicon_pal, AG_RGBA, 4);
+        for (i = 0; i < total; i++)
+            if (icons[i] & APPICON_EMBEDDED) icons[i] = APPICON_UNKNOWN | ICON_APP;
+        appicon_fence = 1;
+    }
+    if (icons[raw] & APPICON_UNKNOWN) {
+        icons[raw] = ICON_APP;                   /* headerless: generic from now on */
+        if (!appicon_read(raw)) return 0;
+        /* The VDP may still hold a queued plot of an id's previous bitmap. */
+        if (appicon_fence && appicon_hi) { ag_vdu_fence(); appicon_fence = 0; }
+        if (raw >= appicon_hi) appicon_hi = (unsigned char)(raw + 1);
+        if (appicon_off7) {
+            if (!appicon_stream7(bank)) return 0;   /* cut short: generic */
+        } else {
+            appicon_buffer.bank = appicon_select.bank = bank;
+            appicon_upload(0, APPICON_H);
+            appicon_buffer.bank = appicon_select.bank = (unsigned char)(bank + 1);
+            appicon_upload(8, 16);
+        }
+        icons[raw] = APPICON_EMBEDDED | ICON_APP;
+    }
+    appicon_select.bank = (unsigned char)(bank + half);
+    appicon_plot.x = (unsigned int)x << 2;
+    appicon_plot.y = y + ag_ybase;
+    appicon_send(&appicon_select, sizeof appicon_select);
+    appicon_send(&appicon_plot, sizeof appicon_plot);
+    return 1;
+}
+
+/* Free this window's bitmaps when it closes; the slot's next owner starts clean.
+   Clearing an id that was never defined is harmless. */
+static void appicon_release(void)
+{
+    unsigned char bank = (unsigned char)(0x68 + 2 * AG_GUEST_SLOT);
+    if (!appicon_hi) return;
+    ag_vdu_fence();
+    appicon_buffer.op = 2;
+    while (appicon_hi) {
+        appicon_buffer.id = --appicon_hi;
+        appicon_buffer.bank = bank;
+        appicon_send(&appicon_buffer, 6);
+        appicon_buffer.bank = (unsigned char)(bank + 1);
+        appicon_send(&appicon_buffer, 6);
+    }
+}
+#endif
+
 /* draw_entry_type: regular IST slot or an APP-owned bitmap. */
-static void draw_entry_type(unsigned char raw, unsigned char x, unsigned char y,
+static void draw_entry_type(unsigned char raw, unsigned char x, gb_scan_t y,
                             unsigned char half)
 {
     unsigned char state = icons[raw];
     unsigned char slot = (unsigned char)(state & APPICON_SLOTMASK);
-#ifdef GB_PREEMPTIVE
+#ifdef GB_AGON
+    unsigned char base, line;
+    if (slot == ICON_APP && (state & (APPICON_UNKNOWN | APPICON_EMBEDDED))
+        && appicon_draw(raw, x, y, half))
+        return;
+    base = ag_ybase; line = ag_stamp_y(y);
+    if (half) gb_icon_half(slot, x, line);
+    else gb_icon(slot, x, line);
+    ag_ybase=base;
+#elif defined(GB_PREEMPTIVE)
     /* Repaints are storage-free. The frame job reloads and draws visible embedded
        icons after this generic placeholder has been painted. */
 #ifdef GB_PCW
@@ -849,6 +1096,9 @@ static void build_list(void)
 {
     unsigned char n = 0, i, j, v;
     char *p, *e;
+#ifdef GB_AGON
+    appicon_fence = 1;                       /* raw ids now name different files */
+#endif
     gb_set_drive(my_drive);
     p = gb_dir1();
     while (p && n < MAX_ENT) {
@@ -869,16 +1119,26 @@ static void build_list(void)
 }
 #endif
 
+#ifdef GB_AGON
+static void FM_UP_ICON(unsigned char slot,unsigned char x,unsigned y)
+{
+    unsigned char base=ag_ybase, line=ag_stamp_y(y);
+    gb_icon(slot,x,line); ag_ybase=base;
+}
+#else
+#define FM_UP_ICON gb_icon
+#endif
 static void draw_list_row(unsigned char i)
 {
-    unsigned char y, p, raw, up = up_avail();
+    gb_scan_t y;
+    unsigned char p, raw, up = up_avail();
     unsigned char dt = disp_total();
     p = (unsigned char)(top + i);
     y = CT_Y + i * ROW_H;
     gb_fill(CT_X, y, CT_W, ROW_H, 0);          /* clear stale rows/icons after scroll/repaint */
     if (p >= dt) return;
     if (up && p == 0) {                        /* the ".." parent-dir entry (#142) */
-        gb_icon(ICON_UP, CT_X, y + 1);         /* 16px icon - fits the row at full height */
+        FM_UP_ICON(ICON_UP, CT_X, y + 1);         /* 16px icon - fits the row at full height */
         gb_text(CT_X + 9, y + 6, "..");
     } else {
         raw = order[(unsigned char)(p - up)];
@@ -897,17 +1157,18 @@ static void draw_list_view(void)
 
 static void draw_icons_row(unsigned char r)
 {
-    unsigned char c, cx, cy, raw, cell_w = CELL_W, up = up_avail();
+    gb_scan_t cy;
+    unsigned char c, cx, raw, cell_w = CELL_W, up = up_avail();
     unsigned int idx = (unsigned int)(top + r) * ICOLS;
     unsigned int dt = disp_total();
-    cy = (unsigned char)(CT_Y + r * CELL_H);
+    cy = CT_Y + r * CELL_H;
     cx = CT_X;
     for (c = 0; c < ICOLS; c++) {
         gb_fill(cx, cy, cell_w, CELL_H - 1, 0);             /* clear whole cell before repaint */
         if (idx < dt) {
             if (up && idx == 0) {                            /* the ".." entry (#142) */
-                gb_icon(ICON_UP, (unsigned char)(cx + (cell_w - 4) / 2),  /* 16px, centered */
-                        (unsigned char)(cy + 9));                    /* in the 32px band */
+                FM_UP_ICON(ICON_UP, (unsigned char)(cx + (cell_w - 4) / 2),  /* 16px, centered */
+                        (gb_scan_t)(cy + 9));                    /* in the 32px band */
                 gb_text((unsigned char)(cx + (cell_w - 3) / 2), cy + 34, "..");  /* centered */
             } else {
                 raw = order[(unsigned char)(idx - up)];
@@ -944,13 +1205,14 @@ static void icon_scan_reset(void)
 
 static void sel_frame(unsigned char pos, unsigned char pen)
 {
-    unsigned char line = 0, x, y;
+    unsigned char line = 0, x;
+    gb_scan_t y;
     if (!pos || view != V_ICONS) return;
     pos--;
     while (pos >= ICOLS) { pos -= ICOLS; line++; }
     if (line < top || line >= top + IVIS) return;
     x = (unsigned char)(CT_X + pos * CELL_W);
-    y = (unsigned char)(CT_Y + (line - top) * CELL_H);
+    y = CT_Y + (line - top) * CELL_H;
     gb_frame(x, y, CELL_W, CELL_H - 1, pen);
 }
 
@@ -995,6 +1257,10 @@ static void draw(void)
    storage job can run while the focused File Manager handles this click. */
 static void scroll_draw(unsigned char old_top)
 {
+#ifdef GB_AGON
+    (void)old_top;
+    draw_body();        /* VDP icons are cached; no VRAM readback or disk I/O */
+#else
     unsigned char delta, row_h, rows, shift, copy_h, y, r;
 
     rows = vis_lines();
@@ -1036,6 +1302,7 @@ static void scroll_draw(unsigned char old_top)
         else                 draw_list_row(r);
     }
     gb_curshow();
+#endif
 }
 
 #ifdef GB_PREEMPTIVE
@@ -1084,11 +1351,17 @@ static unsigned char appicon_step(void)
 static void sync_rect(void)
 {
     win_x = gb_wm_x(); win_y = gb_wm_y(); win_w = gb_wm_w(); win_h = gb_wm_h();
+#ifdef GB_AGON
+    grid_cols=win_w>80 ? CT_W/19 : 3;
+#endif
 }
 /* fm_draw (on_draw): the WM drew the frame/title and owns the cursor; paint the content. */
 static void fm_draw(void)
 {
     sync_rect();
+#ifdef GB_AGON
+    clamp_top();
+#endif
     draw_body();
 }
 
@@ -1131,13 +1404,32 @@ static void open_entry(const char *name)
 {
     char *e;
     if (!seek_entry(name)) return;
-    if (gb_isdir()) { path_push(fullname()); gb_chdir(); relist(); return; }
+    if (gb_isdir()) {
+#ifdef GB_AGON
+        if (strlen(fm_path) + strlen(fullname()) + 2 >= sizeof(fm_path)) {
+            gb_alert("Path too long", "Cannot open this folder.");
+            return;
+        }
+#endif
+        path_push(fullname()); gb_chdir(); relist(); return;
+    }
+#ifdef GB_AGON
+    if(ext_is(gb_entname(),'S','A','V')) { gb_wm_open(gb_entname()); return; }
+#endif
     if (gb_wm_full()) {            /* every app bank is taken - say so, don't dead-click (#153) */
         gb_alert("Sorry, not enough RAM", "to run more apps.");
         return;
     }
+#ifndef GB_AGON
     nsel = 0;
+#endif
     e = gb_entname();              /* the positioned entry's 11-byte 8.3 name */
+#ifdef GB_AGON
+    if (ext_is(e,'A','P','P')) gb_wm_open(e);
+    else if (ext_is(e,'T','X','T')) gb_wm_launch_as("NOTEPAD APP");
+    else if (ext_is(e,'P','I','C')) gb_wm_launch_as("VIEWER  APP");
+    else if (ext_is(e,'I','S','T') || ext_is(e,'S','P','R')) gb_wm_launch_as("ICONED  APP");
+#else
     if (ext_is(e, 'A', 'P', 'P') || ext_is(e, 'S', 'A', 'V'))
         gb_wm_open(e);                          /* #234: run the app/screensaver image itself */
     else if (ext_is(e, 'I', 'S', 'T') || ext_is(e, 'S', 'P', 'R'))
@@ -1153,6 +1445,7 @@ static void open_entry(const char *name)
     else if (ext_is(e, 'B', 'I', 'N'))          /* #236: native binaries aren't runnable
                                                    from GEOBENCH (exec unimplemented) - say so */
         gb_alert("Binary programs cannot", "be run from GEOBENCH.");
+#endif
     else
         gb_alert("No application for", "this file type.");
 }
@@ -1161,7 +1454,8 @@ static void open_entry(const char *name)
    (self-driven poll loop, like the modal popups - the WM loop pauses meanwhile). */
 static void sb_drag(void)
 {
-    unsigned char tl = total_lines(), vl = vis_lines(), my, nt;
+    unsigned char tl = total_lines(), vl = vis_lines(), nt;
+    gb_scan_t my;
     if (tl <= vl) return;
     for (;;) {
         if (!(gb_poll() & GB_FIRE)) break;
@@ -1193,6 +1487,7 @@ static void fm_view(unsigned char item)
     }
 }
 
+#ifndef GB_AGON /* Agon routes menu commands and window gestures in the native desktop. */
 /* fm_fullscreen: View > Fullscreen - cover the screen and restore the prior
    geometry on exit; the listing reflows to the new size (#142). */
 static void fm_fullscreen(unsigned char on)
@@ -1394,12 +1689,58 @@ static void on_event(void)
     gb_doc_event();                       /* the View menu (Fullscreen / Icons-List / Up) */
 }
 
+#endif
+
 /* on_frame (#146): the WM handled close/drag/grip routing; re-assert our drive, tick the
    double-click timer, and run the View menu framework. */
+#ifdef GB_AGON
+enum { FILE_MENU_X=10, VIEW_MENU_X=17 };
+static unsigned char pending_menu;
+#endif
 static void fm_frame(void)
 {
     sync_rect();
     gb_set_drive(my_drive);              /* re-assert our drive each focused frame (#65) */
+#ifdef GB_AGON
+    {
+        static const char *const actions[]={"New window","New folder","Rename","Copy","Paste","Quick preview"};
+        static const char *const layouts[]={"Icons","List"};
+        unsigned char k=gb_getkey(),sel;
+        if(k==250) { appicon_pal[0]=0; return; } /* mode reset: invalidate opaque VDP pens */
+        if(k>=251) {    /* 252: this folder changed; 251: a copy or delete elsewhere */
+            if(k==252) { build_list(); nsel=dc_timer=0; clamp_top(); }
+            free_known=gb_agon_free.known; free_kib=gb_agon_free.kib; win_title(); return;
+        }
+        k|=32;
+        if(pending_menu==VIEW_MENU_X) {
+            pending_menu=0;
+            sel=gb_popup(VIEW_MENU_X,8,layouts,2);
+            if(sel<2 && view!=(sel==0?V_ICONS:V_LIST)) fm_view(0);
+            return;
+        }
+        if(k=='m' || pending_menu==FILE_MENU_X) {
+            pending_menu=0;
+            sel=gb_popup(FILE_MENU_X,8,actions,6);
+            if(sel>=6) return;
+            k="onrcpq"[sel];
+        }
+        if(k=='v') fm_view(0);
+        else if(k=='n' || k=='r' || k=='c' || k=='p' || k=='o' || k=='i' || k=='q') {
+            if(k=='r' || k=='c' || k=='i' || k=='q') {
+                if(nsel<=up_avail() || !seek_entry(NAME_AT(order[nsel-up_avail()-1]))) {
+                    gb_alert("Select an entry first",""); return;
+                }
+            }
+            if(k=='i' || k=='q') {
+                if(!gb_isdir() && ext_is(gb_entname(),'P','I','C')) gb_wm_launch_as(k=='q'?"PICVIEW APP":"VIEWER  APP");
+                else gb_alert("Select a .PIC file","");
+                dc_timer=0; return;
+            }
+            ((void (*)(unsigned char))0xa039)(k);
+            dc_timer=0; return;
+        }
+    }
+#endif
 #ifdef GB_PREEMPTIVE
     if (copy_state != COPY_IDLE) { copy_step(); return; }
     if (list_state != LIST_IDLE) { list_step(); return; }
@@ -1412,7 +1753,9 @@ static void fm_frame(void)
 #endif
 #endif
     if (dc_timer) dc_timer--;
+#ifndef GB_AGON
     if (gb_doc_frame()) { gb_restore_parent(); return; }   /* a View menu ran (#142) */
+#endif
 }
 
 /* on_close (#146): no document to save -> just close. */
@@ -1436,6 +1779,10 @@ static void fm_close(void)
         list_state = LIST_IDLE;
     }
 #endif
+#ifdef GB_AGON
+    appicon_release();
+    gb_wm_close();
+#else
     if (gb_doc_close()) {
 #ifdef GB_PCW
         icon_cache_release();
@@ -1443,8 +1790,10 @@ static void fm_close(void)
         gb_wm_close();
     }
     else gb_restore_parent();
+#endif
 }
 
+#ifndef GB_AGON
 /* on_drag (#146): a title-bar press -> move the window. */
 static void fm_drag(void)
 {
@@ -1458,12 +1807,22 @@ static void fm_drag(void)
     }
 }
 
+#endif
+
 /* on_click (#146): a content press - resize grip, scrollbar, or an entry (select / open /
    drag to another window or the Trash). */
 static void fm_click(void)
 {
-    unsigned char mx, my, idx;
+    unsigned char mx, idx;
+    gb_scan_t my;
     const char *name;
+#ifdef GB_AGON
+    /* Agon's input loop sleeps between events instead of sending idle frames. */
+    static unsigned long last_click;
+    unsigned long now = *(volatile unsigned long *)0x17f4;
+    if (now-last_click > 100) dc_timer = 0;
+    last_click = now;
+#endif
 
     sync_rect();
     gb_set_drive(my_drive);
@@ -1475,6 +1834,7 @@ static void fm_click(void)
 #endif
 
     /* resize grip (bottom-right corner) -> resize the window (#81) */
+#ifndef GB_AGON
     if (gb_in_grip(win_x, win_y, win_w, win_h, mx, my)) {
         if (gb_drag_resize(win_x, win_y, &win_w, &win_h, MIN_W, MIN_H)) {
             gb_wm_setsize(win_w, win_h);
@@ -1484,6 +1844,7 @@ static void fm_click(void)
         }
         return;
     }
+#endif
 
     /* scrollbar: shared arrows/page regions plus the app-owned thumb drag loop */
     if (mx >= SB_X && mx < SB_X + SB_W && my >= CT_Y && my < CT_BOT) {
@@ -1529,7 +1890,9 @@ static void fm_click(void)
            the Trash (#62); a plain click (no move) falls through to select/open */
         name = NAME_AT(order[idx]);
         if (gb_drag_start(name)) {           /* takes an explicit name; no disk seek on selection */
-#ifdef GB_PREEMPTIVE
+#ifdef GB_AGON
+            dc_timer = 0;                     /* the desktop refreshes only the folder that changed */
+#elif defined(GB_PREEMPTIVE)
             if (!gb_drop_claimed()) relist(); /* an async target owns focus + its own repaint */
 #else
             relist();                         /* refresh (a move changes this dir) */
@@ -1559,9 +1922,14 @@ static void fm_proc(void)
         case GB_MSG_CLICK: fm_click(); break;
         case GB_MSG_FRAME: fm_frame(); break;
         case GB_MSG_CLOSE: fm_close(); break;
+#ifdef GB_AGON
+        case GB_MSG_MENU: pending_menu=gb_msg.p0>=VIEW_MENU_X?VIEW_MENU_X:FILE_MENU_X; break;
+#endif
+#ifndef GB_AGON
         case GB_MSG_DRAG:  fm_drag();  break;
         case GB_MSG_MENU:
         case GB_MSG_DROP:  on_event(); break;
+#endif
     }
 }
 
@@ -1579,7 +1947,13 @@ void main(void)
     fmmw.y = win_y;
     gb_wm_managed(&fmmw);        /* register first (no draw, focus) so gb_set_name/fs_load
                                    target our window for the config read below */
+#ifndef GB_AGON
     gb_doc(&fmdoc);              /* View menu (Fullscreen / Icons-List); no File (#142) */
+#else
+    { static const unsigned char menu[]={2,FILE_MENU_X,'F','i','l','e',0,0,0,0,
+                                         VIEW_MENU_X,'V','i','e','w',0,0,0,0};
+      gb_menu(menu); }
+#endif
     gb_set_drive(my_drive);
     /* Open at the drive ROOT. The kernel's directory position is a single global
        (fs_dir_clus / dir stack); a previously-open window may have left it in a
@@ -1602,8 +1976,10 @@ void main(void)
     /* k_wm_managed already clipped the unpublished window. Keep the desktop as-is
        until list_step can paint the completed window once. */
 #else
+#ifndef GB_AGON
     gb_wm_damage(0, 8, GB_COLS, GB_LINES - 8); /* opening one FM can expose older stacked FM
                                                   windows outside the new window's damage rect */
+#endif
     gb_restore_parent();         /* first paint: WM chrome + fm_draw */
 #endif
 }
