@@ -86,6 +86,10 @@ to switch display modes.
   root of the card (an Albireo SD card, or an M4 card). On the CPC type `RUN"GB` —
   the loader detects the board and boots the right kernel. The picture gallery is
   in `PICS/`; standalone diagnostics are in `DIAG/`.
+- **PicoTron/232/W networking** (card): with Wi-Fi joined on the adapter,
+  choose **System > Settings > Network > PerryNet** and restart GEOBENCH.
+  Use Telnet's TCP connection or open an HTTP URL in
+  Browser. See [CPC PerryNet setup and checks](docs/CPC_PERRYNET.md).
 - **Floppy** — write **`QA/CPC/Floppies/GEOBENCH.DSK`** (the main disk) and
   **`QA/CPC/Floppies/COMPANION.DSK`** (the larger apps and extra savers) to the
   working disk set. **`QA/CPC/Floppies/EXTRAS.DSK`** holds the complete picture

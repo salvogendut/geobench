@@ -16,6 +16,9 @@ run_data_module
                 ex    de,hl                    ; keep the module-name pointer while HL
                                                ; saves the caller's fs_load_* request.
                 ld    a,(bank_cur)
+                ifdef CPC_NET_SELECT
+                ld    (PN_CALLER),a           ; socket owner before the app is paged out
+                endif
                 push  af
                 ld    hl,(fs_load_max)
                 push  hl
@@ -69,11 +72,30 @@ gbui_modname    db    "GBUI    MOD"
 ; backend and returns BC = GBNET_RES. Albireo uses the W5100/Net4CPC module;
 ; M4 uses the M4ROM TCP command module.
 k_net
+                ifdef CPC_NET_SELECT
+                ld    a,(KCFG_PERRYNET)
+                or    a
+                endif
                 ld    hl,gbnet_modname
+                ifdef CPC_NET_SELECT
+                jr    z,kn_run
+                ld    hl,gbnetpn_modname
+kn_run
+                endif
                 call  run_data_module
+                ifdef CPC_NET_SELECT
+                jr    c,kn_result
+                ld    hl,0
+                ld    (GBNET_RES+1),hl        ; missing module: no stale receive length
+                ld    (GBNET_RES),hl
+kn_result
+                endif
                 ld    a,(GBNET_RES)
                 ld    c,a
                 ret
+                ifdef CPC_NET_SELECT
+gbnetpn_modname db    "GBNETPN MOD"
+                endif
                 if STORAGE_M4
 gbnet_modname   db    "GBNETM4 MOD"
                 else

@@ -194,6 +194,23 @@ fill_xywh
 
 ; copy11: HL=src DE=dst -> copy 11 bytes (an 8.3 name). Shared by the many name-copy
 ; sites (fs_req_name / launch_arg / window arg) to drop the per-site ld bc,11 + ldir.
+                ifndef PLATFORM_MSX
+                ifndef PLATFORM_PCW
+CPC_NET_SELECT  equ   1
+                endif
+                endif
+                ifdef CPC_NET_SELECT
+                macro COPY_REQ_NAME
+                call  copy_reqname
+                mend
+copy_reqname
+                ld    de,fs_req_name
+                else
+                macro COPY_REQ_NAME
+                ld    de,fs_req_name
+                call  copy11
+                mend
+                endif
 copy11
                 ld    bc,11
                 ldir
@@ -697,8 +714,7 @@ ig_done
 ; DESKTOP.APP once; later apps use the co-resident WM path.
 boot_desktop
                 ld    hl,name_desktop
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 call  wm_alloc_page
                 or    a
                 ret   z
@@ -763,8 +779,7 @@ k_pic_open
                 ld    hl,0
                 ld    (PIC_OFS),hl
 kpo_loop        call  focus_arg_ptr          ; fs_req_name = the focused window's file arg each
-                ld    de,fs_req_name         ; chunk; data-module loads overwrite fs_req_name.
-                call  copy11
+                COPY_REQ_NAME
                 ld    hl,(PIC_OFS)
                 ifndef MSX_SCREEN7
                 bit   7,h
@@ -1789,8 +1804,7 @@ k_fsload
                 ex    de,hl
                 ld    (fs_load_max),hl
                 call  focus_arg_ptr          ; load by the focused window's file name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 di
                 call  fs_load_file
                 ei
@@ -1808,8 +1822,7 @@ k_fssave
                 ex    de,hl
                 ld    (fs_save_len),hl
                 call  focus_arg_ptr          ; save by the focused window's file name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 di
                 call  fs_save_file
                 ei
@@ -1928,8 +1941,7 @@ cb_tdir         equ   #1481        ; #188: relocated to low RAM (was resident de
 ; that file from the current directory (free clusters + clear the dir entry) via
 ; the paged GBFAT module. CF set = deleted. Used by drag-to-Trash.
 k_fs_delete
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 call  fs_delete_file
                 ret
 
@@ -2372,8 +2384,7 @@ k_on_bar
 ; returns), then restore the caller's page. Non-blocking: the app becomes a live
 ; window the master loop services, rather than running its own loop.
 k_wm_open
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 ld    hl,launch_arg               ; opened with no file -> blank the arg
                 ld    b,11                          ; so the app starts file-less
                 xor   a
@@ -2396,8 +2407,7 @@ k_wm_launch_as
                 ld    de,launch_arg
                 call  copy11
                 pop   hl                           ; app name -> fs_req_name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
 wm_open_go
                 call  wm_alloc_page
                 or    a

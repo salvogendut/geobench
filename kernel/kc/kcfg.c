@@ -126,6 +126,24 @@ static unsigned char value_is_true(const char *p, const char *e)
     return (p + 4 == e || p[4] == 0 || is_eol(p[4])) ? 1 : 0;
 }
 
+#ifdef GB_CPC_NET
+unsigned char gb_cfg_perrynet(const char *p, unsigned int len)
+{
+    const char *end = p + len, *v;
+    unsigned char selected = 0;
+    while (p < end) {
+        v = match_key(p, end, "NETWORK=");
+        if (v) {
+            v = match_key(v, end, "PERRYNET");
+            selected = v && (v == end || is_eol(*v) || !*v);
+        }
+        while (p < end && !is_eol(*p)) ++p;
+        if (p < end) ++p;
+    }
+    return selected;
+}
+#endif
+
 void gb_make_83(const char *stem, const char *ext, char *dst)
 {
     unsigned char i = 0;
