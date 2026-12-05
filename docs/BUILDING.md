@@ -412,10 +412,17 @@ verified sibling copy first, then replaces the file; if `GBICON.TMP` or
 `GBICON.BAK` is left over, Save refuses until you inspect and remove it.
 `/GBENCH/DEFAULT.IST` is protected because GEOBENCH checks it at startup:
 for a custom set, copy `REFINED.IST` to a new name, edit it, then select it in
-Settings. `.APP` icons are not editable on Agon yet, because changing one
-alters the app's `AGON.CAT` fingerprint and stops it launching. Run
+Settings. To change an app's icon, use **File > Open** in ICONED and pick
+the `.APP` (double-clicking an app in Files still launches it). The arrows
+step between its portable icon and, for FORMREF, its 16-colour icon, which
+offers sixteen pens: the desktop's four and twelve palette colours (orange
+and lime show as olive, and pink, grey and mint as silver, as in Files).
+Save rewrites only the icon bitmaps, so the app still launches. A failed
+save leaves the file as it was, but a successful one replaces it, so try
+edits on a copy first. Files shows the new icon once the save completes. Run
 `make test-agon-iconed` (same host options as `test-agon`) to check both
-display modes on a scratch card.
+display modes on a scratch card, and `make test-agon-appicon` for app
+icons in Files and ICONED.
 
 Open **GBENCH/XAOS.APP** to explore the Mandelbrot set. Click to recenter,
 use **+** or **-** to zoom and **R** to reset. A render continues while you

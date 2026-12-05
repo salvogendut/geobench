@@ -58,7 +58,7 @@ $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefi
 
 # Class 11: documents live in this slot's private RAM (apps/iconed/agon_doc.h).
 $(AGON_ICONED): apps/iconed/main.c apps/iconed/agon_doc.h apps/iconed/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/gbdoc.c lib/gb/gbui_stub.c lib/gb/gbwidgets.c lib/gb/gblib.s lib/gb/crt0.s
-	APP_ICON=apps/iconed/icon.asm APPDEFS='-DGB_AGON -DGBDOC_OWNED_IO' APP_CFLAGS='--max-allocs-per-node 100000' DATA_LOC=0x7000 GBWIN=0 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/iconed build/agon/ICONED.APP
+	APP_ICON=apps/iconed/icon.asm APPDEFS='-DGB_AGON -DGBDOC_OWNED_IO' APP_CFLAGS='--max-allocs-per-node 100000' DATA_LOC=0x7200 GBWIN=0 DOC=1 BUTTON=1 bash tools/build_capp.sh apps/iconed build/agon/ICONED.APP
 	mkdir -p $(@D)
 	cp build/agon/ICONED.APP $@
 
@@ -124,7 +124,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-effects test-agon-guests test-agon-taskdiag
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -149,6 +149,9 @@ test-agon-shell: agon-vga
 .PHONY: test-agon-iconed
 test-agon-iconed: agon-vga
 	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-appicon
+test-agon-appicon: agon-vga
+	AGON_APPICON_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
 .PHONY: test-agon-effects
 test-agon-effects: agon-vga
 	AGON_EFFECTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)

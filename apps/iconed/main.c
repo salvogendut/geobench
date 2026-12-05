@@ -26,6 +26,9 @@
  * kernel calls ie_draw / ie_frame / ie_click / ie_drag / ie_close. The File menu and its
  * Load popup poll themselves (modal). */
 #include "gb.h"
+#ifdef GB_AGON
+#include "gbap.h"              /* the APP checks Files uses */
+#endif
 
 #define DEF_X     2
 #define DEF_Y     14
@@ -423,7 +426,10 @@ static void encode_icon(unsigned char k)   /* current grid -> buf at icon k */
     doc_write(icon_off, (unsigned int)icon_wb * icon_h);
 }
 
-#ifndef GB_AGON
+#if defined(GB_MSX2) || defined(GB_AGON)
+#define NATIVE16 1                 /* sixteen-colour APP icons can be edited */
+#endif
+
 static void decode_app_icon(unsigned char k)
 {
     unsigned char y, bx, i, b;
@@ -431,7 +437,7 @@ static void decode_app_icon(unsigned char k)
     u_valid = 0;
     gw = APPICON_WB * 4;
     gh = APPICON_H;
-#ifdef GB_MSX2
+#ifdef NATIVE16
     doc_read(off, app_codec[k] == APP_CODEC_MODE7
                   ? APPICON7_LEN : APPICON_LEN);
     if (app_codec[k] == APP_CODEC_MODE7) {
@@ -453,7 +459,7 @@ static void decode_app_icon(unsigned char k)
                     gset(y, (unsigned char)(bx * 4 + i), dec_pixel(b, i));
             }
     }
-#ifdef GB_MSX2
+#ifdef NATIVE16
     if (selpen >= (app_codec[k] == APP_CODEC_MODE7 ? 16 : 4)) selpen = 1;
 #else
     if (selpen >= 4) selpen = 1;
@@ -463,7 +469,7 @@ static void decode_app_icon(unsigned char k)
 static void encode_app_icon(unsigned char k)
 {
     unsigned int off = app_off[k];
-#ifdef GB_MSX2
+#ifdef NATIVE16
     unsigned char y, bx;
     if (app_codec[k] == APP_CODEC_MODE7) {
         for (y = 0; y < APPICON_H; y++)
@@ -480,6 +486,28 @@ static void encode_app_icon(unsigned char k)
     }
 }
 
+#ifdef GB_AGON
+/* The first two resources that pass lib/gb/gbap.h's checks against the whole
+ * file, as Files reads them; any other byte is never written. The loader
+ * leaves exactly these bitmaps out of an app's identity, so a saved app
+ * still launches (kernel/agon/guest.c). sniff() has read the header. */
+static unsigned char sniff_app(void)
+{
+    unsigned char k;
+    count = 0;
+    for (k = 0; k < 2; k++) {
+        app_off[k] = gbap_bitmap(buf, filelen, k);
+        if (!app_off[k]) break;
+        app_codec[k] = gbap_codec(buf, k);
+        count++;
+    }
+    if (!count) return 0;
+    mode = M_APP;
+    idx = 0;
+    decode_app_icon(0);
+    return 1;
+}
+#else
 static unsigned char add_app_resource(unsigned char codec, unsigned char wbytes,
                                       unsigned char height, unsigned int length,
                                       unsigned int off, unsigned int total)
@@ -538,7 +566,7 @@ static unsigned char sniff_app(void)
     decode_app_icon(0);
     return 1;
 }
-#endif
+#endif /* GB_AGON */
 
 /* ---- .SPR cursor ----------------------------------------------------------- */
 #if defined(GB_MSX2) || defined(GB_AGON)
@@ -669,10 +697,8 @@ static void sniff(void)
         mode = M_ICON; count = buf[5]; idx = 0;
         if (count == 0) { mode = M_NONE; return; }
         decode_icon(0);
-#ifndef GB_AGON
     } else if (sniff_app()) {
         return;
-#endif
     } else if (filelen >= CURSOR_LEN && filelen <= CURSOR_FILE_MAX) {
         mode = M_CURSOR; count = 1; idx = 0;
         decode_cursor();
@@ -695,11 +721,13 @@ static void fmt_idx(void)                  /* "idx+1/count" */
     numbuf[p] = 0;
 }
 
-#ifdef GB_MSX2
+#ifdef NATIVE16
 static unsigned char native_app_icon(void)
 {
     return (unsigned char)(mode == M_APP && app_codec[idx] == APP_CODEC_MODE7);
 }
+#endif
+#ifdef GB_MSX2
 
 static void native_blit(unsigned char x, unsigned char y, unsigned char w,
                         unsigned char h, unsigned char *source)
@@ -736,9 +764,9 @@ static void draw_canvas(void)
             for (canvas_repeat = 1; canvas_x + canvas_repeat < gw
                  && gget(canvas_y, (unsigned char)(canvas_x + canvas_repeat)) == canvas_pen;
                  canvas_repeat++) ;
-            gb_fill((unsigned char)(CANVAS_X + canvas_x),
-                    (unsigned char)(CANVAS_Y0 + canvas_y * CELL_H),
-                    canvas_repeat, CELL_H, canvas_pen);
+            fill16((unsigned char)(CANVAS_X + canvas_x),
+                   (unsigned char)(CANVAS_Y0 + canvas_y * CELL_H),
+                   canvas_repeat, CELL_H, canvas_pen);
         }
     canvas_outline(CANVAS_X, CANVAS_Y0, gw, (unsigned char)(gh * CELL_H));
 #else
@@ -792,7 +820,11 @@ static void draw_swatch(unsigned char pen, unsigned char x,
         native_solid(x, y, w, SW_H, pen);
     else
 #endif
+#ifdef GB_AGON
+        fill16(x, y, w, SW_H, pen);
+#else
         gb_fill(x, y, w, SW_H, pen);
+#endif
     if (mode == M_CURSOR && pen == 0)       /* mark transparent brush */
         gb_text(x, y, "T");
     gb_frame(x, y, w, SW_H, 2);
@@ -803,7 +835,7 @@ static void draw_swatch(unsigned char pen, unsigned char x,
 static void draw_palette(void)
 {
     if (mode == M_NONE) return;
-#ifdef GB_MSX2
+#ifdef NATIVE16
     if (native_app_icon()) {
         unsigned char k;
         for (k = 0; k < 16; k++)
@@ -813,6 +845,11 @@ static void draw_palette(void)
                 SW16_W);
         return;
     }
+#endif
+#ifdef GB_AGON
+    /* An app's sixteen-pen grid is wider, and nothing clears the body. */
+    gb_fill((unsigned char)(PANEL_X + SW_W), (unsigned char)(SW_Y - 1),
+            SW_COLS * SW16_W - SW_W, SW_ROWS * SW_STEP, 0);
 #endif
     /* Keep the portable pens in their original, easily scanned vertical
        arrangement. Explicit calls also keep the CPC compiler from carrying
@@ -984,11 +1021,7 @@ static const char *win_title(void)
  * gb_doc stages a .IST set, icon-bearing .APP, or .SPR cursor in buf. The hooks
  * immediately move it to the borrowed document page; Save copies it back just
  * before the framework writes it. */
-#ifdef GB_AGON
-static const char *const ie_exts[] = { "IST", "SPR", 0 };
-#else
 static const char *const ie_exts[] = { "IST", "SPR", "APP", 0 };
-#endif
 
 /* ie_new: a blank single 24x24 icon set (GBIS v2) so New gives something to draw. */
 static void ie_new(void)
@@ -1029,9 +1062,7 @@ static unsigned int ie_save(void)
     status_line();
     gb_curshow();
     if (mode == M_ICON) encode_icon(idx);
-#ifndef GB_AGON
     else if (mode == M_APP) encode_app_icon(idx);
-#endif
     else encode_cursor();
 #if defined(GBUI_APPICON_PICKER) || defined(GB_AGON)
     return filelen;                 /* saved straight from the document page */
@@ -1122,8 +1153,12 @@ static void cell_redraw(unsigned char cx, unsigned char cy)
                      1, CELL_H, gget(cy, cx));
     else
 #endif
+#ifdef GB_AGON
+        fill16(CANVAS_X + cx, CANVAS_Y0 + cy * CELL_H, 1, CELL_H, gget(cy, cx));
+#else
         gb_fill(CANVAS_X + cx, CANVAS_Y0 + cy * CELL_H,
                 1, CELL_H, gget(cy, cx));
+#endif
     draw_preview();
     gb_curshow();
 }
@@ -1161,20 +1196,12 @@ static void do_undo(void)
 
 static void switch_icon(unsigned char next)
 {
-#ifdef GB_AGON
-    encode_icon(idx);
-#else
     if (mode == M_APP) encode_app_icon(idx);
     else               encode_icon(idx);
-#endif
     if (next) idx = (idx + 1 == count) ? 0 : idx + 1;
     else      idx = (idx == 0) ? count - 1 : idx - 1;
-#ifdef GB_AGON
-    decode_icon(idx);
-#else
     if (mode == M_APP) decode_app_icon(idx);
     else               decode_icon(idx);
-#endif
     gb_curhide();
     draw();
     gb_curshow();
@@ -1277,7 +1304,7 @@ static void ie_click(void)
         unsigned char row = (unsigned char)((my - SW_Y) / SW_STEP);
         y = (unsigned char)(SW_Y + row * SW_STEP);
         if (row < SW_ROWS && my >= y && my < y + SW_H) {
-#ifdef GB_MSX2
+#ifdef NATIVE16
             if (native_app_icon()) {
                 if (mx >= PANEL_X && mx < PANEL_X + SW_COLS * SW16_W) {
                     unsigned char col =

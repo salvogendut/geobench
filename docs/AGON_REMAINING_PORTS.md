@@ -179,6 +179,48 @@ Paint, or Disk Utility. No network adapter or second storage device is required.
    **Accept:** verify both icon views and fallback. On a disposable app copy,
    edit, save, reopen and launch; failed or cancelled saves must leave the
    original launchable. Rerun `make test-agon-iconed` for IST/SPR regressions.
+   **Status:** emulator-verified on `port/agonlight2-app-icons16`; board test
+   pending. Step 1: Files shows FORMREF's 16-colour icon in both views. It
+   streams a codec-7 resource at or after byte 288 from the open file, so
+   the 288-byte read and Files' code size are unchanged. Pens 4..15 map to
+   the nearest of mode 9's 16 colours (`lib/gb/gbagon.h`,
+   checked by `tools/test_agon_pen16.py`): orange and lime both show as
+   olive, and pink, grey and mint as silver. An invalid second entry, or a
+   file that ends before it, shows the portable icon; a file that ends at
+   or inside it shows the generic one. Files now builds with
+   `--max-allocs-per-node 30000`, like the other targets' Files.
+   Step 2: `AGON.CAT` version 2 leaves validated icon bitmaps out of each
+   guest's CRC (see [the GBAP layout](APP_ICON_FORMAT.md#agon)), so an
+   edited app still launches. A wrong-target, truncated or otherwise
+   changed app is still refused: `build/agon/test_guest`, now part of
+   `make test-agon`, runs the real loader on the host against every
+   catalogued guest and the CPC and MSX builds. ICONED opens and saves apps
+   through File > Open, with a 16-pen palette for a codec-7 icon. Its data
+   moved from #7000 to #7200 for the extra code; 316 bytes of code space are
+   left. Testing this showed that, since the ICONED port (c02408c), Files
+   ran an app the loader refused: allowing class 11 had turned the launch
+   check into `kind>7 && kind<10`, which lets the loader's 255 through, so a
+   truncated app or another target's build was started anyway. The check
+   now refuses any class above 11. GEOBENCH.BIN is 32,756 bytes, 12 under
+   its limit.
+   `make test-agon-appicon` checks at both resolutions: in Files, eight
+   variants (v1, dual, an invalid second entry, three truncations, a gap
+   before the 16-colour icon, a headerless app) in the icon view and five
+   in the list view. Double-clicking an app cut short, or the CPC build of
+   Notepad, must open nothing and change only the footer. In
+   ICONED it checks a refused truncated directory and
+   portable and 16-colour edits kept across Prev and Next. Save must write
+   exactly those bits, after which Files shows the new icon and the app
+   launches. A save blocked by another save's `GBICON.TMP` must leave both
+   files alone, then Cancel and Don't Save are tried and the app launches.
+   Save As must keep `.APP` and write a copy that launches. A 13,528-byte
+   Mahjongg copy is saved with one pixel changed and launched. At 640x480
+   the 16-colour canvas is also painted below line 255. Mutants of ICONED,
+   Files and the loader each fail it.
+   Known, not changed here: deselecting an icon-view cell in Files erases
+   part of its label's first character. `sel_frame` erases the frame with
+   pen 0, and its 4-pixel column covers the label (shared Files code,
+   already on `port/agonlight2`).
 
 ## Delivery
 

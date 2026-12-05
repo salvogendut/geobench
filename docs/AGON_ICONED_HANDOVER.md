@@ -13,7 +13,9 @@ shipped apps and boot assets usable throughout.
   such as Calculator. Otherwise `appicon_draw` probes each visible unknown APP
   once per listing; invalid/headerless APPs fall back to the generic IST slot.
   GBAP v1 uses portable codec 1; v2 uses its **first, portable** resource,
-  not the optional MSX codec 7. These are individual APP resources, not IST slots.
+  or since package 6 a valid codec-7 second resource (see
+  [the GBAP layout](APP_ICON_FORMAT.md#agon)). These are individual APP
+  resources, not IST slots.
 - The full 32x32 icon and the middle 16 rows for list view are converted with
   the current four `AG_RGBA` pens. VDP bank pairs `0x68/69`, `0x6A/6B` and
   `0x6C/6D` belong to Files guest slots 0, 1 and 2. Redraws plot cached
@@ -131,7 +133,32 @@ Done on `port/agonlight2-iconed`:
   resolutions, including dragging below line 255, Undo after Save with
   a reopen, and pen 2 in an IST versus a cursor.
 
-Open: writable APP icons (step 5), and the board check on a spare SD.
+Open: the board check on a spare SD.
+
+## Status (2026-12-05): writable APP icons
+
+Step 5 is done on `port/agonlight2-app-icons16` (package 6 in
+[the remaining ports](AGON_REMAINING_PORTS.md)):
+- `AGON.CAT` version 2 identifies a guest by its size and the CRC of every
+  byte outside its icon bitmaps, as validated by `lib/gb/gbap.h`. The header
+  stays in the CRC, and the catalogue builder accepts a header only if its
+  bitmaps fill exactly the range the loader leaves out. Executable bytes,
+  the jump and the length are identified as before.
+  `tools/test_agon_guest.c` runs the real loader on the host.
+- ICONED opens `.APP` through File > Open (Files still launches on a
+  double-click) and edits the first two resources `gbap.h` accepts, including
+  a 16-colour codec-7 one, with a 4x4 palette of the colours Files shows.
+  An app must pass the same checks as in Files, so a truncated directory,
+  invalid ranges or a missing header are refused. Save writes the whole
+  file, changing only the re-encoded bitmaps, through the existing temp,
+  verify and publish path, then notifies Files. Save As keeps `.APP`.
+- Files no longer runs an app the loader refuses. The class-11 change in
+  `workspace.c` had let the loader's 255 through, so any uncatalogued APP
+  double-clicked in Files was started.
+- `make test-agon-appicon` covers v1, dual v2, an invalid second entry,
+  truncations, a gap, a headerless app and a refused Open in Files and
+  ICONED, a failed save, Cancel and Don't Save, launching every edited app
+  including a 13,528-byte Mahjongg, and painting below line 255.
 
 Review baseline (2026-12-02): Fab compared **every pixel** of the shipped
 Mahjongg, Notepad and Shell full-size icons successfully in both resolutions.

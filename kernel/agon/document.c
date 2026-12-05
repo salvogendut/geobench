@@ -68,11 +68,13 @@ static u8 validchar(u8 c)
 }
 
 /* Text documents are TXT. The icon editor (class 11) writes only the type it
- * opened: a cursor stays SPR and anything else, including New, is an IST. */
+ * opened: a cursor stays SPR, an app stays APP, and anything else, including
+ * New, is an IST. */
 static const char *doc_ext(void)
 {
+    char c=ag_name()[8];         /* IST, SPR or APP: the editor opens nothing else */
     if (mode!=11) return "TXT";
-    return memcmp(ag_name()+8,"SPR",3) ? "IST" : "SPR";
+    return c=='S' ? "SPR" : c=='A' ? "APP" : "IST";
 }
 
 static u8 leaf(char *out,const char *raw)

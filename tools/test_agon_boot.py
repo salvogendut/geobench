@@ -431,6 +431,10 @@ def smoke(card, host):
                 from agon_iconed_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
+            if os.environ.get("AGON_APPICON_ONLY"):
+                from agon_appicon_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
             if os.environ.get("AGON_ART_VARIANTS_ONLY"):
                 from agon_effects_smoke import variants
                 variants(sd,launch,key,move_keys,screen,wait_for,label_matches)

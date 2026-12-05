@@ -11,7 +11,8 @@
  * Save writes a create-new sibling temp, verifies it byte for byte against
  * the document, then publishes it with a backup of any replaced file. A
  * failure deletes only the temp this save created; the document, its name
- * and save target stay unchanged. */
+ * and save target stay unchanged. An app is saved whole, with only its icon
+ * bitmaps re-encoded, so it keeps its identity and still launches. */
 #include "gbagon.h"
 #include "agon_display.h"
 #include <string.h>
@@ -90,12 +91,15 @@ static void doc_xfer(unsigned char *at, unsigned int off, unsigned int len,
 /* ---- validation --------------------------------------------------------------- */
 
 /* A whole GBIS v2 set (every directory entry inside the file and after the
- * directory) or a 66-byte Agon cursor. Reads only the current half. */
+ * directory), an app whose portable icon passes lib/gb/gbap.h's checks
+ * against the whole file, or a 66-byte Agon cursor. Reads only the current
+ * half. */
 static unsigned char ie_valid(unsigned int len)
 {
     unsigned char n, k, *e;
     unsigned int first, off;
     doc_read(0, len < BUFSZ ? len : BUFSZ);
+    if (len >= 16 && !memcmp(buf + 3, "GBAP", 4)) return (unsigned char)(gbap_bitmap(buf, len, 0) != 0);
     if (len < 16 || memcmp(buf, "GBIS\2", 5)) return (unsigned char)(len == CURSOR_LEN);
     n = buf[5];
     first = 16 + 4 * (unsigned int)n;
@@ -137,7 +141,7 @@ static unsigned char ie_load(void)
     sniff();
     return 1;
 bad:
-    gb_alert("Cannot open: not an icon", "set or Agon cursor");
+    gb_alert("Cannot open: not an icon", "set, cursor or icon app");
     return 0;
 }
 
@@ -261,6 +265,31 @@ __endasm;
 
 static unsigned char gget(unsigned char y, unsigned char x);
 
+/* Pens 4..15 of a sixteen-colour app icon, as Files shows them (gbagon.h). */
+static const unsigned char pen16_ink[12] = { GB_AGON_PEN16_INK };
+static const unsigned char pen16_rgba[12] = { GB_AGON_PEN16_RGBA };
+static unsigned char fill_vdu[] = {18, 0, 0, 25, 4, 0, 0, 0, 0, 25, 101, 0, 0, 0, 0};
+
+/* gb_fill for any of the sixteen pens: the desktop pens through the kernel,
+ * the others as a palette-colour rectangle (GCOL, MOVE, filled PLOT). */
+static void fill16(unsigned char col, unsigned char line, unsigned char w,
+                   unsigned char h, unsigned char pen)
+{
+    unsigned int y = AG_PHYS_Y(line);
+    unsigned char *p;
+    if (pen < 4) { gb_fill(col, line, w, h, pen); return; }
+    fill_vdu[2] = pen16_ink[pen - 4];
+    p = fill_vdu + 5;
+    p[0] = (unsigned char)(col << 2); p[1] = (unsigned char)(col >> 6);
+    p[2] = (unsigned char)y; p[3] = (unsigned char)(y >> 8);
+    p += 6;
+    p[0] = (unsigned char)(((unsigned int)(col + w) << 2) - 1);
+    p[1] = (unsigned char)((((unsigned int)(col + w) << 2) - 1) >> 8);
+    y += h - 1;
+    p[2] = (unsigned char)y; p[3] = (unsigned char)(y >> 8);
+    vdu(fill_vdu, sizeof fill_vdu);
+}
+
 /* gb_frame's vertical edges are a whole 4-pixel column, which is exactly one
  * magnified icon pixel: it would hide the outer columns. Outline the canvas
  * with 1-pixel VDP lines just outside it instead (GCOL, MOVE, four DRAWs). */
@@ -305,7 +334,10 @@ static void preview_show(unsigned char px, unsigned char py)
     pv_buffer.len = (unsigned int)gw * gh;
     vdu(&pv_buffer, sizeof pv_buffer);
     for (y = 0; y < gh; y++) {
-        for (x = 0; x < gw; x++) preview_row[x] = AG_RGBA[gget(y, x) & 3];
+        for (x = 0; x < gw; x++) {
+            unsigned char pen = gget(y, x);
+            preview_row[x] = pen < 4 ? AG_RGBA[pen] : pen16_rgba[pen - 4];
+        }
         vdu(preview_row, gw);
     }
     pv_create.w = gw;
