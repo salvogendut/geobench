@@ -10,6 +10,9 @@
 /* Filename-stem cap for a parsed value (8.3 -> 8 chars), matching the asm. */
 #define GB_CFG_VAL_MAX 8
 #define GB_CFG_DRIVE_NONE 0xFF
+#ifdef GB_CPC_NET
+unsigned char gb_cfg_perrynet(const char *buf, unsigned int len);
+#endif
 
 /* gb_cfg_parse: walk `len` bytes of KEY=VALUE text at `buf`. For each known key
  * found at the start of a line, copy its value (up to GB_CFG_VAL_MAX chars,

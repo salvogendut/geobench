@@ -101,6 +101,7 @@ cp build/GBWEB.RAW "$SYS/GBWEB.MOD"         # #373: Browser source cache + proxy
 cp build/GBIMG.RAW "$SYS/GBIMG.MOD"         # #393: Browser inline-image cache helper
 cp build/GBNET.RAW "$SYS/GBNET.MOD"         # #238: W5100 networking module (gb_net_* socket API)
 cp build/GBNETM4.RAW "$SYS/GBNETM4.MOD"     # #259: M4 TCP module, same gb_net_* socket API
+cp build/GBNETPN.RAW "$SYS/GBNETPN.MOD"     # CPC NETWORK=PERRYNET, independent of card type
 cp build/M4SAVE.RAW "$SYS/M4SAVE.MOD"       # #259: M4 C_OPEN/C_WRITE/C_CLOSE save module
 cp build/DEFAULT.FNT build/CLASSIC.FNT build/DEFAULT.IST build/PAINT.IST \
    build/DEFAULT.SPR build/HAND.SPR "$SYS/"

@@ -223,6 +223,7 @@ fi
 if grep -Rqs 'gbperrynet\.h' "$APP"; then
     deps+=("$GB/gbperrynet.h")
 fi
+if grep -Rqs '"gbpicotron.h"' "$APP"; then deps+=("$GB/gbpicotron.h"); fi
 if [ "$DIALOGS_FLAG" = "1" ] || [ "$PROMPT_FLAG" = "1" ] || [ "$PICKER_FLAG" = "1" ] || [ "$DOC_FLAG" = "1" ] || [ "$DOCRO_FLAG" = "1" ]; then
     deps+=("$GB/gbui_stub.c")
 fi

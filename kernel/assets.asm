@@ -11,8 +11,7 @@ font_init
                 LD_A_PAGE_DATA
                 call  bank_set
                 ld    hl,KCFG_FONTNAME       ; fs_req_name = the config font name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 ld    hl,#1000               ; font fits easily
                 ld    (fs_load_max),hl
                 ld    hl,DATA_FONT           ; load into PAGE_DATA
@@ -35,8 +34,7 @@ load_or_default                                ; HL = default 8.3 name (11 bytes
                 call  fs_load_sys             ; #134: fonts/icons/cursor live in /GEOBENCH
                 pop   hl
                 ret   c                         ; wanted file loaded
-                ld    de,fs_req_name           ; missing -> use the default name
-                call  copy11
+                COPY_REQ_NAME
                 jp    fs_load_sys              ; (dst/max unchanged by the miss)
 
 ; icon_init: load <ICONS>.IST into PAGE_DATA at DATA_ICONS.
@@ -45,8 +43,7 @@ icon_init
                 LD_A_PAGE_DATA
                 call  bank_set
                 ld    hl,KCFG_ICONNAME       ; fs_req_name = the config icon name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 ld    hl,DATA_MODTOP-DATA_ICONS-#200 ; cap = the free icon region: from
                 ld    (fs_load_max),hl               ; DATA_ICONS up to DATA_MODTOP (the write
                                                      ; write module also lives in PAGE_DATA),
@@ -153,8 +150,7 @@ mode1_conv_lut
 ; even that is absent, the buffer is blanked (empty cursor, never garbage).
 cursor_init
                 ld    hl,KCFG_CURSORNAME     ; fs_req_name = the config cursor name
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 ld    hl,512
                 ld    (fs_load_max),hl
                 ld    hl,CUR_LOW
@@ -191,8 +187,7 @@ backdrop_init
                 or    a
                 ret   nz                       ; solid backdrop -> nothing to load
                 ld    hl,KCFG_BDPNAME        ; fs_req_name = <name>.BDP
-                ld    de,fs_req_name
-                call  copy11
+                COPY_REQ_NAME
                 ; #202: the floppy stores the tile with a 128-byte AMSDOS header (Rc=2 -> 256
                 ; on-disk), and the AMSDOS reader grabs a whole 512-byte sector, so DON'T load
                 ; straight into the 64-byte BD_TILE (it sits right below BD_SOLID + more state).

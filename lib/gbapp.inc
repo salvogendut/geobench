@@ -77,6 +77,7 @@ DATA_TITLE_CLOSE equ  DATA_TITLE+56 ; 8x10 close tile, two bytes per row
 DATA_TITLE_MAX  equ   DATA_TITLE_CLOSE+20 ; 12x10 maximize tile, three bytes per row
 DATA_TITLE_SIZE equ   106           ; repeated background + two reusable gadget tiles
 DATA_TITLE_RUN  equ   DATA_TITLE+DATA_TITLE_SIZE ; CPC renderer follows the theme
+; CPC GBNETPN keeps 5 bytes at #5FFB..#5FFF, above GBTITLE's #5F80 limit.
 DATA_MODTOP     equ   #6000        ; ceiling of the icon region in PAGE_DATA: the on-demand
                                    ; write module (GBFAT on IDE builds) loads here, so the icon
                                    ; set must stay below it. Build-independent (#104) - the IDE

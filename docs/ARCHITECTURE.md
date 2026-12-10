@@ -109,7 +109,7 @@ Current service groups:
   reload, backdrop/wallpaper helpers, RTC/time, RAM total.
 
 The shared `gb_net_*` contract has target-specific implementations. CPC calls
-the paged `GBNET.MOD` or `GBNETM4.MOD`; PCW apps use PerryNet over the serial
+the paged `GBNET.MOD`, `GBNETM4.MOD` or [`GBNETPN.MOD`](CPC_PERRYNET.md); PCW apps use PerryNet over the serial
 interface; MSX2 Browser and Telnet link a small TCP/IP UNAPI client into their
 own app banks, so the network transport does not occupy resident kernel space.
 
@@ -240,7 +240,7 @@ the level of asset reload, storage, and window-manager primitives.
   dependencies (`GBUI.MOD`, `GBAPICK.MOD`, `GBWEB.MOD`, `GBNET.MOD`) load from
   A, while `PAINT.IST` stays beside Paint. (Card
   builds are unaffected — they already ship everything on one volume, including
-  `GBNET.MOD` for Net4CPC and `GBNETM4.MOD` for M4 TCP.)
+  `GBNET.MOD` for Net4CPC, `GBNETM4.MOD` for M4 TCP and `GBNETPN.MOD` for PicoTron Wi-Fi.)
 - **`QA/CPC/Floppies/EXTRAS.DSK`** — all tracked pictures, including `LOGO.PIC`,
   plus `XROACH.SAV`, `CATCLK.SAV`, `HELIX.SAV`, `FOREST.SAV`, and
   `MOUNTAIN.SAV` with `MOUNTAIN.MOD`, on an extended 80-track single-sided

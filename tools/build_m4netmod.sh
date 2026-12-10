@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Build GBNETM4.MOD (#259): the M4 TCP socket driver behind the same
-# GBNET transfer ABI used by TELNET.APP. It is staged beside the W5100
-# GBNET.MOD; the M4 kernel selects this module by name.
+# Build a single-source CPC GB_NET backend: M4 by default (#259), or
+# tools/build_m4netmod.sh build/GBNETPN.RAW pn for PicoTron/232/W.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,15 +13,19 @@ BIN="$(dirname "$(command -v "$SDCC")")"
 SDAS="$BIN/sdasz80"
 MAKEBIN="$BIN/makebin"
 
-work="build/m4netmod"
+backend="${2:-m4}"
+case "$backend" in m4|pn) ;; *) echo "Unknown CPC network backend: $backend" >&2; exit 2 ;; esac
+src="$KC/gbnet_${backend}_mod.c"
+work="build/${backend}netmod"
 mkdir -p "$work"
 mkdir -p "$(dirname "$OUT")"
 . tools/build_cache.sh
 
-deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" "$KC/gbnet_m4_mod.c")
+deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" "$src")
+if [ "$backend" = pn ]; then deps+=("$GB/gbpicotron.h"); fi
 stamp="$OUT.stamp"
 cache_key=$(printf '%s\n' \
-    "build_m4netmod.v1" \
+    "build_netmod.$backend.v2" \
     "SDCC=$SDCC" \
     "SDAS=$SDAS" \
     "MAKEBIN=$MAKEBIN")
@@ -32,9 +35,9 @@ if ! gb_needs_rebuild "$OUT" "$stamp" "$cache_key" "${deps[@]}"; then
 fi
 
 "$SDAS" -o "$work/crt0.rel" "$GB/crt0.s"
-"$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -c "$KC/gbnet_m4_mod.c" -o "$work/gbnet_m4_mod.rel"
+"$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -I "$GB" -c "$src" -o "$work/driver.rel"
 "$SDCC" -mz80 --no-std-crt0 --code-loc 0x6000 --data-loc 0x7600 \
-    "$work/crt0.rel" "$work/gbnet_m4_mod.rel" -o "$work/mod.ihx"
+    "$work/crt0.rel" "$work/driver.rel" -o "$work/mod.ihx"
 
 python3 - "$work/mod.map" <<'PY'
 import sys, re
@@ -48,7 +51,7 @@ top = max((s+sz) for s,sz in area.values()) if area else 0
 e=[]
 if img > 0x7600: e.append('image ends 0x%04X > data-loc 0x7600'%img)
 if top > 0x8000: e.append('data/bss ends 0x%04X > 0x8000'%top)
-if e: sys.stderr.write('FIT ERROR (GBNETM4): '+'; '.join(e)+'\n'); sys.exit(1)
+if e: sys.stderr.write('FIT ERROR ('+sys.argv[1]+'): '+'; '.join(e)+'\n'); sys.exit(1)
 PY
 
 "$MAKEBIN" -p "$work/mod.ihx" "$work/mod.bin"

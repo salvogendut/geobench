@@ -80,7 +80,7 @@ python3 tools/gblib_subset.py \
     lib/gb/gblib.s "$PAINT_GBLIB" "$PAINT_APP_DIR/gblib.symbols"
 TELNET_GBLIB="build/GBLIBTELNET.s"
 python3 tools/gblib_subset.py \
-    lib/gb/gblib.s "$TELNET_GBLIB" apps/telnet/gblib.symbols
+    lib/gb/gblib.s "$TELNET_GBLIB" apps/telnet/gblib_cpc.symbols
 VIEWER_GBLIB="build/GBLIBVIEWER.s"
 python3 tools/gblib_subset.py \
     lib/gb/gblib.s "$VIEWER_GBLIB" apps/viewer/gblib.symbols
@@ -106,6 +106,7 @@ python3 tools/png2cpc.py build/SPLASHD_BUILD.png build/SPLASHD.BIN splash 96x184
 # and the floppy DSK (pack_apps3.asm). CR+LF, as the CPC requires. Without it on the floppy the
 # Settings app read all-blank and could not persist a change (the kernel falls back to defaults).
 printf 'FONT=DEFAULT\r\nICONS=REFINED\r\nCURSOR=DEFAULT\r\nTITLEBAR=ORIGINAL\r\nGADGETS=ORIGINAL\r\nVIEW=DEFAULT\r\nBACKDROP=SOLID\r\nWALLPAPER=LOGO\r\nSAVER=SQUARES\r\nSAVERTIME=2\r\nSTARFLD_SPEED=4\r\nSTARFLD_STARS=64\r\nXMATRIX_GLYPHS=0\r\nXMATRIX_SPEED=2\r\nXMATRIX_COLOR=18\r\nMOUNTAIN_SPEED=2\r\nMOUNTAIN_PEAKS=15\r\nMOUNTAIN_HOLD=120\r\nPROXY=\r\n' > build/GEOBENCH.CFG
+printf 'NETWORK=NATIVE\r\n' >> build/GEOBENCH.CFG
 cp build/GEOBENCH.CFG build/DEFAULT.CFG
 python3 tools/genfont.py build/DEFAULT.FNT   # 6x8 font -> PAGE_DATA
 python3 tools/packfont.py build/CLASSIC.FNT lib/font.asm  # 8x8 ROM font (FONT=CLASSIC)
@@ -155,7 +156,7 @@ for png in assets/backdrops/*.png; do
     [ -e "build/$name.BDP" ] || python3 tools/png2backdrop.py "$png" "build/$name.BDP"
 done
 python3 tools/png2mahjong.py assets/katakana.png assets/hiragana.png apps/mahjong/kana.h
-APP_ICON=apps/telnet/icon.asm GBLIB_SRC="$TELNET_GBLIB" DATA_LOC=0x7300 NET=1 DOC=1 tools/build_capp.sh apps/telnet build/TELNET.RAW # TELNET (#238): 78x22 windowed (4x8 charset, #351) ANSI/VT terminal + telnet client (+ Mode-2 80x25 fullscreen)
+APP_ICON=apps/telnet/icon.asm GBLIB_SRC="$TELNET_GBLIB" DATA_LOC=0x75C0 GBWIN=0 NET=1 APPDEFS="-DGB_NET_SESSION" APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" tools/build_capp.sh apps/telnet build/TELNET.RAW
 DATA_LOC=0x7000 NET=1 tools/build_capp.sh apps/nettest build/NETTEST.RAW # NETTEST (#261): card-side DNS/TCP/HTTP diagnostic for the active network backend
 APP_ICON=apps/formref/icon.asm APP_ICON16=apps/formref/icon16.asm DATA_LOC=0x6200 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 tools/build_capp.sh apps/formref build/FORMREF.RAW # FORMREF (#420/#424/#426/#428): compact action diagnostic + dual embedded APP icon reference
 DATA_LOC=0x6200 BUTTON=1 SOUND=1 tools/build_capp.sh apps/sndtest build/SNDTEST.RAW # SNDTEST (#452): app-linked PSG/beeper diagnostic; zero resident kernel bytes
@@ -248,7 +249,7 @@ tools/build_capp.sh apps/helix build/HELIX.RAW    # HELIX (xscreensaver port): w
 DATA_LOC=0x6700 tools/build_capp.sh apps/catclock build/CATCLK.RAW # CATCLOCK (inspired by X11 catclock):
                                    # Kit-Cat clock - embedded body bitmap (catimg.h, from png2catclock.py) +
                                    # moving pupils + real hour/minute hands (gb_time). CARD/EXTRAS -> CATCLK.SAV
-tools/build_cfgmod.sh build/GBCFG.RAW              # config-parser C kernel module -> build/GBCFG.RAW
+APPDEFS="-DGB_CPC_NET" tools/build_cfgmod.sh build/GBCFG.RAW
 tools/build_fatmod.sh                              # FAT16/IDE write module -> build/GBFAT.RAW
 tools/build_floppymod.sh                           # AMSDOS/floppy write module -> build/FLOPPYSV.RAW
 tools/build_uimod.sh build/GBUI.RAW                # paged dialog module (#142) -> build/GBUI.RAW
@@ -257,6 +258,7 @@ tools/build_webmod.sh build/GBWEB.RAW              # Browser source/config helpe
 tools/build_imgmod.sh build/GBIMG.RAW              # Browser inline-image cache helper (#393)
 tools/build_netmod.sh build/GBNET.RAW             # W5100 networking module (#238) -> build/GBNET.RAW
 tools/build_m4netmod.sh build/GBNETM4.RAW         # M4 TCP networking module (#259) -> build/GBNETM4.RAW
+tools/build_m4netmod.sh build/GBNETPN.RAW pn      # optional PicoTron/232/W PerryNet transport
 tools/build_m4savemod.sh                          # M4 file save module (#259) -> build/M4SAVE.RAW
 # Card distribution: the apps/modules/assets above are shared; we assemble the Albireo
 # and M4 kernels, capture their raw images, and stage QA/CPC/CARD/ holding the BASIC loader

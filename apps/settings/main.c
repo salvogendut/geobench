@@ -16,6 +16,7 @@
  *                       "4 colors" / "16 colors")
  *     MSXMOUSE=TRUE|FALSE selects a mouse or joystick in MSX port 1 at the
  *                         next boot
+ *     NETWORK=NATIVE|PERRYNET selects the CPC card's TCP backend at next boot
  *     PERRYNET_BAUD=9600|17857|41667 selects the PCW PerryNet serial profile
  *     TIMESYNC=true|false enables PCW PerryNet clock sync at the next boot
  * Each row shows the current value; clicking it lists the matching files in the
@@ -37,6 +38,7 @@
 #include "gbcfg.h"
 #include "gbsavercfg.h"
 #include "gbtitle.h"
+#include <string.h>
 
 #define TITLE_H   14
 #define DEF_X     18
@@ -51,10 +53,10 @@
 #define DEF_BOTTOM_MARGIN 4
 #define DEF_MAX_Y (GB_LINES - DEF_H - DEF_BOTTOM_MARGIN)
 #define DEF_Y     ((DEF_MAX_Y < 32) ? DEF_MAX_Y : 32)
-#ifdef GB_MSX2
-#define ROW_H     11           /* fit the MSX input selector without leaving the screen */
-#else
+#ifdef GB_PCW
 #define ROW_H     12           /* per-setting row height, px */
+#else
+#define ROW_H     11           /* fit the CPC network or MSX input selector above the footer */
 #endif
 #define VAL_COL   16           /* value column offset from the window's left (byte cols); a
                                   gap past the longest label ("Backdrop") so value != label */
@@ -78,10 +80,11 @@
 #define SS_CFG_ROW (NROWS + 4)
 #define SS_TM_ROW  (NROWS + 5)
 #else
-#define SS_HDR_ROW (NROWS + 1)
-#define SS_MOD_ROW (NROWS + 2)
-#define SS_CFG_ROW (NROWS + 3)
-#define SS_TM_ROW  (NROWS + 4)
+#define NETWORK_ROW (NROWS + 1)
+#define SS_HDR_ROW (NROWS + 2)
+#define SS_MOD_ROW (NROWS + 3)
+#define SS_CFG_ROW (NROWS + 4)
+#define SS_TM_ROW  (NROWS + 5)
 #endif
 #define RESET_ROW  (SS_TM_ROW + 1)
 #define ROW_TITLEBAR 3
@@ -145,6 +148,10 @@ static const setting_t rows[] = {
    512-byte sectors, so a smaller buffer would overflow into the globals after it). */
 static char cfgbuf[512];
 static unsigned int cfglen;
+#ifdef NETWORK_ROW
+static const char network_key[] = "NETWORK=";
+static const char *const network_labels[] = { "Native", "PerryNet" };
+#endif
 
 /* the popup file list: stems of the matching files in /GBENCH. Flat buffer + a pointer
    array (a 2D char array indexed by a uchar wraps the *width at 8 bits - see the FM). */
@@ -227,13 +234,27 @@ static unsigned int cfg_keypos(const char *key)
 {
     unsigned char kl = 0, j;
     unsigned int i;
+#ifdef NETWORK_ROW
+    unsigned int last = 0xFFFF;
+#endif
     while (key[kl]) kl++;
     for (i = 0; i + kl <= cfglen; i++) {
         if (i && cfgbuf[i-1] != '\r' && cfgbuf[i-1] != '\n') continue;   /* line start only */
         for (j = 0; j < kl; j++) if (cfgbuf[i+j] != key[j]) break;
-        if (j == kl) return i + kl;
+        if (j == kl) {
+#ifdef NETWORK_ROW
+            /* The CPC boot parser uses the last NETWORK= line. Read and
+               replace that same line in hand-edited configs with duplicates. */
+            if (key == network_key) { last = i + kl; continue; }
+#endif
+            return i + kl;
+        }
     }
+#ifdef NETWORK_ROW
+    return last;
+#else
     return 0xFFFF;
+#endif
 }
 
 /* cfg_get: copy KEY's value (up to 14 chars, to the line end) into dst; "-" if absent. */
@@ -290,7 +311,13 @@ static void cfg_set(const char *key, const char *val)
 
     p = cfg_keypos(key);
     if (p == 0xFFFF) {                        /* no such key: append "KEY=val\r\n" */
+#ifdef NETWORK_ROW
+        unsigned char sep = (cfgbuf[cfglen - 1] != '\r' && cfgbuf[cfglen - 1] != '\n');
+        if (cfglen + kl + vl + (sep ? 4 : 2) > sizeof(cfgbuf)) goto full;
+        if (sep) { cfgbuf[cfglen++] = '\r'; cfgbuf[cfglen++] = '\n'; }
+#else
         if (cfglen + kl + vl + 2 > sizeof(cfgbuf)) return;
+#endif
         for (i = 0; i < kl; i++) cfgbuf[cfglen + i] = key[i];
         cfglen += kl;
         for (i = 0; i < vl; i++) cfgbuf[cfglen + i] = val[i];
@@ -299,12 +326,12 @@ static void cfg_set(const char *key, const char *val)
     } else {                                  /* replace the value in place */
         end = p;
         while (end < cfglen && cfgbuf[end] != '\r' && cfgbuf[end] != '\n') end++;
-        if (vl > (unsigned char)(end - p)) {            /* grow: shift the tail right */
+        if (vl > end - p) {                             /* grow: shift the tail right */
             unsigned int d = vl - (end - p);
-            if (cfglen + d > sizeof(cfgbuf)) return;
+            if (cfglen + d > sizeof(cfgbuf)) goto full;
             for (i = cfglen; i > end; i--) cfgbuf[i - 1 + d] = cfgbuf[i - 1];
             cfglen += d;
-        } else if (vl < (unsigned char)(end - p)) {     /* shrink: shift the tail left */
+        } else if (vl < end - p) {                      /* shrink: shift the tail left */
             unsigned int d = (end - p) - vl;
             for (i = end; i < cfglen; i++) cfgbuf[i - d] = cfgbuf[i];
             cfglen -= d;
@@ -331,6 +358,12 @@ static void cfg_set(const char *key, const char *val)
         for (i = 0; i < cfglen; i++) km[i] = cfgbuf[i];
         *(volatile unsigned int *)0x1200 = cfglen; /* KCFG_LEN */
     }
+    return;
+full:
+#ifdef NETWORK_ROW
+    gb_alert("Settings not saved", "Config file full");
+#endif
+    return;
 }
 
 /* ---- /GBENCH and /PICS enumeration ------------------------------------------ */
@@ -693,6 +726,15 @@ static const gb_action_t configure_action[1] = {
     { "Configure", 16 }
 };
 
+#ifdef NETWORK_ROW
+static void draw_network(void)
+{
+    char value[16];
+    cfg_get(network_key, value);
+    draw_selector(NETWORK_ROW, network_labels[!strcmp(value, "PERRYNET")]);
+}
+#endif
+
 #ifdef GB_PCW
 static const char *const perrynet_baud_lbl[3] = { "9600", "17857", "41667" };
 
@@ -753,6 +795,12 @@ static void s_draw(void)
 #ifndef GB_PCW
     gb_textbw((unsigned char)(win_x + 1), row_y(COLOUR_ROW), "Colours...");
 #endif
+#ifdef NETWORK_ROW
+    if (gb_boot_drive == GB_DRIVE_C) {
+        gb_textbw((unsigned char)(win_x + 1), row_y(NETWORK_ROW), "Network");
+        draw_network();
+    }
+#endif
 #ifdef GB_MSX2
     gb_textbw((unsigned char)(win_x + 1), row_y(VIDEO_ROW), "Video mode");
     {
@@ -807,7 +855,7 @@ static void s_draw(void)
 #elif defined(GB_PCW)
               "Time sync/font/icons: reboot.");
 #else
-              "Font/icons: reboot.");
+              "Network/font/icons: reboot.");
 #endif
 }
 
@@ -1488,6 +1536,17 @@ static void s_click(void)
             colours_dialog();
             return;
         }
+    }
+#endif
+#ifdef NETWORK_ROW
+    if (gb_boot_drive == GB_DRIVE_C && selector_hit(NETWORK_ROW, mx, my)) {
+        unsigned char sel = gb_popup((unsigned char)(win_x + VAL_COL),
+                                     row_y(NETWORK_ROW), network_labels, 2);
+        if (sel < 2) {
+            cfg_set(network_key, sel ? "PERRYNET" : "NATIVE");
+            gb_curhide(); draw_network(); gb_curshow();
+        }
+        return;
     }
 #endif
 #ifdef GB_MSX2

@@ -99,7 +99,7 @@ backdrop, dragging icons, opening apps and menus:
   icon-set picker can **filter by icon count**. Launches from the System menu.
 - **WGET** — enter a plain HTTP URL, select an available floppy/card drive, and
   stream the response directly to an automatically derived 8.3 filename. The
-  CPC build uses Net4CPC or M4 TCP; the PCW build uses PerryFi/PerryNet. HTTP
+  CPC build uses Net4CPC, M4 TCP or PicoTron/232/W PerryNet; the PCW build uses PerryFi/PerryNet. HTTP
   content-length, connection-close, chunked response bodies, and up to four
   absolute or relative redirects are supported. On CPC, an existing partial
   file is continued only after the server validates its exact offset with a
@@ -142,9 +142,11 @@ backdrop, dragging icons, opening apps and menus:
   Screen-7 image page reduces source capture to two pages (32 KiB) so that same
   save-worker reserve remains available. The proxy itself must use plain HTTP.
 - **Telnet** — an ANSI/VT100 terminal with Telnet negotiation. CPC uses
-  Net4CPC/M4, MSX2 uses TCP/IP UNAPI, and PCW offers PerryNet TCP or raw serial.
-  The MSX2 terminal is a 78x22 window in either configured video mode; CPC additionally offers its
-  direct-framebuffer 80x25 mode.
+  Net4CPC/M4 or PicoTron/232/W, MSX2 uses TCP/IP UNAPI, and PCW offers PerryNet TCP or raw serial.
+  The MSX2 terminal is a 78x22 window in either configured video mode. CPC opens
+  fullscreen in Mode 2 on a PicoTerm-style main menu, with independent TCP and serial
+  choices and 80x25 host text. COPY temporarily shows local commands. Disconnect
+  returns to the main menu; Quit restores Mode 1.
 - **Shell** — a fullscreen command-line file shell with scrollback and familiar
   `ls`, `cd`, `pwd`, `cat`, `cp`, and `rm` commands. Paths accept A/B/C drive
   prefixes and 8.3 components; `cat` and `cp` stream files in chunks rather than

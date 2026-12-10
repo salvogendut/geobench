@@ -13,20 +13,45 @@
 ; instead of three (GB_UI + GB_NET + the floppy-write stub) - reclaims the resident
 ; bytes the net hook needs.
 run_data_module
-                ex    de,hl                    ; keep the module-name pointer while HL
-                                               ; saves the caller's fs_load_* request.
+                if STORAGE_ALBIREO+STORAGE_M4
+                xor   a                       ; all non-network users replace the overlay
+rdm_net         ld    d,a                     ; zero or a fixed network module name tag
+                else
+                ex    de,hl
+                endif
                 ld    a,(bank_cur)
+                ifdef CPC_NET_SELECT
+                ld    (PN_CALLER),a           ; socket owner before the app is paged out
+                endif
                 push  af
+                if STORAGE_ALBIREO+STORAGE_M4
+                LD_A_PAGE_DATA
+                call  bank_set
+                ld    a,d
+                or    a
+                jr    z,rdm_load
+                cp    0                       ; last successfully loaded network module
+net_cached      equ   $-1
+                jr    z,rdm_call
+rdm_load        ld    (net_cached),a
+                ex    de,hl
+                endif
                 ld    hl,(fs_load_max)
                 push  hl
                 ld    hl,(fs_load_dst)
                 push  hl
+                if (STORAGE_ALBIREO+STORAGE_M4)==0
                 LD_A_PAGE_DATA
                 call  bank_set
+                endif
                 ex    de,hl
+                ifdef CPC_NET_SELECT
+                call  copy_reqname
+                else
                 ld    de,fs_req_name          ; HL (name) -> fs_req_name
                 ld    bc,11
                 ldir
+                endif
                 ld    hl,#2000                ; load cap (8 KB window to #8000)
                 ld    (fs_load_max),hl
                 ld    hl,DATA_MODTOP          ; #6000
@@ -37,7 +62,16 @@ run_data_module
                 pop   de
                 ld    (fs_load_max),de
                 jr    nc,rdm_miss
-                call  DATA_MODTOP            ; run it
+rdm_call        call  DATA_MODTOP            ; run it
+                if STORAGE_ALBIREO+STORAGE_M4
+                scf
+rdm_return      pop   hl
+                ld    a,h
+                jp    bank_set                ; CPC bank_set preserves CF
+rdm_miss        xor   a                       ; a failed load may have written a prefix
+                ld    (net_cached),a
+                jr    rdm_return
+                else
                 pop   af
                 call  bank_set
                 scf
@@ -47,6 +81,7 @@ rdm_miss
                 call  bank_set
                 or    a                       ; NC = missing
                 ret
+                endif
 
                 if STORAGE_ALBIREO             ; CH376 storage requests share the UI transfer area
 wm_ui_modal     defb  0                        ; private to the kernel, not part of the filename at #1702
@@ -74,13 +109,47 @@ gbui_modname    db    "GBUI    MOD"
 ; backend and returns BC = GBNET_RES. Albireo uses the W5100/Net4CPC module;
 ; M4 uses the M4ROM TCP command module.
 k_net
+                ifdef CPC_NET_SELECT
+                ld    hl,GBNET_RES-1          ; GBNET_OP
+                ld    a,(KCFG_PERRYNET)
+                bit   7,(hl)                  ; opt-in: opposite of boot default for THIS call
+                jr    z,kn_default
+                res   7,(hl)
+                xor   1
+kn_default
+                or    a
+                endif
                 ld    hl,gbnet_modname
+                ifdef CPC_NET_SELECT
+                jr    z,kn_run
+                ld    hl,gbnetpn_modname
+kn_run
+                endif
+                if STORAGE_ALBIREO+STORAGE_M4
+                ld    a,l                     ; distinct tags (adjacent 11-byte names)
+                call  rdm_net
+                else
                 call  run_data_module
+                endif
+                ifdef CPC_NET_SELECT
+                jr    c,kn_result
+                ld    hl,0
+                ld    (GBNET_RES+1),hl        ; missing module: no stale receive length
+                ld    (GBNET_RES),hl
+kn_result
+                endif
                 ld    a,(GBNET_RES)
                 ld    c,a
                 ret
+                ifdef CPC_NET_SELECT
+gbnetpn_modname db    "GBNETPN MOD"
+                endif
                 if STORAGE_M4
 gbnet_modname   db    "GBNETM4 MOD"
                 else
 gbnet_modname   db    "GBNET   MOD"
+                endif
+                if STORAGE_ALBIREO+STORAGE_M4
+                assert (gbnet_modname & 255) != 0
+                assert (gbnetpn_modname & 255) != 0
                 endif

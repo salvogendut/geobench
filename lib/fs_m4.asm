@@ -295,25 +295,22 @@ mdn_end
 ;   #E800+3..+10 = 8-char name (space-padded); '>' at +3 marks a directory (its name
 ;                  is then +4.., 7 chars). +12..+14 = 3-char ext. +21..+22 = size (16-bit).
 m4_decode_entry
-                ld    a,(M4_RESP+3)          ; directory? ('>' prefix)
-                cp    '>'
-                jr    z,mde_dir
-                ld    hl,M4_RESP+3           ; file: 8-char name straight across
+                ld    hl,M4_RESP+3
                 ld    de,fs_ent_name
                 ld    bc,8
+                ld    a,(hl)                 ; directory? ('>' prefix)
+                cp    '>'
+                ld    a,0
+                jr    nz,mde_copy
+                inc   hl                     ; skip prefix, copy seven then pad
+                dec   c
+                ld    a,#10
+mde_copy        ld    (fs_ent_attr),a
                 ldir
-                xor   a
-                ld    (fs_ent_attr),a        ; attr 0 = a file
-                jr    mde_ext
-mde_dir
-                ld    hl,M4_RESP+4           ; dir: name is +4.. (7 chars), then pad
-                ld    de,fs_ent_name
-                ld    bc,7
-                ldir
+                or    a
+                jr    z,mde_ext
                 ld    a,' '
-                ld    (de),a                  ; pad fs_ent_name[7]
-                ld    a,#10                   ; attr bit4 = directory
-                ld    (fs_ent_attr),a
+                ld    (de),a
 mde_ext
                 ld    hl,M4_RESP+12          ; 3-char extension
                 ld    de,fs_ent_name+8

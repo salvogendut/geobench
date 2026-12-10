@@ -71,6 +71,9 @@ void main(void)
     gb_cfg_parse(KCFG_TEXT, KCFG_LEN, icons, font, cursor, backdrop,
                  &KCFG_BDDRIVE, KCFG_INKS, &debug);
     KCFG_FRAMEPEN = frame_pen(KCFG_INKS);
+#ifdef GB_CPC_NET
+    *(unsigned char *)0x133D = gb_cfg_perrynet(KCFG_TEXT, KCFG_LEN);
+#endif
     gb_make_83(icons,    "IST", KCFG_ICONNAME);
     gb_make_83(font,     "FNT", KCFG_FONTNAME);
     gb_make_83(cursor,   "SPR", KCFG_CURSORNAME);
