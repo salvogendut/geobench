@@ -424,10 +424,11 @@ test-cpc-albireo:
 test-cpc-perrynet:
 	APPDEFS=-DGB_CPC_NET tools/build_cfgmod.sh build/perrynet-test/GBCFG.MOD
 	tools/build_m4netmod.sh build/perrynet-test/GBNETPN.MOD pn
-	$(CC) -std=c11 -O2 -I$(CPC1984_DIR)/src -I$(PN_FW)/tests/net_stubs \
+	$(CC) -std=c11 -O2 -Ilib/gb -I$(CPC1984_DIR)/src -I$(PN_FW)/tests/net_stubs \
 	    -I$(PN_FW)/src -I$(PICO_SDK_PATH)/lib/lwip/src/include \
 	    tools/test_cpc_perrynet.c $(CPC1984_DIR)/src/z80.c \
-	    $(addprefix $(PN_FW)/src/,perrynet.c pn_net.c tcp_serial.c pn_store.c) \
+	    $(addprefix $(PN_FW)/src/,perrynet.c pn_net.c tcp_serial.c pn_store.c protocol.c) \
 	    $(PN_FW)/tests/net_harness.c -o build/perrynet-test/check
 	build/perrynet-test/check build/perrynet-test/GBCFG.MOD build/perrynet-test/GBNETPN.MOD \
-	    QA/CPC/CARD/GBALB.BIN QA/CPC/CARD/GBM4.BIN QA/CPC/CARD/GBENCH/SETTINGS.APP
+	    QA/CPC/CARD/GBALB.BIN QA/CPC/CARD/GBM4.BIN QA/CPC/CARD/GBENCH/SETTINGS.APP \
+	    QA/CPC/CARD/GBENCH/TELNET.APP

@@ -19,13 +19,20 @@
 #define GBNET_DNS_CACHE_MAX 63U                          /* current app URL/host limit */
 
 extern unsigned char gb_net(void);   /* GB_NET trampoline -> GBNET_RES in A */
+#ifdef GB_NET_SESSION
+/* Only CPC Telnet chooses a backend per session. Other clients use the boot default. */
+extern unsigned char telnet_net(void);
+#define gb_net telnet_net
+#endif
 
 /* Per-app state: no resident kernel allocation. Keeping one recently resolved host
  * avoids repeating a blocking DNS transaction when an app reconnects. */
 static unsigned char recv_status = GB_NET_RX_IDLE;
+#ifndef GB_NET_SESSION
 static unsigned char dns_cache_valid;
 static unsigned char dns_cache_ip[4];
 static char dns_cache_host[GBNET_DNS_CACHE_MAX + 1];
+#endif
 
 /* gb_net_init: cfg22 = ip[4] mask[4] gw[4] dns[4] mac[6]. Returns 1 = chip ok. */
 unsigned char gb_net_init(const unsigned char *cfg22)
@@ -104,7 +111,9 @@ unsigned char gb_net_connected(void) { GBNET_OP = 8; return gb_net(); }
  * on a lost reply. Call after gb_net_init. */
 unsigned char gb_net_resolve(const char *host, unsigned char *ip4)
 {
-    unsigned int i = 0, j;
+    unsigned int i = 0;
+#ifndef GB_NET_SESSION
+    unsigned int j;
     if (dns_cache_valid) {
         while (i <= GBNET_DNS_CACHE_MAX && host[i] == dns_cache_host[i]) {
             if (!host[i]) {
@@ -116,6 +125,7 @@ unsigned char gb_net_resolve(const char *host, unsigned char *ip4)
         }
     }
     i = 0;
+#endif
     while (host[i] && i < GBNET_DNS_MAX_HOST) {
         GBNET_BUF[i] = (unsigned char)host[i]; i++;
     }
@@ -124,11 +134,13 @@ unsigned char gb_net_resolve(const char *host, unsigned char *ip4)
     GBNET_OP = 9;
     if (!gb_net()) return 0;
     ip4[0] = GBNET_IP[0]; ip4[1] = GBNET_IP[1]; ip4[2] = GBNET_IP[2]; ip4[3] = GBNET_IP[3];
+#ifndef GB_NET_SESSION
     if (i <= GBNET_DNS_CACHE_MAX) {
         for (j = 0; j <= i; j++) dns_cache_host[j] = host[j];
         dns_cache_ip[0] = ip4[0]; dns_cache_ip[1] = ip4[1];
         dns_cache_ip[2] = ip4[2]; dns_cache_ip[3] = ip4[3];
         dns_cache_valid = 1;
     }
+#endif
     return 1;
 }

@@ -216,6 +216,25 @@ copy11
                 ldir
                 ret
 
+                macro SET_APP_BOUNDS
+                ld    hl,APP_LOAD_MAX
+                ld    (fs_load_max),hl
+                ld    hl,APP_BASE
+                ld    (fs_load_dst),hl
+                mend
+                macro APP_LOAD_BOUNDS
+                ifdef CPC_NET_SELECT
+                call  app_load_bounds_set
+                else
+                SET_APP_BOUNDS
+                endif
+                mend
+                ifdef CPC_NET_SELECT
+app_load_bounds_set
+                SET_APP_BOUNDS
+                ret
+                endif
+
 ; k_frame (GB_FRAME): draw a 1px rectangle outline. B=x C=y D=w E=h (screen
 ; byte/line), A=pen (0..3). Screen only (no banked buffer), so no page swap.
 k_frame
@@ -729,10 +748,7 @@ boot_desktop
                 di
                 ld    a,c
                 call  bank_set
-                ld    hl,APP_LOAD_MAX             ; keep sector/record padding below app data RAM
-                ld    (fs_load_max),hl
-                ld    hl,APP_BASE
-                ld    (fs_load_dst),hl
+                APP_LOAD_BOUNDS
                 call  fs_load_sys             ; #134: app binaries live in the /GEOBENCH system dir
                 jr    nc,bd_done
                 ei
@@ -2418,10 +2434,7 @@ wm_open_go
                 di
                 ld    a,(wm_open_page)
                 call  bank_set
-                ld    hl,APP_LOAD_MAX
-                ld    (fs_load_max),hl
-                ld    hl,APP_BASE
-                ld    (fs_load_dst),hl
+                APP_LOAD_BOUNDS
                 ld    a,(WM_OPEN_STRICT)
                 or    a
                 jr    z,wmo_load_sys

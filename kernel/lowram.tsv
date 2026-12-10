@@ -29,7 +29,7 @@ base          0x1310  0x1334  menu_def                -             top-bar menu
 base          0x1335  0x1337  fs_drive_state          -             current drive, boot drive, system-load browse scratch
 base          0x1338  0x133B  repaint_clip            -             WM damage clip (x,y,w,h), also read by desktop wallpaper blits
 base          0x133C  0x133C  window_frame_pen        -             Edge pen, or a contrasting Text/Accent fallback when Edge equals Paper
-base          0x133D  0x133E  cpc_perrynet            -             CPC route selection and caller page; socket state in PAGE_DATA #5FFB..#5FFF
+base          0x133D  0x133F  cpc_perrynet            -             CPC network default, caller and PicoTron runtime state; socket in PAGE_DATA #5FFB..#5FFF
 base          0x1340  0x1347  retired_repaint_handlers -             dead repaint-handler table; scheduler state in preemptive builds
 base          0x1348  0x134F  pic_buffer_state        -             second picture bank, loaded size, banked picture tile edit request, and page shadow
 base          0x1350  0x144B  wm_state                -             WM table, z-order, drag state, app page pool, MW_RECT

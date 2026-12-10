@@ -11,6 +11,7 @@ cfg_boot
                 ifndef PLATFORM_PCW
                 ld    a,l
                 ld    (KCFG_PERRYNET),a       ; absent/older config module: native network
+                ld    (PN_CALLER),hl          ; clear caller and adjacent PicoTron runtime state
                 endif
                 endif
                 ld    a,2                     ; default frame uses Edge; GBCFG may choose
@@ -43,10 +44,7 @@ load_app0
                 ld    a,PAGE_APP0
                 endif
                 call  bank_set
-                ld    hl,APP_LOAD_MAX
-                ld    (fs_load_max),hl
-                ld    hl,APP_BASE
-                ld    (fs_load_dst),hl
+                APP_LOAD_BOUNDS
                 jp    fs_load_sys           ; #134: system files live in the /GEOBENCH dir
 
 run_cfgmod

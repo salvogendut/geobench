@@ -1,6 +1,6 @@
 /* telnet - an ANSI/VT terminal + telnet client for GEOBENCH (#238).
  *
- * Fed by a TCP socket via the gb_net_* API (Net4CPC, M4, or MSX TCP/IP UNAPI),
+ * Fed by a TCP socket via the gb_net_* API (Net4CPC, M4, CPC PerryNet or MSX TCP/IP UNAPI),
  * or on PCW via PerryNet over the CPS8256/PerryFi serial path; speaks
  * RFC 854 telnet (IAC option negotiation) and parses ANSI/VT100 (cursor/erase/SGR), so
  * a real BBS / MUD / shell renders. Ported from cpc-sdcc examples/telnet (main.c IAC +
@@ -9,14 +9,9 @@
  * PCW offers both raw serial and PerryNet TCP over the CPS8256 Z80-DART
  * (PerryFi / RS232). MSX offers TCP/IP UNAPI networking in its windowed view.
  *
- * Two views share one grid + the telnet/ANSI logic (only the renderer + dims differ):
- *   - WINDOWED  - a screen-sized managed Mode-1 window, 52x22, drawn through gb_text;
- *                 the System top bar carries a "Telnet" menu (Connect / Disconnect /
- *                 Fullscreen / Transport). Connect is a modal popup; host or dotted IP,
- *                 :port (default 23), names resolved via DNS (gb_net_resolve).
- *   - FULLSCREEN- Telnet > Fullscreen switches to Mode 2 (640px) for a true 80x25
- *                 terminal drawn straight to screen RAM with an 8x8 charset; a takeover
- *                 loop runs the recv/keyboard pump until Ctrl-] / ESC / disconnect.
+ * CPC starts on PicoTerm's Mode 2 main menu. Its terminal uses 80x25;
+ * COPY temporarily opens the local command bar. Quit returns to Mode 1.
+ * MSX and PCW retain their windowed front ends.
  */
 #include "gb.h"
 #ifdef GB_MSX2
@@ -37,9 +32,11 @@
 #endif
 
 #if TELNET_HAS_FULLSCREEN
+#include "gbpicotron.h"
 #include "charset.h"        /* 8x8 ASCII glyphs for the Mode-2 80x25 renderer */
+#else
+#include "charset4.h"
 #endif
-#include "charset4.h"       /* 4x8 glyphs for the windowed direct renderers (#350/#351) */
 #ifdef GB_PCW
 #include "gbperrynet.h"
 #endif
@@ -65,7 +62,7 @@
 #define FS_ROWS  28        /* 28 * 8 = 224 lines; TELNET + PerryNet is RAM-tight */
 #else
 #define FS_COLS  80        /* Mode 2: 640px / 8 = 80 cols */
-#define FS_ROWS  25        /* Mode 2: 200px / 8 = 25 rows */
+#define FS_ROWS  25        /* PicoTerm uses the entire Mode 2 screen */
 #endif
 #if WIN_COLS > FS_COLS
 #define GRID_MAX_COLS WIN_COLS
@@ -114,10 +111,15 @@
 #define IN_X  (DLG_X + 3)      /* text origin inside the field */
 #define IN_Y  (DLG_Y + 18)
 
-static unsigned char gcols = WIN_COLS, grows = WIN_ROWS;   /* active grid size */
+#if TELNET_HAS_FULLSCREEN
+#define COLS 80
+#define ROWS 25
+#else
+static unsigned char gcols = WIN_COLS, grows = WIN_ROWS;
 static unsigned char fs_mode;                              /* 0 = windowed M1, 1 = fullscreen M2 */
 #define COLS gcols
 #define ROWS grows
+#endif
 static unsigned char grid[GRID_MAX_COLS * GRID_MAX_ROWS];  /* sized for the larger active grid */
 static unsigned char dirty[GRID_MAX_ROWS];
 static unsigned char cur_row, cur_col;
@@ -136,6 +138,51 @@ static void term_cls(void)
     cur_row = 0; cur_col = 0;
 }
 
+#if TELNET_HAS_FULLSCREEN
+static unsigned char echo_pref, return_pref, del_bs, ascii_mode;
+static unsigned char pico_net, pico_serial=1, baud=2, net_flags;
+static volatile unsigned char pal_pen, pal_ink;
+static unsigned char saved_inks[5];
+#define KCFG_INKS ((volatile unsigned char *)0x122c)
+static void pal_set_call(void) __naked
+{
+    __asm
+        ld a,(_pal_ink)
+        ld b,a
+        ld c,a
+        ld a,(_pal_pen)
+        call 0xbc32
+        ret
+    __endasm;
+}
+static void border_set_call(void) __naked
+{
+    __asm
+        ld a,(_pal_ink)
+        ld b,a
+        ld c,a
+        call 0xbc38
+        ret
+    __endasm;
+}
+static void set_ink(unsigned char pen, unsigned char ink)
+{
+    pal_pen=pen; pal_ink=ink; pal_set_call();
+}
+#define PICO_DEFAULT (*(volatile unsigned char *)0x133D)
+#define NET_OP (*(volatile unsigned char *)0x1490)
+extern unsigned char gb_net(void);
+unsigned char telnet_net(void)
+{
+    NET_OP |= net_flags;
+    return gb_net();
+}
+static void select_backend(unsigned char pico)
+{
+    net_flags=(pico!=PICO_DEFAULT)?128:0;
+}
+#include "pico_vt.h"
+#else
 static void scroll_up(void)
 {
     unsigned int i;
@@ -299,6 +346,7 @@ static void term_write(unsigned char c)
     if (++cur_col >= COLS) { cur_col = 0; newline(); }
 }
 
+#endif
 /* ---- rendering ------------------------------------------------------------- */
 #ifdef GB_PCW
 /* -- 4x8 direct-framebuffer renderer (#350). The PCW char-cell layout puts a
@@ -358,56 +406,96 @@ static void draw_row(unsigned char r)
                    (unsigned char)(GY + r * 8), msx_line);
     }
 }
-#else
-/* -- 4x8 direct Mode-1 renderer (#351). One glyph line = ONE byte (4 px/byte);
- * white (pen 1, high nibble) on black (pen 2, low nibble), so the screen byte is
- * just (n << 4) | (~n & 0x0F) - no lookup table. Text rows are CRTC-char-row
- * aligned (GY multiple of 8): the cell's top line is #C000 + charrow*80 + col
- * and the 8 scan lines are 0x800 apart. #C000 is always mapped on the CPC. */
-#define M1B(n) ((unsigned char)(((n) << 4) | (~(n) & 0x0F)))
-static void draw_row(unsigned char r)
-{
-    volatile unsigned char *base = (volatile unsigned char *)
-        (0xC000u + (unsigned int)((GY >> 3) + r) * 80 + GX);
-    unsigned char c;
-    for (c = 0; c < COLS; c++) {
-        unsigned char ch = grid[cell(r, c)];
-        const unsigned char *g;
-        volatile unsigned char *p = base + c;
-        if (ch < 32 || ch >= 127) ch = ' ';
-        g = fs4_charset + ((unsigned int)(ch - 32) << 3);
-        p[0x0000] = M1B(g[0]); p[0x0800] = M1B(g[1]);
-        p[0x1000] = M1B(g[2]); p[0x1800] = M1B(g[3]);
-        p[0x2000] = M1B(g[4]); p[0x2800] = M1B(g[5]);
-        p[0x3000] = M1B(g[6]); p[0x3800] = M1B(g[7]);
-    }
-}
 #endif
 
 #if TELNET_HAS_FULLSCREEN
-/* -- fullscreen (Mode 2) renderer: an 8x8 glyph straight to screen RAM. The char
- * cell's top scan line is #C000 + row*80 + col; the 8 scan lines are 0x800 apart.
- * #C000..#FFFF is the always-mapped screen RAM (same as the screensavers write). */
-static void render_char(unsigned char col, unsigned char row, unsigned char ch)
+/* An aligned CPC Mode 2 cell spans eight planes 0x800 apart. */
+static unsigned char bar_active;
+static void draw_cpc_row(const unsigned char *src, unsigned char *dst) __naked
 {
-    unsigned int base = 0xC000u + (unsigned int)row * 80 + col;
-    const unsigned char *g = fs_charset + (unsigned int)(ch - FS_GLYPH0) * 8;
-    unsigned char i;
-    for (i = 0; i < 8; i++) {
-        *((volatile unsigned char *)base) = g[i];
-        base += 0x800u;
-    }
+    (void)src; (void)dst;
+    __asm
+        ld b,#80
+00001$: ld a,(hl)
+        rlca
+        sbc a,a
+        ld c,a                   ; inverse mask
+        ld a,(hl)
+        inc hl
+        push hl
+        and #127
+        cp #32
+        jr nc,00003$
+        ld a,#32
+00003$:
+        ld l,a
+        ld h,#0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        push de
+        ld de,#(_fs_charset-256)
+        add hl,de
+        pop de                   ; draw one glyph across the eight screen planes
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        set 3,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        res 3,d
+        set 4,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        set 3,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        res 3,d
+        res 4,d
+        set 5,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        set 3,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        res 3,d
+        set 4,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        inc hl
+        set 3,d
+        ld a,(hl)
+        xor c
+        ld (de),a
+        res 3,d
+        res 4,d
+        res 5,d
+        inc de
+        pop hl
+        djnz 00001$
+        ret
+    __endasm;
 }
 
 static void render_m2(void)
 {
-    unsigned char r, c;
-    for (r = 0; r < grows; r++) {
+    unsigned char r;
+    for (r = 0; r < ROWS; r++) {
+        if (bar_active && r==24) continue;
         if (!dirty[r]) continue;
-        for (c = 0; c < gcols; c++) {
-            unsigned char ch = grid[(unsigned int)r * gcols + c];
-            render_char(c, r, (unsigned char)((ch >= 32 && ch < 127) ? ch : ' '));
-        }
+        draw_cpc_row(grid+r*80u,(unsigned char *)(0xc000+r*80u));
         dirty[r] = 0;
     }
 }
@@ -434,40 +522,30 @@ static void draw_cursor_m1(void)
     gb_fill((unsigned char)(px >> 2),
             (unsigned char)(GY + cur_row * 8 + 7), 1, 1, 3);
 }
-#else
-static void draw_cursor_m1(void)      /* red underline in the cell's last line */
-{
-    *((volatile unsigned char *)
-      (0xC000u + (unsigned int)((GY >> 3) + cur_row) * 80 + GX + cur_col
-       + 0x3800u)) = 0xFF;            /* 4 px of pen 3 */
-}
 #endif
 #if TELNET_HAS_FULLSCREEN
 static void draw_cursor_m2(void)                            /* M2: one byte = 8 white pixels */
 {
+    if (bar_active && cur_row==24) return;
     *((volatile unsigned char *)(0xC000u + (unsigned int)cur_row * 80 + cur_col + 7 * 0x800u)) = 0xFF;
 }
 #endif
 
 static void render(void)
 {
-    unsigned char r;
     if (pcur_row != cur_row || pcur_col != cur_col) {   /* cursor moved: re-render to wipe the old one */
         mark(pcur_row); mark(cur_row);
     }
 #if TELNET_HAS_FULLSCREEN
-    if (fs_mode) {                             /* Mode 2: direct screen writes */
-        render_m2();
-        draw_cursor_m2();
-    } else {
-#endif
+    render_m2();
+    if (cursor_on) draw_cursor_m2();
+#else
+        unsigned char r;
         gb_curhide();
         for (r = 0; r < ROWS; r++)
             if (dirty[r]) { draw_row(r); dirty[r] = 0; }
         draw_cursor_m1();
         gb_curshow();
-#if TELNET_HAS_FULLSCREEN
-    }
 #endif
     pcur_row = cur_row; pcur_col = cur_col;
 }
@@ -1010,7 +1088,8 @@ static unsigned char pn_connect(const char *host, unsigned int port)
 static unsigned char pn_send(const unsigned char *buf, unsigned int len)
 {
     if (!pn_channel || len > PN_MAX_PAYLOAD) return 0;
-    return (unsigned char)(pn_tx(PN_OP_TCP_SEND, pn_channel, buf, len) != 0);
+    return pn_wait_ack(pn_tx(PN_OP_TCP_SEND, pn_channel, buf, len),
+                       0, 0, 60000);
 }
 
 static unsigned int pn_recv(unsigned char *buf, unsigned int max)
@@ -1042,7 +1121,9 @@ static unsigned int pn_recv(unsigned char *buf, unsigned int max)
 
 static void pn_close(void)
 {
-    if (pn_channel) (void)pn_tx(PN_OP_TCP_CLOSE, pn_channel, 0, 0);
+    if (pn_channel)
+        (void)pn_wait_ack(pn_tx(PN_OP_TCP_CLOSE, pn_channel, 0, 0),
+                          0, 0, 8000);
     pn_channel = 0;
     pn_conn = 0;
     pn_uart_restore();
@@ -1052,6 +1133,7 @@ static void pn_close(void)
 /* ---- transport: GBNET (TCP) or serial; the pumps route through these -------- */
 #define TR_NET    0
 #define TR_SERIAL 1
+#define TR_DB9    2     /* raw PicoTron serial, via the owner-checked GB_NET module */
 static unsigned char transport;
 
 static unsigned char net_send(const unsigned char *buf, unsigned int len)
@@ -1141,8 +1223,11 @@ static unsigned char transport_send_iac(const unsigned char *buf, unsigned int l
 #define IS_SB     3
 #define IS_SB_IAC 4
 
-static unsigned char iac_state, iac_cmd, sb_opt, sb_cmd, sb_pos;
 static unsigned char local_echo;
+#if TELNET_HAS_FULLSCREEN
+#include "pico_telnet.h"
+#else
+static unsigned char iac_state, iac_cmd, sb_opt, sb_cmd, sb_pos;
 
 static void send3(unsigned char cmd, unsigned char opt)
 {
@@ -1208,6 +1293,7 @@ static void telnet_byte(unsigned char c)
     }
 }
 
+#endif
 #if TELNET_HAS_NET
 /* ---- connect target entry -------------------------------------------------- */
 #if TELNET_HAS_GBNET
@@ -1215,7 +1301,11 @@ static unsigned char ip[4];
 #endif
 static unsigned int  port;
 static char target[48];
+#if TELNET_HAS_FULLSCREEN
+static char hostbuf[sizeof target]; /* retain the editable host:port for reconnect */
+#else
 #define hostbuf target
+#endif
 
 /* split "host:port" -> hostbuf + port (default 23). Returns 1 if the host is non-empty. */
 static unsigned char split_target(char *s)
@@ -1223,13 +1313,25 @@ static unsigned char split_target(char *s)
     unsigned char i = 0;
     while (s[i] && s[i] != ':' && i < sizeof(target) - 1) i++;
     if (i == 0) return 0;
+#if TELNET_HAS_FULLSCREEN
+    memcpy(hostbuf,s,i); hostbuf[i]=0;
+#endif
     port = 23;
     if (s[i] == ':') {
         unsigned int p = 0;
         const char *q = s + i + 1;
+#if TELNET_HAS_FULLSCREEN
+        while (*q >= '0' && *q <= '9') {
+            if (p>6553 || (p==6553 && *q>'5')) return 0;
+            p=p*10+(*q++-'0');
+        }
+        if (*q || !p) return 0;
+        port=p;
+#else
         while (*q >= '0' && *q <= '9') p = p * 10 + (*q++ - '0');
         if (p) port = p;
         s[i] = 0;
+#endif
     }
     return 1;
 }
@@ -1252,6 +1354,47 @@ static unsigned char parse_dotted(const char *s, unsigned char *out)
 }
 #endif
 
+#if TELNET_HAS_FULLSCREEN
+static unsigned char fs_key(void);
+static unsigned char wait_key(void)
+{
+    unsigned char k;
+    do { k=fs_key(); } while (!k);
+    return k;
+}
+/* UI lines are drawn directly; a session bar temporarily covers row 25. */
+static unsigned char ui_scratch[80];
+static void ui_line(unsigned char row, const char *label, const char *value)
+{
+    unsigned char *line=ui_scratch, n=0, mask=(row==0 || row==24)?128:0;
+    memset(line,' '|mask,80);
+    while (*label && n<80) line[n++]=mask|*label++;
+    while (*value && n<80) line[n++]=mask|*value++;
+    draw_cpc_row(line,(unsigned char *)(0xc000u+80u*row));
+}
+static void dlg_open(const char *title)
+{
+    m2_clear(); ui_line(0," GEOBENCH Telnet  /  ",title);
+    ui_line(24," Esc Cancel","");
+}
+static void err_screen(const char *a,const char *b)
+{
+    dlg_open(a); ui_line(4," ",b); ui_line(24," Press any key to return","");
+    wait_key();
+}
+static unsigned char edit_target(void)
+{
+    unsigned char k,n=strlen(target);
+    for (;;) {
+        ui_line(5," Host: ",target);
+        k=wait_key();
+        if (k==27 || k==0xfc) return 0;
+        if (k==13 && n) return 1;
+        if ((k==8 || k==127) && n) target[--n]=0;
+        if (k>=32 && k<127 && n<sizeof target-1) { target[n++]=k; target[n]=0; }
+    }
+}
+#else
 /* the caret sits just after the last typed char (~6px/char from the field origin). */
 #define CARET_X(n) ((unsigned char)(IN_X + ((unsigned int)(n) * 6) / 4))
 
@@ -1320,6 +1463,7 @@ static void err_screen(const char *a, const char *b)
 }
 
 /* host-socket mode ignores most of this; the chip just needs a MAC + a sane config. */
+#endif
 #if TELNET_HAS_GBNET
 static const unsigned char netcfg[22] = {
     192,168,99,50,  255,255,255,0,  192,168,99,1,  8,8,8,8,   /* DNS = 8.8.8.8 */
@@ -1338,11 +1482,8 @@ static unsigned char state;
 static unsigned char rbuf[256];
 #endif
 
-/* recv-poll throttle (#238/#259): each gb_net_recv is a paged module call, so polling it
- * every frame hammers the disk on real HW. Poll every frame while data/typing flows,
- * then drop to every POLL_EVERY frames once idle (still ~16 Hz - imperceptible to type
- * against, far gentler on the drive). The kernel-side load-once cache would remove this
- * need, but doesn't fit the 1-byte resident headroom. */
+/* Poll eagerly during traffic. Back off when idle: even a cached CPC driver
+ * still has to ask the adapter whether data is available. */
 #define POLL_EVERY  3
 #define ACTIVE_HOLD 12          /* frames of full-speed polling after the last activity */
 static unsigned char poll_ctr, active;
@@ -1377,12 +1518,63 @@ static unsigned char t_send(const unsigned char *buf, unsigned int len)
     return net_send(buf, len);
 }
 #if TELNET_HAS_NET
+#if TELNET_HAS_FULLSCREEN
+static unsigned char wifi_op(unsigned char op)
+{
+    NET_OP=op;
+    return telnet_net();
+}
+static unsigned int fw_ticks(void) __naked
+{
+    __asm
+        call 0xbd0d  ; KL TIME PLEASE, low word of the 300 Hz counter
+        ex de,hl
+        ret
+    __endasm;
+}
+static unsigned char wifi_ready(void)
+{
+    static const char *const errors[]={
+        "No PicoTron reply", "", "", "Access point not found", "Join failed",
+        "Disconnected", "No SSID set on board", "Network in use", "Bad board reply"
+    };
+    unsigned char s;
+    unsigned int start,last,now;
+    dlg_open("Checking PicoTron Wi-Fi");
+    /* REJOIN checks STATUS first: a healthy link incurs no JOIN or reset. */
+    s=wifi_op(PT_WIFI_REJOIN);
+    if (s==PT_JOINING) {
+        dlg_open("Joining Wi-Fi (Esc cancels)");
+        last=start=fw_ticks();
+        do {
+            unsigned char k=fs_key();
+            if (k==27 || k==0xfc) return 0;
+            now=fw_ticks();
+            if ((unsigned int)(now-start)>=10500) {
+                err_screen("Wi-Fi join timed out","Check signal and DHCP"); return 0;
+            }
+            if ((unsigned int)(now-last)<300) continue;
+            last=now; s=wifi_op(PT_WIFI_STATUS);
+        } while (s==PT_JOINING);
+    }
+    if (s==PT_ONLINE) {
+        memcpy(ip,(const void *)0x1494,4);
+        return 1;
+    }
+    err_screen("PicoTron Wi-Fi",s<sizeof errors/sizeof *errors?errors[s]:"Unknown reply");
+    return 0;
+}
+#endif
 static void connect_screen(void)
 {
     dlg_open("Connect to (host:port):");
+#if TELNET_HAS_FULLSCREEN
+    ui_line(24," Enter Connect    Esc Cancel","");
+#else
     gb_curhide();
     gb_textbw(DLG_X + 2, DLG_Y + 32, "ENTER connect   ESC cancel");
     gb_curshow();
+#endif
 }
 
 /* run the connect flow; returns 1 connected, 0 cancelled/failed (caller closes). */
@@ -1398,13 +1590,21 @@ static unsigned char do_connect(void)
     }
     dlg_open("Connecting...");
 #if TELNET_HAS_GBNET
+#if TELNET_HAS_FULLSCREEN
+    if (pico_net) { if (!wifi_ready()) return 0; }
+    else
+#endif
     if (!gb_net_init(netcfg)) { err_screen("Network init failed", "Check network hardware"); return 0; }
     /* a dotted IP is used as-is; anything else is resolved via DNS (UDP socket 1). */
     if (!parse_dotted(hostbuf, ip)) {
         dlg_open("Resolving...");
+#if TELNET_HAS_FULLSCREEN
+        ui_line(4," ",hostbuf);
+#else
         gb_curhide();
         gb_textbw(DLG_X + 2, DLG_Y + 18, hostbuf);
         gb_curshow();
+#endif
         if (!gb_net_resolve(hostbuf, ip)) { err_screen("DNS lookup failed", hostbuf); return 0; }
     }
     if (!gb_net_open())       { err_screen("Socket open failed", ""); return 0; }
@@ -1436,6 +1636,9 @@ static unsigned int pump_recv(void)
         for (i = 0; i < n; i++) {
 #ifdef GB_PCW
             telnet_byte(pn_frame[i]);                         /* IAC/telnet + ANSI */
+#elif TELNET_HAS_FULLSCREEN
+            if (transport!=TR_NET || raw_tcp) term_write(rbuf[i]);
+            else telnet_byte(rbuf[i]);
 #else
             telnet_byte(rbuf[i]);                              /* IAC/telnet + ANSI */
 #endif
@@ -1445,7 +1648,11 @@ static unsigned int pump_recv(void)
         flush_iac_defer();
 #endif
     } else if (net_rx_status == GB_NET_RX_CLOSED ||
-               net_rx_status == GB_NET_RX_ERROR) {
+               net_rx_status == GB_NET_RX_ERROR
+#if TELNET_HAS_FULLSCREEN
+               || (pico_net && transport==TR_NET && net_rx_status == GB_NET_RX_TIMEOUT)
+#endif
+               ) {
         term_write('\r'); term_write('\n');
         { const char *m = "** Disconnected - press a key **"; while (*m) term_write(*m++); }
         state = ST_DONE;
@@ -1487,6 +1694,35 @@ static unsigned char pump_recv_burst(void)
 /* send one typed key (Enter = CR on serial, CRLF on telnet; local echo if enabled). */
 static void send_key(unsigned char k)
 {
+#if TELNET_HAS_FULLSCREEN
+    unsigned char echo=echo_pref ? echo_pref==1 : local_echo;
+    /* CPC cursor codes are Up, Down, Left, Right, in that order. */
+    if (k>=0xf0 && k<=0xfb) {
+        static const char *const nav[]={"\033[5~","\033[6~","\033[H","\033[F"};
+        unsigned char arrow[3]={27,'[',0}, i=k&3;
+        if (k>=0xf4) t_send((const unsigned char *)nav[i],i<2?4:3);
+        else { arrow[1]=app_keys?'O':'['; arrow[2]="ABDC"[i]; t_send(arrow,3); }
+        return;
+    }
+    if (k==0xfc) k=27;
+    if (k==0xe2) { t_send((const unsigned char *)"\033[3~",4); return; }
+    if (k<32 && k!=8 && k!=13) { t_send(&k,1); return; }
+    if (k==13) {
+        unsigned char cr[2]={13,10}, n=2;
+        if (return_pref==1 || (!return_pref && transport!=TR_NET)) {
+            cr[1]=0; n=(transport==TR_NET && !raw_tcp)?2:1;
+        }
+        t_send(cr,n);
+        if (echo) { term_write(13); term_write(10); }
+    } else if (k==127 || k==8) {
+        if (echo) bs_local();
+        if (del_bs) k=8;
+        t_send(&k,1);
+    } else if (k>=32 && k<127) {
+        if (echo) term_write(k);
+        t_send(&k,1);
+    }
+#else
     if (k == 0x0D) {
         if (local_echo) { term_write('\r'); term_write('\n'); }
 #if TELNET_HAS_SERIAL
@@ -1500,11 +1736,13 @@ static void send_key(unsigned char k)
         t_send(&k, 1);
     } else if (k == 8 || k == 0x7F) {
         if (local_echo) bs_local();           /* erase locally when we echo */
-        { unsigned char b = 0x08; t_send(&b, 1); }   /* and tell the host */
+        { unsigned char b = 0x08; t_send(&b, 1); }
     }
+#endif
 }
 
 /* Returns 1 if anything was sent this frame. */
+#if !TELNET_HAS_FULLSCREEN
 static unsigned char pump_keys(void)
 {
     unsigned char k, sent = 0;
@@ -1520,12 +1758,13 @@ static unsigned char pump_keys(void)
     }
     return sent;
 }
+#endif
 
 /* end the session (the window stays open; reconnect via the menu). */
 static void close_session(void)
 {
 #if TELNET_HAS_NET
-    if (transport == TR_NET && (state == ST_RUN || state == ST_DONE)) net_close();
+    if (transport != TR_SERIAL && (state == ST_RUN || state == ST_DONE)) net_close();
 #endif
 #if TELNET_HAS_SERIAL
     if (transport == TR_SERIAL && (state == ST_RUN || state == ST_DONE)) serial_modem_hangup();
@@ -1538,9 +1777,13 @@ static void close_session(void)
 static void start_session(void)
 {
     state = ST_RUN;
+#if TELNET_HAS_FULLSCREEN
+    vt_reset();
+#else
     a_state = A_IDLE;
-    poll_ctr = 0; active = ACTIVE_HOLD;       /* full-speed for the login banner */
     term_cls();
+#endif
+    poll_ctr = 0; active = ACTIVE_HOLD;       /* full-speed for the login banner */
 }
 
 /* ---- the Telnet top-bar menu (#238) ---------------------------------------- */
@@ -1549,21 +1792,32 @@ static void start_session(void)
 static void action_connect(void)
 {
     if (state == ST_RUN || state == ST_DONE) close_session();
-    gb_modal_set(1);                          /* a self-polling dialog is up */
+#if TELNET_HAS_FULLSCREEN
+    select_backend(pico_net);
+#else
+    gb_modal_set(1);
+#endif
     if (do_connect()) {
         transport = TR_NET;
-        iac_state = IS_NORMAL; local_echo = 1;
+        local_echo = 1;
+#if TELNET_HAS_FULLSCREEN
+        tn_reset();
+#else
+        iac_state = IS_NORMAL;
+#endif
         start_session();
 #ifdef GB_PCW
         send3(WILL, OPT_TTYPE);
         send3(WILL, OPT_NAWS);
         if (pump_recv()) active = ACTIVE_HOLD;
-#else
+#elif !TELNET_HAS_FULLSCREEN
         send3(WILL, OPT_TTYPE);
         send3(WILL, OPT_NAWS);
 #endif
     } else state = ST_IDLE;
+#if !TELNET_HAS_FULLSCREEN
     gb_modal_set(0);
+#endif
 }
 #endif
 
@@ -1571,81 +1825,71 @@ static void action_connect(void)
 #if TELNET_HAS_SERIAL
 static void action_connect_serial(void)
 {
+#if TELNET_HAS_FULLSCREEN
+    if (pico_serial) {
+        unsigned char ok;
+        if (state!=ST_IDLE) close_session();
+        select_backend(1);
+        *(volatile unsigned int *)0x149a=baud;
+        ok=wifi_op(PT_SERIAL_OPEN);
+        if (ok!=1) { err_screen("RS232",ok==PT_BUSY?"Network in use":"No speed confirmation"); return; }
+        transport=TR_DB9;
+    } else {
+#endif
     if (state == ST_RUN || state == ST_DONE) close_session();
-    if (!serial_present()) { gb_alert("No serial", "board detected"); return; }
+    if (!serial_present()) {
+#if TELNET_HAS_FULLSCREEN
+        err_screen("RS232","No USIFAC II board detected");
+#else
+        gb_alert("No serial", "board detected");
+#endif
+        return;
+    }
     transport = TR_SERIAL;
     serial_ctrl(1);                           /* clear any stale RX */
+#if TELNET_HAS_FULLSCREEN
+    }
+#endif
     local_echo = 0;                           /* modems/serial hosts echo - avoid double chars */
+#if TELNET_HAS_FULLSCREEN
+    tn_reset();
+#else
     iac_state = IS_NORMAL;
+#endif
     start_session();
 }
 #endif
 
 #if TELNET_HAS_FULLSCREEN
-/* ---- fullscreen Mode-2 80x25 terminal -------------------------------------- */
-/* A takeover loop: switch the CPC to Mode 2 (640px) for a true 80x25 terminal and run
- * the recv/keyboard pump here until Ctrl-] / ESC / the server disconnects, then drop
- * back to Mode 1 and let the WM repaint the windowed view. */
-static void run_fullscreen(void)
+static unsigned char fs_key(void) __naked
 {
-    unsigned char k, leave = 0;
-    gb_modal_set(1);
-    gb_curhide();
-    GB_VIDEO_MODE_HINT = (unsigned char)(GB_VIDEO_MODE_VALID | 2);
-    fs_mode = 1; gcols = FS_COLS; grows = FS_ROWS;
-    term_cls();
-    scr_set_mode(2);
-    m2_clear();
-    if (transport == TR_NET) send_naws();     /* re-advertise 80x25 (telnet only) */
-    mark_all(); render();
-    poll_ctr = 0; active = ACTIVE_HOLD;
-    while (!leave) {
-        /* (#274: the old gb_vsync() ESC test was a retired no-op - always "no ESC";
-         * Ctrl-]/ESC below is the real exit, and the loop is recv-throttled.) */
-        while ((k = gb_getkey()) != 0) {
-            if (k == 0x1D || k == 0x1B) { leave = 1; break; }   /* Ctrl-] / ESC = exit */
-            send_key(k); active = ACTIVE_HOLD;
-        }
-        if (active) { active--; if (pump_recv()) active = ACTIVE_HOLD; }
-        else if (++poll_ctr >= POLL_EVERY) { poll_ctr = 0; if (pump_recv()) active = ACTIVE_HOLD; }
-        if (state != ST_RUN) leave = 1;       /* disconnected */
-        render();
-    }
-    GB_VIDEO_MODE_HINT = (unsigned char)(GB_VIDEO_MODE_VALID | 1);
-    scr_set_mode(1);                          /* back to the Mode-1 desktop */
-    fs_mode = 0; gcols = WIN_COLS; grows = WIN_ROWS;
-    want_fs = 0; fs_label();                  /* exiting fullscreen turns the toggle off */
-    if (state == ST_RUN && transport == TR_NET) send_naws();   /* re-advertise the windowed size */
-    GB_VIDEO_MODE_HINT = 0;
-    term_cls();                               /* the M2 screen is gone; start the window fresh */
-    gb_modal_set(0);
+    __asm
+        call 0xbb09 ; KM READ CHAR: fullscreen arrows belong to the terminal
+        ret c
+        xor a
+        ret
+    __endasm;
 }
-#endif
-
-/* Telnet menu: TCP connect / serial connect / disconnect / 80x25 toggle. The user drives
- * everything here (no auto-connect at launch). The 80x25 item is a toggle: when on, a
- * connect goes straight into the Mode-2 fullscreen view (exit it with Ctrl-] / ESC). */
-/* item [3] carries a [x]/[ ] checkbox reflecting the 80x25 toggle (refreshed before the
- * menu opens, since gb_popup reads these label pointers live). */
-#if TELNET_HAS_NET && TELNET_HAS_SERIAL && TELNET_HAS_FULLSCREEN
-static const char *telnet_items[4] = {
-    "Connect (net)...", "Connect serial", "Disconnect", "80x25 fullscreen [ ]"
-};
-static void fs_label(void) { telnet_items[3] = want_fs ? "80x25 fullscreen [x]"
-                                                        : "80x25 fullscreen [ ]"; }
-static void on_menu(unsigned char sel)
+/* The stock CLR translation collides with Ctrl-P. Remap just that key for
+ * the fullscreen session and restore the user's original translation. */
+static unsigned char fs_clr(unsigned char translated) __naked
 {
-    if (sel == 0) { action_connect();         if (want_fs && state == ST_RUN) run_fullscreen(); }
-    else if (sel == 1) { action_connect_serial(); if (want_fs && state == ST_RUN) run_fullscreen(); }
-    else if (sel == 2) close_session();
-    else if (sel == 3) {                       /* toggle the 80x25 (Mode-2) preference */
-        want_fs ^= 1;
-        fs_label();
-        if (want_fs && state == ST_RUN) run_fullscreen();        /* enter now if connected */
-        else gb_alert("80x25 fullscreen", want_fs ? "ON - connect to use it" : "OFF");
-    }
+    (void)translated;
+    __asm
+        push af
+        ld a,#16
+        call 0xbb2a
+        pop bc
+        push af
+        ld a,#16
+        call 0xbb27
+        pop af
+        ret
+    __endasm;
 }
-#elif defined(GB_MSX2)
+#include "cpc_ui.h"
+#else
+#ifdef GB_MSX2
 static const char *telnet_items[2] = {
     "Connect (UNAPI)...", "Disconnect"
 };
@@ -1686,8 +1930,10 @@ static void on_menu(unsigned char sel)
 }
 #endif
 
+#if !TELNET_HAS_FULLSCREEN
 /* a null document just enables the gb_menu_add framework (no File/Edit/View, #142). */
 static const gb_doc_t telnetdoc = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
+#endif
 
 /* ---- window callbacks (kernel-managed window) ------------------------------ */
 #if defined(TELNET_DEMO) && (TELNET_HAS_FULLSCREEN || defined(GB_PCW))
@@ -1696,7 +1942,11 @@ static const gb_doc_t telnetdoc = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
 static void demo_fill(void)
 {
     unsigned int r, c;
+#if TELNET_HAS_FULLSCREEN
+    vt_reset(); tn_reset(); local_echo=1;
+#else
     a_state = A_IDLE; iac_state = IS_NORMAL; local_echo = 1;
+#endif
     term_cls();
     for (r = 0; r < 30; r++) {                 /* > ROWS so it scrolls */
         char hdr[8];
@@ -1723,7 +1973,11 @@ static void draw_content(void)
         gb_textrev(2, GY + 24, "Open the Telnet menu to begin");
 #else
         gb_fill(GX, GY, (unsigned char)(WIN_W - 2 * GX), ROWS * 8, 0);   /* inside the frame */
+#if TELNET_HAS_FULLSCREEN
+        gb_text(2, GY + 8,  "GEOBENCH Telnet / PicoTerm");
+#else
         gb_text(2, GY + 8,  "GEOBENCH Telnet");
+#endif
         gb_text(2, GY + 24, "Open the Telnet menu to begin");
 #endif
         gb_curshow();
@@ -1752,6 +2006,9 @@ static void net_frame(void)
 {
     if (state != ST_RUN) return;               /* idle/disconnected: menu-driven */
     if (pump_keys()) active = ACTIVE_HOLD;
+#if TELNET_HAS_FULLSCREEN
+    if (state!=ST_RUN) return;                /* COPY, D closed the session */
+#endif
     if (active) {
         active--;
         if (pump_recv_burst()) active = ACTIVE_HOLD;
@@ -1805,7 +2062,16 @@ static void t_frame(void)
     }
 #endif
     /* idle on launch - the user drives everything from the Telnet menu (no auto-connect) */
-    if (gb_doc_frame()) {                 /* a Telnet-menu action ran */
+#if TELNET_HAS_FULLSCREEN
+    if (menu_pending) {
+        unsigned char sel;
+        menu_pending=0;
+        sel=gb_popup(10,8,telnet_items,6);
+        if (sel==255) return;
+        on_menu(sel);
+#else
+    if (gb_doc_frame()) {
+#endif
         gb_restore_parent();
         if (state == ST_RUN) {
             if (pump_recv()) active = ACTIVE_HOLD;
@@ -1829,7 +2095,13 @@ static void t_proc(void)
         break;
     case GB_MSG_DRAG:  break;                              /* screen-sized: not movable */
     case GB_MSG_MENU:
+#if TELNET_HAS_FULLSCREEN
+        if (gb_modal()) gb_popup_close();
+        else if (gb_msg.p0>=10 && gb_msg.p0<19) menu_pending=1;
+        break;
+#else
     case GB_MSG_DROP:  gb_doc_event(); break;
+#endif
     }
 }
 
@@ -1854,7 +2126,10 @@ void main(void)
     want_fs = 0; fs_label();
 #endif
     gb_wm_managed(&tmw);                        /* register (no draw yet) (#146) */
-    gb_doc(&telnetdoc);                          /* enable the menu framework (#142) */
+#if TELNET_HAS_FULLSCREEN
+    { static const unsigned char menu[]={1,10,'T','e','l','n','e','t',0,0}; gb_menu(menu); }
+#else
+    gb_doc(&telnetdoc);
 #ifdef GB_MSX2
     gb_menu_add("Telnet", (const char *const *)telnet_items, 2, on_menu);
 #elif TELNET_HAS_NET || defined(GB_PCW)
@@ -1862,5 +2137,7 @@ void main(void)
 #else
     gb_menu_add("Telnet", (const char *const *)telnet_items, 3, on_menu);
 #endif
+#endif
     gb_restore_parent();                         /* first paint: WM chrome + draw_content */
 }
+#endif /* legacy windowed MSX and PCW front ends */

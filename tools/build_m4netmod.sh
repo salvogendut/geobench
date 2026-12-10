@@ -22,6 +22,7 @@ mkdir -p "$(dirname "$OUT")"
 . tools/build_cache.sh
 
 deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" "$src")
+if [ "$backend" = pn ]; then deps+=("$GB/gbpicotron.h"); fi
 stamp="$OUT.stamp"
 cache_key=$(printf '%s\n' \
     "build_netmod.$backend.v2" \
@@ -34,7 +35,7 @@ if ! gb_needs_rebuild "$OUT" "$stamp" "$cache_key" "${deps[@]}"; then
 fi
 
 "$SDAS" -o "$work/crt0.rel" "$GB/crt0.s"
-"$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -c "$src" -o "$work/driver.rel"
+"$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -I "$GB" -c "$src" -o "$work/driver.rel"
 "$SDCC" -mz80 --no-std-crt0 --code-loc 0x6000 --data-loc 0x7600 \
     "$work/crt0.rel" "$work/driver.rel" -o "$work/mod.ihx"
 
