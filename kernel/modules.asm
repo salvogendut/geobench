@@ -48,8 +48,13 @@ rdm_miss
                 or    a                       ; NC = missing
                 ret
 
+                if STORAGE_ALBIREO             ; CH376 storage requests share the UI transfer area
+wm_ui_modal     defb  0                        ; private to the kernel, not part of the filename at #1702
+                else
+wm_ui_modal     equ   UI_MODAL
+                endif
 k_ui
-                ld    hl,UI_MODAL             ; modal: the dialog's gb_poll must not dispatch
+                ld    hl,wm_ui_modal          ; modal: the dialog's gb_poll must not dispatch
                 inc   (hl)
                 rlca                          ; A bit 7 selects the Browser helper name that
                 ld    hl,gbui_modname         ; BROWSER.APP placed in low RAM. Normal gb_ui
@@ -57,7 +62,7 @@ k_ui
                 ld    hl,#3914
 kui_run
                 call  run_data_module
-                ld    hl,UI_MODAL
+                ld    hl,wm_ui_modal
                 dec   (hl)
                 ld    a,(UI_RES)              ; missing module -> caller pre-set a cancel
                 ld    c,a
