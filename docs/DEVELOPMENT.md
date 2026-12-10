@@ -95,6 +95,11 @@ build should therefore:
   `QA/CPC/CARD/`, `QA/CPC/GEOBENCH.IMG`);
 - refresh the boot-splash build id from the current git commit.
 
+After a CPC build, run `make test-cpc-albireo` with a sibling `1984` checkout
+(or set `CPC1984_DIR`). It tests the kernel's prefix and offset reads against
+an emulated CH376 and a private copy of the QA card, and checks that storage
+operations leave the System menu clickable.
+
 ## Static Contract Checks
 
 The app ABI jump table is tracked in `kernel/api_table.inc` and exported to

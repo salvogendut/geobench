@@ -412,3 +412,8 @@ check:
 	lib/gb/run_tests.sh
 
 test: check
+
+CPC1984_DIR ?= ../1984
+.PHONY: test-cpc-albireo
+test-cpc-albireo:
+	CC="$(CC)" RASM="$(RASM)" CPC1984_DIR="$(CPC1984_DIR)" bash tools/test_cpc_albireo.sh

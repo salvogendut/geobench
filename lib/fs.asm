@@ -52,6 +52,11 @@ D0_FREE         equ   fs_load_none
 ; fs_init: pick the boot drive once, before any directory call. If the drive-0
 ; card is present boot from it (Disk C), else fall back to floppy A.
 fs_init
+                if STORAGE_ALBIREO
+                xor   a                         ; UniDOS scratch is not initially zero on real hardware
+                ld    (FS_XFLAGS),a
+                ld    (UI_MODAL),a
+                endif
                 call  D0_PRESENT
                 ld    a,1                       ; card absent -> boot drive 1 (floppy A)
                 jr    nc,fsi_set
