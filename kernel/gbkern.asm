@@ -3060,7 +3060,12 @@ wm_rp_i         equ   #12FE
 ; message (p0 = byte column) and consume the click. The app's page is mapped
 ; (it called GB_POLL), so the handler is a direct CALL - no bank trampoline.
 menu_dispatch
-                ld    a,(UI_MODAL)            ; a paged UI dialog is up? then the focused app's
+                if STORAGE_ALBIREO
+                ld    a,(UI_MODAL)            ; app-owned forms use exactly 1; a filename byte
+                dec   a                        ; left by storage must not masquerade as a dialog
+                ret   z
+                endif
+                ld    a,(wm_ui_modal)         ; a paged UI dialog is up? then the focused app's
                 or    a                        ; bank is swapped out for the module - do NOT call
                 ret   nz                        ; its handler. The dialog's own poll sees the click
                 bit   0,d                     ; fresh click this frame?

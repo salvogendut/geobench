@@ -416,7 +416,10 @@ test: check
 PICOTRON_DIR ?= ../picotron232w
 CPC1984_DIR ?= ../1984
 PN_FW = $(PICOTRON_DIR)/firmware/pico-w
-.PHONY: test-cpc-perrynet
+.PHONY: test-cpc-perrynet test-cpc-albireo
+test-cpc-albireo:
+	CC="$(CC)" RASM="$(RASM)" CPC1984_DIR="$(CPC1984_DIR)" bash tools/test_cpc_albireo.sh
+
 # Optional hardware-protocol integration test; PICO_SDK_PATH supplies lwIP headers.
 test-cpc-perrynet:
 	APPDEFS=-DGB_CPC_NET tools/build_cfgmod.sh build/perrynet-test/GBCFG.MOD

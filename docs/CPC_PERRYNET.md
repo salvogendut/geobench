@@ -37,3 +37,8 @@ With the `1984` and `picotron232w` source checkouts beside GEOBENCH and
 `make test-cpc-perrynet`. It runs the SDCC-built CPC modules on 1984's Z80
 core against PicoTron's production protocol and TCP implementation with
 simulated radio/lwIP callbacks. It does not test physical MX4 timing or RF.
+
+After a CPC build, `make test-cpc-albireo` checks the Albireo storage path
+separately. It runs the kernel against 1984's CH376 and a copy of the QA image,
+checks prefix and offset reads, and verifies that a storage filename left in
+the transfer buffer cannot swallow a System-menu click.

@@ -215,31 +215,20 @@ fsalb_dir_first
                 out   (c),a
                 xor   a
                 out   (c),a                      ; NUL terminator
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint
+                call  alb_file_open
                 cp    ALB_INT_DISKRD             ; an entry staged? (absolute worked)
                 jr    z,alb_scan_eval
                 ld    a,(alb_path)               ; absolute gave nothing - a REAL (stateful) CH376
                 or    a                           ; can't open an absolute SUBDIR wildcard. At root
                 jr    z,alb_scan_eval             ; there's no subdir to enter -> truly empty/done
-                ld    a,ALBC_SETNAME             ; cd into alb_path (SET_FILE_NAME the dir + OPEN) ...
-                call  alb_sendcmd
-                call  alb_emit_path              ; "/GEOBENCH"
-                xor   a
-                out   (c),a
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint                ; enter the dir (ERR_OPEN_DIR/SUCCESS)
+                call  alb_enter_path
                 ld    a,ALBC_SETNAME             ; ... then enumerate "*" RELATIVE to it
                 call  alb_sendcmd
                 ld    a,'*'
                 out   (c),a
                 xor   a
                 out   (c),a
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint
+                call  alb_file_open
                 jr    alb_scan_eval
 
 ; fsalb_dir_next: advance the enumeration to the next entry.
@@ -294,87 +283,94 @@ ade_skip
                 ret
 
 ; ---------------------------------------------------------------------------
-; fsalb_load_file: open fs_req_name in the root and stream it into (fs_load_dst).
-; Requests #FFFF bytes and reads 255-byte chunks until the chip reports EOF
-; (a zero-length chunk with status SUCCESS). fs_ent_size := bytes read.
-; CF set = loaded, NC = not found.
+; Stream fs_req_name directly to the caller's mapped page. Ordinary loads must
+; fit in full; bit 7 requests a prefix, bit 0 a slice starting at FS_LOAD_OFS.
+; DISK_READ carries data; SUCCESS completes the transfer. CF set = loaded.
 fsalb_load_file
-                ld    a,(FS_XFLAGS)
-                rra
-                jp    c,fsalb_load_chunk_mod
+                ld    hl,FS_XFLAGS
+                ld    a,(hl)
+                res   0,(hl)                      ; consume the offset-read flag even on an open failure
+                push  af
                 call  alb_ensure_mount
-                jp    nc,alf_nf                   ; jp: alf_nf is out of jr range (#110)
+                jr    nc,alf_open_fail
                 call  alb_open_req                ; absolute, else cd-into-dir + relative (#real-HW)
-                jp    nz,alf_nf                   ; missing / is a directory
-                ld    a,ALBC_BYTEREAD
+                jr    z,alf_opened
+alf_open_fail   pop   af
+                or    a
+                ret
+alf_opened      pop   af
+                and   #81
+                ld    hl,#FFFF
+                jr    z,alf_request
+                rra
+                jr    nc,alf_bounded              ; an icon prefix always starts at byte zero
+                ld    a,ALBC_BYTELOC
                 call  alb_sendcmd
-                ld    a,#FF
-                out   (c),a                       ; request #FFFF bytes (lo)
-                out   (c),a                       ; (hi) -> kicks the read
+                ld    hl,FS_LOAD_OFS
+                ld    a,3
+                call  alb_outira                  ; 24-bit offset, high byte zero
+                out   (c),a                       ; alb_outira returns A=0
+                call  alb_waitint
+                cp    ALB_INT_SUCCESS
+                jr    nz,alf_abort
+alf_bounded
+                ld    hl,(fs_load_max)
+alf_request     ld    a,ALBC_BYTEREAD
+                call  alb_sendcmd
+                out   (c),l
+                out   (c),h
                 ld    hl,0
                 ld    (fs_ent_size),hl
                 ld    (fs_ent_size+2),hl
 alf_loop
                 call  alb_waitint                 ; DISK_READ = more, SUCCESS = end
-                push  af
+                cp    ALB_INT_SUCCESS
+                jr    z,alf_done
+                cp    ALB_INT_DISKRD
+                jr    nz,alf_abort
                 ld    a,ALBC_RDDATA0
                 call  alb_sendcmd
                 in    a,(c)                        ; chunk length (0..255)
                 or    a
-                jr    z,alf_eof
+                jr    z,alf_abort
                 ld    e,a                          ; E = chunk length
                 ld    d,0                           ; #110: refuse if this chunk would push
                 ld    hl,(fs_ent_size)             ; the total past fs_load_max (the caller's
                 add   hl,de                        ; buffer) - the chip doesn't give the size
+                jr    c,alf_abort
                 ld    bc,(fs_load_max)             ; up front, so guard mid-stream like the IDE
                 or    a                             ; backend does up front
                 sbc   hl,bc
                 jr    z,alf_inbounds               ; total == max: ok
                 jr    c,alf_inbounds               ; total <  max: ok
-                pop   af                            ; total > max: too big -> abort the load
-                jr    alf_toobig
+                jr    alf_abort                     ; total > max: abort before copying
 alf_inbounds
                 ld    bc,ALB_DAT                    ; restore BC = data port (the cmp used it)
                 ld    a,e                           ; A = chunk length
                 ld    hl,(fs_load_dst)
                 call  alb_inira                    ; A bytes -> (fs_load_dst)
-                ld    d,0
-                ld    hl,(fs_load_dst)             ; advance destination
-                add   hl,de
-                ld    (fs_load_dst),hl
+                ld    (fs_load_dst),hl             ; alb_inira already advanced HL
                 ld    hl,(fs_ent_size)             ; running byte count
                 add   hl,de
                 ld    (fs_ent_size),hl
-                jr    nc,alf_nocarry
-                ld    hl,(fs_ent_size+2)
-                inc   hl
-                ld    (fs_ent_size+2),hl
-alf_nocarry
-                pop   af
-                cp    ALB_INT_SUCCESS              ; was that the final chunk?
-                jr    z,alf_done
                 ld    a,ALBC_BYTERDGO
                 call  alb_sendcmd                  ; ask for the next chunk
                 jr    alf_loop
-alf_eof
-                pop   af
 alf_done
-                ld    a,ALBC_FILECLOSE
-                call  alb_sendcmd
-                xor   a
-                out   (c),a                        ; close param (no size update)
-                call  alb_waitint
+                call  alf_close
+                cp    ALB_INT_SUCCESS
+                jr    nz,alf_nf
                 scf
                 ret
-alf_toobig                                         ; #110: file > buffer -> close + fail (NC)
+alf_abort       call  alf_close
+alf_nf          or    a
+                ret
+alf_close
                 ld    a,ALBC_FILECLOSE
                 call  alb_sendcmd
                 xor   a
                 out   (c),a
-                call  alb_waitint
-alf_nf
-                or    a
-                ret
+                jp    alb_waitint
                 endif                          ; GB_ROM_STUBS (mount + dir + load CH376 code)
 
 ALB_PATH_MAX    equ   64           ; CH376 current-dir path buffer size (defined here so
@@ -471,14 +467,6 @@ ALBSV_TX_MAX    equ   #1A00
 ALBSV_TX_MAX    equ   #1C00
                 endif
 
-fsalb_load_chunk_mod
-                xor   a
-                ld    (FS_XFLAGS),a
-                ld    hl,#FFFB
-                call  albsv_common
-                ret   nc
-                jp    fs_chunk_to_dst
-
 fsalb_append_mod
                 ld    hl,(fs_save_src)
                 ld    de,ALBSV_TX_DATA
@@ -557,33 +545,36 @@ ae83_e1         ld    a,(hl)
 ; alb_path (SET_FILE_NAME the dir + FILE_OPEN) and re-opens the name RELATIVE. ZF set = opened.
 alb_open_req
                 call  alb_setname_req             ; absolute "/<path>/NAME.EXT"
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint
+                call  alb_file_open
                 cp    ALB_INT_SUCCESS
                 ret   z                            ; opened (emulator / root file / flat card)
                 call  alb_path_hl
                 ld    a,(hl)                       ; absolute failed: at root there is no subdir to
-                or    a                             ; enter, so it is genuinely missing (ZF clear)
-                ret   z
-                ld    a,ALBC_SETNAME               ; stateful CH376: cd into alb_path ...
-                call  alb_sendcmd
-                call  alb_emit_path               ; "/GEOBENCH"
-                xor   a
-                out   (c),a
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint                 ; enter the dir (ERR_OPEN_DIR/SUCCESS)
+                or    a                             ; at root, return NZ for the failed FILE_OPEN
+                jr    nz,ao_relative
+                inc   a
+                ret
+ao_relative
+                call  alb_enter_path
                 ld    a,ALBC_SETNAME               ; ... then open the name RELATIVE to it
                 call  alb_sendcmd
                 call  alb_emit_83                 ; "NAME.EXT" (no path, no leading '/')
                 xor   a
                 out   (c),a
-                ld    a,ALBC_FILEOPEN
-                call  alb_sendcmd
-                call  alb_waitint
+                call  alb_file_open
                 cp    ALB_INT_SUCCESS
                 ret                                ; ZF = opened
+
+alb_enter_path
+                ld    a,ALBC_SETNAME
+                call  alb_sendcmd
+                call  alb_emit_path
+                xor   a
+                out   (c),a
+alb_file_open
+                ld    a,ALBC_FILEOPEN
+                call  alb_sendcmd
+                jp    alb_waitint
 
 ; alb_emit_path: stream alb_path (NUL-terminated current dir) to the DATA port for
 ; use inside a SET_FILE_NAME. "" at root emits nothing. B/C (port) preserved.

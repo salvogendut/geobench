@@ -32,9 +32,8 @@ _gb_app_probe:
         or      a
         jr      nz, probe_whole
 
-        ;; Drive C may use M4, whose resident backend recognizes bit 7 as a
-        ;; bounded prefix request. Albireo/IDE safely reject the 1 KiB cap and
-        ;; fall through to the existing whole-file probe below. Floppy drives
+        ;; M4 and Albireo recognize bit 7 as a bounded prefix request.
+        ;; Older kernels/IDE can reject the cap and use the whole-file probe. Floppy drives
         ;; skip this path because their chunk loader would page over GBAPICK.
         ld      a, #0x80
         ld      (FS_XFLAGS), a
