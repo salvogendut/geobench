@@ -6,27 +6,36 @@
  * Buffers cross via the #2200 low-RAM data region (shared with the file-write modules,
  * mutually exclusive). The app-visible driver is one TCP socket. */
 #include "gb.h"
+#include <string.h>
 
-#define GBNET_OP   (*(volatile unsigned char *)0x1490)   /* op selector */
-#define GBNET_RES  (*(volatile unsigned char *)0x1491)   /* status byte */
-#define GBNET_RES2 (*(volatile unsigned int  *)0x1492)   /* word result (recv len / rx avail) */
-#define GBNET_IP   ((unsigned char *)0x1494)             /* connect dest IP (4 bytes) */
-#define GBNET_PORT (*(volatile unsigned int  *)0x1498)   /* connect dest port */
-#define GBNET_LEN  (*(volatile unsigned int  *)0x149A)   /* send/recv length */
-#define GBNET_BUF  ((unsigned char *)0x2200)             /* data + net_config_t (init) */
-#define GBNET_MAXIO 1024U                                /* per-call chunk cap */
+#ifdef GB_NET_HOST_TEST
+#include <stdint.h>
+extern unsigned char gbnet_test_ram[];
+#define NET_MEM(a) (gbnet_test_ram + (a))
+#define NET_WORD uint16_t
+#else
+#define NET_MEM(a) ((volatile unsigned char *)(a))
+#define NET_WORD unsigned int
+#endif
+#define GBNET_OP   (*(volatile unsigned char *)NET_MEM(0x1490))
+#define GBNET_RES  (*(volatile unsigned char *)NET_MEM(0x1491))
+#define GBNET_RES2 (*(volatile NET_WORD *)NET_MEM(0x1492))
+#define GBNET_IP   ((unsigned char *)NET_MEM(0x1494))
+#define GBNET_PORT (*(volatile NET_WORD *)NET_MEM(0x1498))
+#define GBNET_LEN  (*(volatile NET_WORD *)NET_MEM(0x149A))
+#define GBNET_BUF  ((unsigned char *)NET_MEM(0x2200))
 #define GBNET_DNS_MAX_HOST 239U                          /* M4 command packet ceiling */
 #define GBNET_DNS_CACHE_MAX 63U                          /* current app URL/host limit */
 
 extern unsigned char gb_net(void);   /* GB_NET trampoline -> GBNET_RES in A */
 #ifdef GB_NET_SESSION
-/* Only CPC Telnet chooses a backend per session. Other clients use the boot default. */
+/* CPC Telnet selects a backend per session; the other clients use Settings. */
 extern unsigned char telnet_net(void);
 #define gb_net telnet_net
 #endif
 
-/* Per-app state: no resident kernel allocation. Keeping one recently resolved host
- * avoids repeating a blocking DNS transaction when an app reconnects. */
+/* Per-app state: no resident kernel allocation. Keep one recently resolved
+ * host for clients that stay on the configured backend. */
 static unsigned char recv_status = GB_NET_RX_IDLE;
 #ifndef GB_NET_SESSION
 static unsigned char dns_cache_valid;
@@ -65,12 +74,11 @@ unsigned char gb_net_connect(const unsigned char *ip, unsigned int port)
     return ok;
 }
 
-/* gb_net_send: returns 1 = ok. len capped to GBNET_MAXIO (chunk in the caller if more). */
+/* Return failure rather than silently reporting a truncated send as success. */
 unsigned char gb_net_send(const unsigned char *buf, unsigned int len)
 {
-    unsigned int i;
-    if (len > GBNET_MAXIO) len = GBNET_MAXIO;
-    for (i = 0; i < len; i++) GBNET_BUF[i] = buf[i];
+    if (len > GB_NET_MAXIO) return 0;
+    memcpy(GBNET_BUF, buf, len);
     GBNET_LEN = len;
     GBNET_OP = 4;
     gb_net();
@@ -80,8 +88,8 @@ unsigned char gb_net_send(const unsigned char *buf, unsigned int len)
 /* gb_net_recv: up to maxlen bytes into buf; returns bytes received (0 if none ready). */
 unsigned int gb_net_recv(unsigned char *buf, unsigned int maxlen)
 {
-    unsigned int n, i;
-    if (maxlen > GBNET_MAXIO) maxlen = GBNET_MAXIO;
+    unsigned int n;
+    if (maxlen > GB_NET_MAXIO) maxlen = GB_NET_MAXIO;
     GBNET_LEN = maxlen;
     GBNET_OP = 5;
     gb_net();
@@ -89,7 +97,13 @@ unsigned int gb_net_recv(unsigned char *buf, unsigned int maxlen)
     recv_status = GBNET_RES;
     if (recv_status < GB_NET_RX_DATA || recv_status > GB_NET_RX_ERROR)
         recv_status = n ? GB_NET_RX_DATA : GB_NET_RX_ERROR;
-    for (i = 0; i < n; i++) buf[i] = GBNET_BUF[i];
+    if (n > maxlen) {
+        recv_status = GB_NET_RX_ERROR;
+        return 0;
+    }
+    if (!n && recv_status == GB_NET_RX_DATA) recv_status = GB_NET_RX_ERROR;
+    if (recv_status != GB_NET_RX_DATA) return 0;
+    memcpy(buf, GBNET_BUF, n);
     return n;
 }
 

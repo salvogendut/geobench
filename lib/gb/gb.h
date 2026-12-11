@@ -725,6 +725,7 @@ void gb_task_root_init(void);
 /* Shared TCP API (build_capp NET=1). CPC calls the active GBNET/GBNETM4 paged
  * module; MSX discovers and calls a TCP/IP UNAPI implementation. gb_net_init's
  * cfg is 22 bytes for Net4CPC, accepted but ignored by M4 and MSX. */
+#define GB_NET_MAXIO       1024U /* maximum bytes in one send or receive call */
 #define GB_NET_RX_DATA     1  /* receive returned one or more bytes */
 #define GB_NET_RX_IDLE     2  /* connected, but no bytes are currently ready */
 #define GB_NET_RX_CLOSED   3  /* peer/socket closed and no buffered bytes remain */
@@ -733,7 +734,7 @@ void gb_task_root_init(void);
 unsigned char gb_net_init(const unsigned char *cfg22);     /* 1 = chip present + configured */
 unsigned char gb_net_open(void);                           /* 1 = socket opened (TCP) */
 unsigned char gb_net_connect(const unsigned char *ip, unsigned int port);  /* 1 = connected */
-unsigned char gb_net_send(const unsigned char *buf, unsigned int len);     /* 1 = ok */
+unsigned char gb_net_send(const unsigned char *buf, unsigned int len);     /* 1 = all bytes sent; len > GB_NET_MAXIO fails */
 unsigned int  gb_net_recv(unsigned char *buf, unsigned int maxlen);        /* bytes received */
 unsigned char gb_net_recv_status(void);                    /* GB_NET_RX_* from last recv */
 void          gb_net_close(void);
