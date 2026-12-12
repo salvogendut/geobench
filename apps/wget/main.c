@@ -5,6 +5,9 @@
  * accumulated in a small app buffer and written with the filesystem's
  * create/append protocol, so the download size is not limited by app RAM. */
 #include "gb.h"
+#ifdef GB_MSX2
+#include <string.h>
+#endif
 #ifdef GB_PCW
 #include "gbperrynet.h"
 #endif
@@ -269,17 +272,36 @@ static unsigned char parse_url(void)
 {
     const char *p = url;
     unsigned char n = 0;
+#ifdef GB_MSX2
+    unsigned char i = 7, path_start, path_prefix = 0;
+#endif
     unsigned int pv = 0;
 
     if (ci_prefix(p, "https://")) { set_status("HTTPS is not supported"); return 0; }
     if (!ci_prefix(p, "http://")) { set_status("URL must start with http://"); return 0; }
     p += 7;
+#ifdef GB_MSX2
+    /* SDCC loses p when the delimiter scan and host write share one loop. */
+    while (url[i] && url[i] != '/' && url[i] != ':' &&
+           url[i] != '?' && url[i] != '#' && n < HOST_MAX) {
+        n++;
+        i++;
+    }
+    if (!n || (url[i] && url[i] != '/' && url[i] != ':' &&
+               url[i] != '?' && url[i] != '#')) {
+        set_status("Host name is too long"); return 0;
+    }
+    memcpy(host, url + 7, n);
+    host[n] = 0;
+    p = url + i;
+#else
     while (*p && *p != '/' && *p != ':' && *p != '?' && *p != '#' && n < HOST_MAX)
         host[n++] = *p++;
     host[n] = 0;
     if (!n || (*p && *p != '/' && *p != ':' && *p != '?' && *p != '#')) {
         set_status("Host name is too long"); return 0;
     }
+#endif
     port = 80;
     if (*p == ':') {
         p++;
@@ -296,14 +318,33 @@ static unsigned char parse_url(void)
         port = (unsigned int)pv;
     }
     if (*p && *p != '/' && *p != '?' && *p != '#') { set_status("Invalid URL"); return 0; }
+#ifdef GB_MSX2
+    i = (unsigned char)(p - url);
+    path_start = i;
+    n = 0;
+    if (!url[i] || url[i] == '#') path[n++] = '/';
+    else {
+        if (url[i] == '?') { path_prefix = 1; n = 1; }
+        while (url[i] && url[i] != '#' && n < PATH_MAX) {
+            n++;
+            i++;
+        }
+        if (url[i] && url[i] != '#') { set_status("URL path is too long"); return 0; }
+        if (path_prefix) path[0] = '/';
+        memcpy(path + path_prefix, url + path_start, (unsigned char)(n - path_prefix));
+    }
+#else
     n = 0;
     if (!*p || *p == '#') path[n++] = '/';
     else {
         if (*p == '?') path[n++] = '/';
         while (*p && *p != '#' && n < PATH_MAX) path[n++] = *p++;
     }
+#endif
     path[n] = 0;
+#ifndef GB_MSX2
     if (*p && *p != '#') { set_status("URL path is too long"); return 0; }
+#endif
     derive_name();
     return 1;
 }

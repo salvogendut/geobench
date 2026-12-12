@@ -9,8 +9,10 @@
 #error gbnet_unapi_stub.c is for the MSX2 target only
 #endif
 
+#ifndef GB_NET_UNAPI_TEST
 #define EXTBIO_ARG          ((volatile unsigned char *)0xF847)
 #define GBNET_BUF           ((volatile unsigned char *)0x2200)
+#endif
 #define UNAPI_SEND_CHUNK    512U
 #define UNAPI_DNS_WAITS     600U
 #define UNAPI_CONNECT_WAITS 900U
@@ -51,6 +53,13 @@ static unsigned char unapi_ready;
 static unsigned char tcp_handle;
 static unsigned char recv_status = GB_NET_RX_IDLE;
 
+/* Host tests replace only the register bridge; the service logic is shared. */
+#ifdef GB_NET_UNAPI_TEST
+static void extbio_call(unsigned char fn, unsigned int bc,
+                        unsigned int de, unsigned int hl);
+static unsigned char unapi_call(unsigned char fn, unsigned int bc,
+                                unsigned int de, unsigned int hl);
+#else
 /* Invoke EXTBIO with the marshalled AF/BC/DE/HL registers. */
 static void gbua_extbio_impl(void) __naked
 {
@@ -135,6 +144,7 @@ static unsigned char unapi_call(unsigned char fn, unsigned int bc,
     gbua_call_impl();
     return gbua_a;
 }
+#endif
 
 static void unapi_wait(void)
 {
