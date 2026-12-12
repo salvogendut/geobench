@@ -26,8 +26,7 @@ Clock — all co-resident under the kernel window manager on a V9938.
 - **Ported so far:** Desktop, File Manager, Notepad, Settings, ICONED, Paint,
   Viewer (with portable `.PIC` files translated while drawing), Shell, XAOS,
   Calculator, Mahjong,
-  Clock, Browser, Telnet, and **all 16 screensavers**. NETTEST and WGET are not
-  built for MSX yet.
+  Clock, Browser, Telnet, NETTEST, WGET, and **all 16 screensavers**.
 - **Assets:** icon sets and backdrop tiles stay in canonical Mode-1 bytes and are
   decoded by either MSX video backend. Portable four-colour pictures use the same
   [GBPC v2 format](PIC_FORMAT.md) on every platform. Screen 7 additionally accepts
@@ -194,6 +193,23 @@ plain HTTP only. Its bounded HTML subset includes simple tables: up to three
 cells are shown across a centered row, wider source rows reflow, and linked cell
 images remain clickable. It does not implement CSS table layout or spanning
 cells.
+
+`GBENCH/NETTEST.APP` exercises the same `gb_net_*` service used by Browser,
+Telnet and WGET: TCP/IP UNAPI discovery, DNS, a connection to `example.com:80`, and an
+HTTP response. It is a socket diagnostic, not a Wi-Fi configuration tool.
+The service remains app-linked: each app has its own UNAPI handle, while its
+calls use the shared `#2200` transfer buffer only on the root desktop task.
+Preemptible compute workers cannot call UNAPI or use that buffer. Normal window
+close paths in Browser and Telnet close their handles before the app page is
+released. `make test-msx-net` exercises the service's register-level contract
+without needing a network adapter; live networking still needs openMSXnet or
+an MSX TCP/IP UNAPI device.
+
+In 1983 with its UNAPI bridge, Browser rendered `http://example.com/`, Telnet
+connected to `aardwolf.org:4000` and displayed its welcome screen, and WGET
+saved the 577-byte `example.com` page as `INDEX.HTM`. WGET accepts plain HTTP
+and writes to the selected drive's root. These emulator checks do not replace
+testing Browser, Telnet and WGET on a physical MSX adapter.
 
 When Browser starts under Screen 7, it reads the live BIOS `SCRMOD` work-area
 byte and tries to reserve a second app-pool page in addition to its normal

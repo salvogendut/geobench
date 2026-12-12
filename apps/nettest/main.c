@@ -1158,7 +1158,11 @@ static void reset_test(void)
     wifi_retried = 0;
 #endif
     log_line(0, "NETTEST: example.com:80");
+#ifdef GB_MSX2
+    log_line(1, "Backend: TCP/IP UNAPI");
+#else
     log_line(1, "Backend is selected by the kernel");
+#endif
     log_line(2, "Starting...");
     step = STEP_INIT;
 }

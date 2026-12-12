@@ -396,6 +396,7 @@ titlebar-editor:
 check:
 	git diff --check
 	$(MAKE) test-pcw-net
+	$(MAKE) test-msx-net
 	python3 tools/gen_pic_luts.py --check
 	python3 tools/test_picconv.py
 	python3 tools/png2mahjong.py --check assets/katakana.png assets/hiragana.png apps/mahjong/kana.h
@@ -413,6 +414,14 @@ check:
 	lib/gb/run_tests.sh
 
 test: check
+
+.PHONY: test-msx-net
+build/msx/test_gbnet: tools/test_msx_gbnet.c lib/gb/gbnet_unapi_stub.c lib/gb/gb.h
+	mkdir -p build/msx
+	cc -std=c99 -Wall -Wextra -Werror -I lib/gb tools/test_msx_gbnet.c -o $@
+
+test-msx-net: build/msx/test_gbnet
+	build/msx/test_gbnet
 
 .PHONY: test-pcw-net
 build/pcw/test_net: tools/test_pcw_net.c lib/gb/gbnet_pcw.h lib/gb/gbperrynet.h lib/gb/gb.h

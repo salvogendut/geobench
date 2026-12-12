@@ -177,9 +177,22 @@ small stack only if a future adapter exposes raw packets instead of sockets.
 - MSX remains app-linked to TCP/IP UNAPI. Each app bank keeps its own UNAPI
   handle and the UNAPI implementation owns the sockets; moving handles into
   GEOBENCH's resident kernel would add indirection without a current client
-  requirement. Before considering that change, test two network apps active
-  under preemption and audit the shared `#2200` bounce buffer and cleanup on
-  abnormal app exit. No MSX wire or kernel code changed in this step.
+  requirement. Browser, Telnet, NETTEST and WGET consume the same `gb_net_*`
+  contract. A host test covers direct and mapped UNAPI discovery, DNS, bounded
+  send/receive, and receive status. Network calls run on the root desktop task;
+  preemptible workers cannot touch the shared `#2200` bounce buffer. Browser
+  and Telnet close sockets on their normal window-close paths. Two simultaneous
+  network apps and abnormal app exit still need emulator or board tests before
+  considering resident socket ownership. A physical MSX with an existing
+  TCP/IP UNAPI installation completed NETTEST: init, DNS, connect, send and
+  a 128-byte `HTTP/1.1 200 OK` response, ending in PASS. The adapter and UNAPI
+  implementation were not identified. In 1983 with its UNAPI bridge, Browser
+  rendered `example.com`, Telnet connected to `aardwolf.org:4000` and displayed
+  its welcome screen, and WGET wrote a 577-byte `INDEX.HTM` from
+  `http://example.com:80/`. WGET's first MSX build rejected a valid URL because
+  SDCC lost the URL pointer in its host and path copy loops; the MSX-only
+  scan-then-copy parser passed a repeat download. Browser, Telnet and WGET
+  still need a physical MSX check. No MSX wire or kernel code changed.
 
 ## Detailed Steps
 
