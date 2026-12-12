@@ -11,7 +11,6 @@
 
 #define EXTBIO_ARG          ((volatile unsigned char *)0xF847)
 #define GBNET_BUF           ((volatile unsigned char *)0x2200)
-#define GBNET_MAXIO         1024U
 #define UNAPI_SEND_CHUNK    512U
 #define UNAPI_DNS_WAITS     600U
 #define UNAPI_CONNECT_WAITS 900U
@@ -236,7 +235,7 @@ fail:
 unsigned char gb_net_send(const unsigned char *buf, unsigned int len)
 {
     unsigned int done = 0;
-    if (!tcp_handle || len > GBNET_MAXIO) return 0;
+    if (!tcp_handle || len > GB_NET_MAXIO) return 0;
     while (done < len) {
         unsigned int i, chunk = len - done;
         unsigned int waits = UNAPI_BUFFER_WAITS;
@@ -259,7 +258,7 @@ unsigned int gb_net_recv(unsigned char *buf, unsigned int maxlen)
     unsigned int i, n;
     unsigned char err, state;
     if (!tcp_handle) { recv_status = GB_NET_RX_CLOSED; return 0; }
-    if (maxlen > GBNET_MAXIO) maxlen = GBNET_MAXIO;
+    if (maxlen > GB_NET_MAXIO) maxlen = GB_NET_MAXIO;
     if (!maxlen) { recv_status = GB_NET_RX_IDLE; return 0; }
 
     err = unapi_call(TCPIP_TCP_RCV, (unsigned int)tcp_handle << 8,

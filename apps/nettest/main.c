@@ -13,6 +13,10 @@
 #ifdef GB_PCW
 #include "gbperrynet.h"
 #endif
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+#include "gbpicotron.h"
+#define CPC_PERRYNET (*(volatile unsigned char *)0x133D)
+#endif
 
 #define DEF_X    8
 #define DEF_Y    18
@@ -34,11 +38,16 @@
 #define STEP_NTP_RECV 10
 #define STEP_DONE    11
 #define STEP_FAIL    12
+#define STEP_WIFI    13
 
 static char lines[NLINES][LINELEN];
 static unsigned char step, wait, opened, drawn;
 static unsigned char ip[4];
 static unsigned char rxbuf[128];
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+static unsigned char wifi_retried;
+static unsigned int wifi_start, wifi_last;
+#endif
 
 static const char host[] = "example.com";
 #ifdef GB_PCW
@@ -199,7 +208,9 @@ static void log_time(unsigned char n, unsigned char h, unsigned char m, unsigned
 #define PN_OP_TCP_OPEN     0x30
 #define PN_OP_TCP_CLOSE    0x31
 #define PN_OP_TCP_SEND     0x32
+#define PN_OP_TCP_RECV     0x35
 #define PN_OP_UART_SET     0x51
+#define PN_OP_PING         0x70
 #define PN_OP_UDP_OPEN     0x40
 #define PN_OP_UDP_CLOSE    0x41
 #define PN_OP_UDP_SEND     0x42
@@ -232,6 +243,9 @@ static unsigned char pn_frame[PN_FRAME_MAX];
 static unsigned int pn_in_len;
 static unsigned char pn_in_started, pn_in_esc, pn_in_overflow;
 static unsigned int pn_diag_rx_bytes;
+static unsigned int pn_diag_end_bytes;
+static unsigned char pn_diag_rx_sample[8];
+static unsigned char pn_diag_rx_sample_len;
 static unsigned char pn_diag_bad_frames;
 static unsigned char pn_diag_last_rr0;
 static unsigned char pn_diag_last_op;
@@ -249,6 +263,8 @@ static volatile unsigned char soft_hour, soft_min, soft_sec;
 static void pn_diag_reset(void)
 {
     pn_diag_rx_bytes = 0;
+    pn_diag_end_bytes = 0;
+    pn_diag_rx_sample_len = 0;
     pn_diag_bad_frames = 0;
     pn_diag_last_rr0 = 0;
     pn_diag_last_op = 0xFF;
@@ -268,6 +284,9 @@ static void log_pn_diag(unsigned char n)
     copy(p, " rx=");
     p += 4;
     p = put_dec(p, pn_diag_rx_bytes);
+    copy(p, " end=");
+    p += 5;
+    p = put_dec(p, pn_diag_end_bytes);
     copy(p, " bad=");
     p += 5;
     put_dec(p, pn_diag_bad_frames);
@@ -290,6 +309,39 @@ static void log_pn_probe(unsigned char n, const char *label)
     log_line(n, t);
 }
 
+static void log_pn_sample(unsigned char n, const char *label)
+{
+    char t[LINELEN];
+    char *p = t;
+    unsigned char i = 0;
+    while (label[i]) *p++ = label[i++];
+    *p++ = ':';
+    for (i = 0; i < pn_diag_rx_sample_len; i++) {
+        *p++ = ' ';
+        p = put_hex2(p, pn_diag_rx_sample[i]);
+    }
+    *p = 0;
+    log_line(n, t);
+}
+
+static void log_pn_firmware(const unsigned char *info, unsigned int len)
+{
+    char t[LINELEN];
+    char *p = t;
+    unsigned char i;
+    if (len < 10) { log_line(8, "fw: short HELLO reply"); return; }
+    copy(t, "fw "); p += 3;
+    p = put_dec(p, info[0]); *p++ = '.';
+    p = put_dec(p, info[1]); *p++ = ' ';
+    for (i = 10; i < len && info[i] && p < t + LINELEN - 1; i++) {
+        if (info[i] >= 32 && info[i] <= 126) *p++ = (char)info[i];
+    }
+    *p = 0;
+    log_line(8, t);
+    log_count(10, "fw max payload ",
+              (unsigned int)info[2] | ((unsigned int)info[3] << 8));
+}
+
 static void log_pn_last(unsigned char n)
 {
     char t[LINELEN];
@@ -302,7 +354,10 @@ static void log_pn_last(unsigned char n)
     p = put_hex2(p, pn_diag_last_seq);
     copy(p, " st=");
     p += 4;
-    put_hex2(p, pn_diag_last_status);
+    p = put_hex2(p, pn_diag_last_status);
+    copy(p, " in=");
+    p += 4;
+    put_dec(p, pn_in_len);
     log_line(n, t);
 }
 
@@ -336,6 +391,7 @@ static void log_pn_ack_fail(const char *stage)
     log_line(3, t);
     log_pn_diag(4);
     log_pn_last(5);
+    log_pn_sample(9, "rx bytes");
 }
 
 static void soft_poke(void) __naked
@@ -468,7 +524,10 @@ static unsigned int serial_recv(unsigned char *buf, unsigned int max)
         if (!(ser_io & 0x01)) break;
         ser_in_data();
         buf[n++] = ser_io;
+        if (pn_diag_rx_sample_len < sizeof(pn_diag_rx_sample))
+            pn_diag_rx_sample[pn_diag_rx_sample_len++] = ser_io;
         pn_diag_rx_bytes++;
+        if (ser_io == PN_END) pn_diag_end_bytes++;
     }
     return n;
 }
@@ -730,7 +789,11 @@ static unsigned char nt_init(const unsigned char *cfg)
 {
     unsigned char seq;
     unsigned int out_len;
-    unsigned char out[24];
+    unsigned char out[32];
+    unsigned char profile;
+#ifdef GB_PCW_NETTEST_PING_DIAG
+    unsigned char ping[28], i, ping_ok;
+#endif
     unsigned char tries, wifi_status = 0xFF, wifi_connected = 0;
     (void)cfg;
     pn_diag_reset();
@@ -738,6 +801,7 @@ static unsigned char nt_init(const unsigned char *cfg)
     serial_hw_init();
     serial_probe_rx(60000);
     log_pn_probe(7, "idle");
+    log_pn_sample(8, "idle bytes");
     if (!serial_present()) {
         log_line(3, "serial: not present");
         log_pn_diag(4);
@@ -759,10 +823,48 @@ static unsigned char nt_init(const unsigned char *cfg)
     log_line(3, "HELLO...");
     seq = pn_tx(PN_OP_HELLO, 0, 0, 0);
     if (!seq) { log_line(3, "init HELLO: tx fail"); log_pn_diag(4); return 0; }
-    if (!pn_wait_ack(seq, out, &out_len, 60000)) { log_pn_ack_fail("HELLO"); return 0; }
+    if (!pn_wait_ack(seq, out, &out_len, 60000)) {
+        log_pn_ack_fail("HELLO");
+        return 0;
+    }
     log_line(3, "HELLO ok");
-    if (!pn_uart_set(gb_perrynet_profile())) { log_pn_ack_fail("UART"); return 0; }
+    log_pn_firmware(out, out_len);
+    profile = gb_perrynet_profile();
+    log_line(7, profile == GB_PERRYNET_PROFILE_9600 ? "baud 9600" :
+                profile == GB_PERRYNET_PROFILE_41667 ? "baud 41667" : "baud 17857");
+    if (profile != GB_PERRYNET_PROFILE_9600 && !pn_uart_set(profile)) {
+        log_pn_ack_fail("UART");
+        return 0;
+    }
+#ifdef GB_PCW_NETTEST_PING_DIAG
+    for (i = 0; i < sizeof(ping); i++) ping[i] = (unsigned char)(i ^ 0xA5);
     pn_diag_reset();
+    log_line(4, "PING28...");
+    out_len = sizeof(out);
+    seq = pn_tx(PN_OP_PING, 0, ping, sizeof(ping));
+    ping_ok = 1;
+    if (!seq) {
+        log_line(3, "init PING28: tx fail"); log_pn_diag(4);
+        ping_ok = 0;
+    } else if (!pn_wait_ack(seq, out, &out_len, 60000)) {
+        log_pn_ack_fail("PING28");
+        ping_ok = 0;
+    } else if (out_len != sizeof(ping)) {
+        log_line(3, "init PING28: short reply");
+        ping_ok = 0;
+    } else {
+        for (i = 0; i < sizeof(ping); i++) {
+            if (out[i] != ping[i]) {
+                log_line(3, "init PING28: wrong data");
+                ping_ok = 0;
+                break;
+            }
+        }
+    }
+    log_line(6, ping_ok ? "PING28 ok" : "PING28 failed; continuing");
+    if (!ping_ok) serial_drain();
+    pn_diag_reset();
+#endif
     log_line(4, "WIFI_STATUS...");
     out_len = sizeof(out);
     seq = pn_tx(PN_OP_WIFI_STATUS, 0, 0, 0);
@@ -845,7 +947,7 @@ static unsigned char nt_connect(const unsigned char *addr, unsigned int port)
     for (len = 0; len < host_len; len++) payload[1 + len] = (unsigned char)hostbuf[len];
     payload[1 + host_len] = (unsigned char)(port & 0xFF);
     payload[2 + host_len] = (unsigned char)(port >> 8);
-    payload[3 + host_len] = 1;
+    payload[3 + host_len] = 3;                 /* TCP_NODELAY + host-pulled RX */
     len = sizeof(out);
     seq = pn_tx(PN_OP_TCP_OPEN, 0, payload, (unsigned int)(4 + host_len));
     if (!seq || !pn_wait_ack(seq, out, &len, 60000) || len < 1) return 0;
@@ -872,15 +974,16 @@ static unsigned char nt_send(const unsigned char *buf, unsigned int len)
 
 static unsigned int nt_recv(unsigned char *buf, unsigned int max)
 {
-    unsigned char op, seq, channel;
+    unsigned char req[2], seq;
     unsigned int len;
-    unsigned int n = pn_take_data(buf, max);
-    if (n) return n;
-    if (pn_read_frame(&op, &seq, &channel, &len, 3500)) {
-        (void)seq;
-        pn_handle_async(op, channel, len);
-    }
-    return pn_take_data(buf, max);
+    if (!pn_channel || !pn_conn || !max) return 0;
+    if (max > PN_MAX_PAYLOAD - 1) max = PN_MAX_PAYLOAD - 1;
+    req[0] = (unsigned char)(max & 0xFF);
+    req[1] = (unsigned char)(max >> 8);
+    len = max;
+    seq = pn_tx(PN_OP_TCP_RECV, pn_channel, req, sizeof(req));
+    if (!seq || !pn_wait_ack(seq, buf, &len, 60000)) return 0;
+    return len;
 }
 
 static unsigned char nt_connected(void)
@@ -987,6 +1090,34 @@ static unsigned char nt_connected(void) { return gb_net_connected(); }
 static void nt_close(void) { gb_net_close(); }
 #endif
 
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+static unsigned int wifi_ticks(void) __naked
+{
+    __asm
+        call 0xbd0d
+        ex de,hl
+        ret
+    __endasm;
+}
+
+static unsigned char wifi_query(unsigned char op)
+{
+    return gb_net_device(op,0);
+}
+
+static const char *wifi_failure(unsigned char status)
+{
+    switch (status) {
+    case PT_NO_BOARD: return "FAIL: PicoTron absent";
+    case PT_NO_AP: return "FAIL: Wi-Fi AP not found";
+    case PT_AUTH_FAILED: return "FAIL: Wi-Fi auth";
+    case PT_NO_SSID: return "FAIL: no saved Wi-Fi";
+    case PT_BUSY: return "FAIL: Wi-Fi busy";
+    default: return "FAIL: Wi-Fi status";
+    }
+}
+#endif
+
 static void log_rx(unsigned int n)
 {
     char t[LINELEN];
@@ -1023,6 +1154,9 @@ static void reset_test(void)
     for (i = 0; i < NLINES; i++) lines[i][0] = 0;
     opened = 0;
     wait = 0;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    wifi_retried = 0;
+#endif
     log_line(0, "NETTEST: example.com:80");
     log_line(1, "Backend is selected by the kernel");
     log_line(2, "Starting...");
@@ -1045,11 +1179,43 @@ static void draw(void)
 static void tick(void)
 {
     unsigned int n;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    unsigned char status;
+#endif
     if (step == STEP_INIT) {
         log_line(2, "init...");
-        if (!nt_init(netcfg)) { fail("FAIL: net init"); return; }
+        if (!nt_init(netcfg)) {
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+            if (CPC_PERRYNET && !wifi_retried) {
+                wifi_retried = 1;
+                status = wifi_query(PT_WIFI_REJOIN);
+                if (status == PT_JOINING) {
+                    log_line(2, "Joining Wi-Fi...");
+                    wifi_last = wifi_start = wifi_ticks();
+                    step = STEP_WIFI;
+                    return;
+                }
+                if (status == PT_ONLINE) return; /* retry INIT next frame */
+                fail(wifi_failure(status));
+                return;
+            }
+#endif
+            fail("FAIL: net init"); return;
+        }
         log_line(2, "init ok");
         step = STEP_DNS;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    } else if (step == STEP_WIFI) {
+        n = wifi_ticks();
+        if ((unsigned int)(n - wifi_start) >= 10500U) {
+            fail("FAIL: Wi-Fi join timeout"); return;
+        }
+        if ((unsigned int)(n - wifi_last) < 300U) return;
+        wifi_last = n;
+        status = wifi_query(PT_WIFI_STATUS);
+        if (status == PT_ONLINE) step = STEP_INIT;
+        else if (status != PT_JOINING) fail(wifi_failure(status));
+#endif
     } else if (step == STEP_DNS) {
         log_line(3, "dns example.com...");
         if (!nt_resolve(host, ip)) { fail("FAIL: DNS"); return; }

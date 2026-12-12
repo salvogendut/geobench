@@ -395,6 +395,7 @@ titlebar-editor:
 
 check:
 	git diff --check
+	$(MAKE) test-pcw-net
 	python3 tools/gen_pic_luts.py --check
 	python3 tools/test_picconv.py
 	python3 tools/png2mahjong.py --check assets/katakana.png assets/hiragana.png apps/mahjong/kana.h
@@ -413,17 +414,48 @@ check:
 
 test: check
 
+.PHONY: test-pcw-net
+build/pcw/test_net: tools/test_pcw_net.c lib/gb/gbnet_pcw.h lib/gb/gbperrynet.h lib/gb/gb.h
+	mkdir -p build/pcw
+	cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I lib/gb tools/test_pcw_net.c -o $@
+
+test-pcw-net: build/pcw/test_net
+	build/pcw/test_net
+
+.PHONY: test-pcw-net-cfg
+test-pcw-net-cfg:
+	python3 tools/test_pcw_perrynet_cfg.py
+
 PICOTRON_DIR ?= ../picotron232w
 CPC1984_DIR ?= ../1984
 PN_FW = $(PICOTRON_DIR)/firmware/pico-w
-.PHONY: test-cpc-perrynet test-cpc-albireo
+.PHONY: test-cpc-perrynet test-cpc-albireo test-cpc-net-owner
 test-cpc-albireo:
 	CC="$(CC)" RASM="$(RASM)" CPC1984_DIR="$(CPC1984_DIR)" bash tools/test_cpc_albireo.sh
+
+test-cpc-net-owner:
+	mkdir -p build/net-owner
+	tools/build_netmod.sh build/net-owner/GBNET.RAW
+	tools/build_m4netmod.sh build/net-owner/GBNETM4.RAW m4
+	$(CC) -std=c99 -O2 -Wall -Wextra -I$(CPC1984_DIR)/src -Ikernel/kc \
+	    tools/test_cpc_net_owner.c $(CPC1984_DIR)/src/z80.c -o build/net-owner/check
+	$(CC) -std=c99 -O2 -Wall -Wextra -I$(CPC1984_DIR)/src \
+	    tools/test_cpc_m4_owner.c $(CPC1984_DIR)/src/z80.c -o build/net-owner/check_m4
+	build/net-owner/check build/net-owner/GBNET.RAW
+	build/net-owner/check_m4 build/net-owner/GBNETM4.RAW
 
 # Optional hardware-protocol integration test; PICO_SDK_PATH supplies lwIP headers.
 test-cpc-perrynet:
 	APPDEFS=-DGB_CPC_NET tools/build_cfgmod.sh build/perrynet-test/GBCFG.MOD
 	tools/build_m4netmod.sh build/perrynet-test/GBNETPN.MOD pn
+	APP_ICON=apps/telnet/icon.asm GBLIB_SRC=build/GBLIBTELNET.s DATA_LOC=0x74F0 \
+	    GBWIN=0 NET=1 APPDEFS=-DGB_NET_SESSION \
+	    APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" \
+	    tools/build_capp.sh apps/telnet build/perrynet-test/TELNET.APP
+	DATA_LOC=0x7000 NET=1 tools/build_capp.sh apps/nettest build/perrynet-test/NETTEST.APP
+	APP_ICON=apps/browser/icon.asm GBWIN=0 GBLIB_SRC=lib/gb/gblib_browser.s \
+	    APP_CFLAGS="--max-allocs-per-node 100000" DATA_LOC=0x7E00 NET=1 \
+	    tools/build_capp.sh apps/browser build/perrynet-test/BROWSER.APP
 	$(CC) -std=c11 -O2 -Ilib/gb -I$(CPC1984_DIR)/src -I$(PN_FW)/tests/net_stubs \
 	    -I$(PN_FW)/src -I$(PICO_SDK_PATH)/lib/lwip/src/include \
 	    tools/test_cpc_perrynet.c $(CPC1984_DIR)/src/z80.c \
@@ -431,4 +463,6 @@ test-cpc-perrynet:
 	    $(PN_FW)/tests/net_harness.c -o build/perrynet-test/check
 	build/perrynet-test/check build/perrynet-test/GBCFG.MOD build/perrynet-test/GBNETPN.MOD \
 	    QA/CPC/CARD/GBALB.BIN QA/CPC/CARD/GBM4.BIN QA/CPC/CARD/GBENCH/SETTINGS.APP \
-	    QA/CPC/CARD/GBENCH/TELNET.APP
+	    build/perrynet-test/TELNET.APP build/telnet/app.map build/telnet/main.sym \
+	    build/perrynet-test/NETTEST.APP build/perrynet-test/BROWSER.APP \
+	    build/browser/app.map build/browser/main.sym

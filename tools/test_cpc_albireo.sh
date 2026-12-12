@@ -14,5 +14,5 @@ cd "$work"
 "${CC:-cc}" -std=gnu11 -O2 -I"$emu/src" -I"$emu/web/compat" \
     "$root/tools/test_cpc_albireo.c" "$emu/src/"{z80,ch376,fat}.c -o check
 # Mount a private copy: the emulated controller opens images read/write.
-cp "$root/QA/CPC/GEOBENCH.IMG" card.img
+cp "${CPC_CARD_IMAGE:-$root/QA/CPC/GEOBENCH.IMG}" card.img
 ./check build/GBKERN.RAW rasmoutput.sym card.img "$root/QA/CPC/CARD/GBENCH/SETTINGS.APP"

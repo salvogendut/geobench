@@ -156,7 +156,7 @@ for png in assets/backdrops/*.png; do
     [ -e "build/$name.BDP" ] || python3 tools/png2backdrop.py "$png" "build/$name.BDP"
 done
 python3 tools/png2mahjong.py assets/katakana.png assets/hiragana.png apps/mahjong/kana.h
-APP_ICON=apps/telnet/icon.asm GBLIB_SRC="$TELNET_GBLIB" DATA_LOC=0x75C0 GBWIN=0 NET=1 APPDEFS="-DGB_NET_SESSION" APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" tools/build_capp.sh apps/telnet build/TELNET.RAW
+APP_ICON=apps/telnet/icon.asm GBLIB_SRC="$TELNET_GBLIB" DATA_LOC=0x74F0 GBWIN=0 NET=1 APPDEFS="-DGB_NET_SESSION" APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" tools/build_capp.sh apps/telnet build/TELNET.RAW
 DATA_LOC=0x7000 NET=1 tools/build_capp.sh apps/nettest build/NETTEST.RAW # NETTEST (#261): card-side DNS/TCP/HTTP diagnostic for the active network backend
 APP_ICON=apps/formref/icon.asm APP_ICON16=apps/formref/icon16.asm DATA_LOC=0x6200 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 tools/build_capp.sh apps/formref build/FORMREF.RAW # FORMREF (#420/#424/#426/#428): compact action diagnostic + dual embedded APP icon reference
 DATA_LOC=0x6200 BUTTON=1 SOUND=1 tools/build_capp.sh apps/sndtest build/SNDTEST.RAW # SNDTEST (#452): app-linked PSG/beeper diagnostic; zero resident kernel bytes

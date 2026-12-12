@@ -743,7 +743,7 @@ static void perrynet_baud_value(char *dst)
     unsigned char i;
     cfg_get("PERRYNET_BAUD=", dst);
     if (dst[0] != '-') return;
-    for (i = 0; perrynet_baud_lbl[1][i]; i++) dst[i] = perrynet_baud_lbl[1][i];
+    for (i = 0; perrynet_baud_lbl[0][i]; i++) dst[i] = perrynet_baud_lbl[0][i];
     dst[i] = 0;
 }
 

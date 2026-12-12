@@ -23,7 +23,7 @@ mkdir -p "$(dirname "$OUT")"
 . tools/build_cache.sh
 
 deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" \
-      "$KC/gbnet_mod.c" "$KC/w5100.c" "$KC/w5100.h" "$KC/net.c" "$KC/net.h" \
+      "$KC/gbnet_mod.c" "$KC/gbnet_owner.h" "$KC/w5100.c" "$KC/w5100.h" "$KC/net.c" "$KC/net.h" \
       "$KC/gbnet_init.c" "$KC/netinit.h" "$KC/udp.c" "$KC/udp.h" \
       "$KC/dns.c" "$KC/dns.h")
 stamp="$OUT.stamp"
@@ -45,7 +45,7 @@ fi
 "$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -c "$KC/udp.c"        -o "$work/udp.rel"
 "$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -c "$KC/dns.c"        -o "$work/dns.rel"
 # code at #6000 (the module load address); data above it, all below the kernel (#8000).
-"$SDCC" -mz80 --no-std-crt0 --code-loc 0x6000 --data-loc 0x7400 \
+"$SDCC" -mz80 --no-std-crt0 --code-loc 0x6000 --data-loc 0x7500 \
     "$work/crt0.rel" "$work/gbnet_mod.rel" "$work/w5100.rel" "$work/net.rel" \
     "$work/gbnet_init.rel" "$work/udp.rel" "$work/dns.rel" -o "$work/mod.ihx"
 
@@ -60,7 +60,7 @@ LOAD = ('_CODE','_GSINIT','_GSFINAL','_INITIALIZER')
 img = max((area[a][0]+area[a][1]) for a in LOAD if a in area)
 top = max((s+sz) for s,sz in area.values()) if area else 0
 e=[]
-if img > 0x7400: e.append('image ends 0x%04X > data-loc 0x7400'%img)
+if img > 0x7500: e.append('image ends 0x%04X > data-loc 0x7500'%img)
 if top > 0x8000: e.append('data/bss ends 0x%04X > 0x8000'%top)
 if e: sys.stderr.write('FIT ERROR (GBNET): '+'; '.join(e)+'\n'); sys.exit(1)
 PY

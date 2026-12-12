@@ -7,9 +7,11 @@ static unsigned char last_recv_status = NET_RX_IDLE;
  * Helpers
  * -------------------------------------------------------------------------*/
 
-static void wait_cmd_done(void) {
+static unsigned char wait_cmd_done(void) {
+    unsigned int polls = 2048;
     while (w5100_read_reg(S0_CR))
-        ;
+        if (!--polls) return 0;
+    return 1;
 }
 
 /* Read a 16-bit big-endian value from two consecutive W5100S registers. */
@@ -39,7 +41,7 @@ int net_socket_open(void) {
     w5100_write_reg(S0_PORT0 + 1, 0x88);
 
     w5100_write_reg(S0_CR, SCMD_OPEN);
-    wait_cmd_done();
+    if (!wait_cmd_done()) return -1;
 
     return (w5100_read_reg(S0_SR) == SSTAT_INIT) ? 0 : -1;
 }
@@ -50,10 +52,10 @@ int net_listen(unsigned int port) {
     w5100_write_reg(S0_PORT0,     (unsigned char)(port >> 8));
     w5100_write_reg(S0_PORT0 + 1, (unsigned char)(port & 0xFF));
     w5100_write_reg(S0_CR, SCMD_OPEN);
-    wait_cmd_done();
+    if (!wait_cmd_done()) return -1;
     if (w5100_read_reg(S0_SR) != SSTAT_INIT) return -1;
     w5100_write_reg(S0_CR, SCMD_LISTEN);
-    wait_cmd_done();
+    if (!wait_cmd_done()) return -1;
     return (w5100_read_reg(S0_SR) == SSTAT_LISTEN) ? 0 : -1;
 }
 
@@ -70,7 +72,7 @@ int net_connect(const unsigned char *ip, unsigned int port) {
     write16(S0_DPORT0, port);
 
     w5100_write_reg(S0_CR, SCMD_CONNECT);
-    wait_cmd_done();
+    if (!wait_cmd_done()) return -1;
 
     /* Poll for ESTABLISHED with a timeout (~15 seconds at 4 MHz) */
     timeout = 300000UL;
@@ -105,7 +107,7 @@ int net_send(const unsigned char *buf, unsigned int len) {
     /* Advance write pointer and trigger send */
     write16(S0_TX_WR0, wr + len);
     w5100_write_reg(S0_CR, SCMD_SEND);
-    wait_cmd_done();
+    if (!wait_cmd_done()) return -1;
 
     return 0;
 }
@@ -144,7 +146,10 @@ unsigned int net_recv(unsigned char *buf, unsigned int maxlen) {
     /* Advance read pointer and issue RECV */
     write16(S0_RX_RD0, rd + actual);
     w5100_write_reg(S0_CR, SCMD_RECV);
-    wait_cmd_done();
+    if (!wait_cmd_done()) {
+        last_recv_status = NET_RX_ERROR;
+        return 0;
+    }
 
     last_recv_status = NET_RX_DATA;
     return actual;

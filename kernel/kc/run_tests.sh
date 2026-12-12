@@ -11,3 +11,5 @@ tmp="$(mktemp -d)"
 "$tmp/test_kcfg"
 "$CC" -Wall -Wextra -std=c99 -o "$tmp/test_dns" test_dns.c
 "$tmp/test_dns"
+"$CC" -Wall -Wextra -std=c99 -DGBNET_OWNER_HOST_TEST -o "$tmp/test_gbnet_owner" test_gbnet_owner.c
+"$tmp/test_gbnet_owner"

@@ -105,7 +105,7 @@ static void main_menu(const char *status)
     ui_line(2," Board    ",pico_net?"PicoTron/232/W":"Native network adapter");
     if (pico_net) show_wifi();
     else ui_line(3," Network  Net4CPC / M4","");
-    ui_line(4," Bus      auto","");
+    if (pico_net) ui_line(4," Bus      ",*(volatile unsigned char *)0x133F==4?"fast":"safe");
     ui_line(5," Route    ",link_serial?(pico_serial?"PicoTron DB9 RS232":"USIFAC II RS232"):
                            (pico_net?"PicoTron Wi-Fi":"Native TCP"));
     ui_line(6,"  C  ",link_serial?"Open the RS232 terminal":"Connect to a host (Telnet or raw TCP)");
@@ -223,7 +223,7 @@ static void session(void)
         if (active || ++poll_ctr>=POLL_EVERY) {
             poll_ctr=0;
             if (active) --active;
-            if (pump_recv()) active=ACTIVE_HOLD;
+            if (pump_recv_burst()) active=ACTIVE_HOLD;
             if (state!=ST_RUN) { bar_active=0; return; }
         }
         render();

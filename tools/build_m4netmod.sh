@@ -15,27 +15,33 @@ MAKEBIN="$BIN/makebin"
 
 backend="${2:-m4}"
 case "$backend" in m4|pn) ;; *) echo "Unknown CPC network backend: $backend" >&2; exit 2 ;; esac
+if [ "$backend" = pn ]; then
+    cflags=(--max-allocs-per-node 100000)
+else
+    cflags=()
+fi
 src="$KC/gbnet_${backend}_mod.c"
 work="build/${backend}netmod"
 mkdir -p "$work"
 mkdir -p "$(dirname "$OUT")"
 . tools/build_cache.sh
 
-deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" "$src")
+deps=("$0" "tools/build_cache.sh" "$GB/crt0.s" "$src" "$KC/gbnet_owner.h")
 if [ "$backend" = pn ]; then deps+=("$GB/gbpicotron.h"); fi
 stamp="$OUT.stamp"
 cache_key=$(printf '%s\n' \
     "build_netmod.$backend.v2" \
     "SDCC=$SDCC" \
     "SDAS=$SDAS" \
-    "MAKEBIN=$MAKEBIN")
+    "MAKEBIN=$MAKEBIN" \
+    "CFLAGS=${cflags[*]}")
 if ! gb_needs_rebuild "$OUT" "$stamp" "$cache_key" "${deps[@]}"; then
     echo "Up to date $OUT ($(stat -c%s "$OUT") bytes)"
     exit 0
 fi
 
 "$SDAS" -o "$work/crt0.rel" "$GB/crt0.s"
-"$SDCC" -mz80 --fomit-frame-pointer -I "$KC" -I "$GB" -c "$src" -o "$work/driver.rel"
+"$SDCC" -mz80 --fomit-frame-pointer "${cflags[@]}" -I "$KC" -I "$GB" -c "$src" -o "$work/driver.rel"
 "$SDCC" -mz80 --no-std-crt0 --code-loc 0x6000 --data-loc 0x7600 \
     "$work/crt0.rel" "$work/driver.rel" -o "$work/mod.ihx"
 

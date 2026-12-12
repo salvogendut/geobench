@@ -247,9 +247,9 @@ the level of asset reload, storage, and window-manager primitives.
   AMSDOS DATA image built by `tools/mkcpcmedia.py`. The
   normal Main and Companion CF2 images contain no other `.PIC` files.
 
-M4 TCP is intentionally still a paged service: each `gb_net_*` call loads
-`GBNETM4.MOD` through the M4 storage backend before issuing the M4ROM network
-command. Both layers preserve the caller's active screen mode, using the shared
+M4 TCP is still a paged service. The CPC dispatcher keeps the selected network
+module in `PAGE_DATA` across calls and reloads it when another data module has
+replaced it. Both layers preserve the caller's active screen mode, using the shared
 `video_mode_hint` low-RAM byte when an app has taken over the display.
 
 `RUN"GB` runs `GB.BAS`. On card media it loads and calls `M4DETECT.BIN`; M4ROM

@@ -32,7 +32,7 @@ base          0x133C  0x133C  window_frame_pen        -             Edge pen, or
 base          0x133D  0x133F  cpc_perrynet            -             CPC network default, caller and PicoTron runtime state; socket in PAGE_DATA #5FFB..#5FFF
 base          0x1340  0x1347  retired_repaint_handlers -             dead repaint-handler table; scheduler state in preemptive builds
 base          0x1348  0x134F  pic_buffer_state        -             second picture bank, loaded size, banked picture tile edit request, and page shadow
-base          0x1350  0x144B  wm_state                -             WM table, z-order, drag state, app page pool, MW_RECT
+base          0x1350  0x144B  wm_state                -             WM table, z-order, drag state, app page pool (APP_BUSY bits 1/2 own CPC network sockets), MW_RECT
 base          0x144C  0x144F  fs_copy_xfer            -             chunked copy: FS_LOAD_OFS (24-bit) + FS_XFLAGS (chunk-read/append/chunk-save)
 base          0x1450  0x1480  text_copy_scratch       scratch_1450  gb_text string copy
 base          0x1481  0x1484  copy_dir_scratch        scratch_1450  cross-drive copy saved directory

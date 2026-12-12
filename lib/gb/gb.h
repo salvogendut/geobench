@@ -725,19 +725,30 @@ void gb_task_root_init(void);
 /* Shared TCP API (build_capp NET=1). CPC calls the active GBNET/GBNETM4 paged
  * module; MSX discovers and calls a TCP/IP UNAPI implementation. gb_net_init's
  * cfg is 22 bytes for Net4CPC, accepted but ignored by M4 and MSX. */
+#define GB_NET_MAXIO       1024U /* maximum bytes in one send or receive call */
 #define GB_NET_RX_DATA     1  /* receive returned one or more bytes */
 #define GB_NET_RX_IDLE     2  /* connected, but no bytes are currently ready */
 #define GB_NET_RX_CLOSED   3  /* peer/socket closed and no buffered bytes remain */
 #define GB_NET_RX_TIMEOUT  4  /* transport did not answer within its bounded wait */
 #define GB_NET_RX_ERROR    5  /* malformed response or backend I/O failure */
+#define GB_NET_BACKEND_DEFAULT 0
+#define GB_NET_BACKEND_NATIVE  1
+#define GB_NET_BACKEND_PERRYNET 2
+/* CPC route is per app; choose before open. Generic clients reject changes while
+ * a socket is open. Telnet's compact session build closes before switching. */
+unsigned char gb_net_set_backend(unsigned char backend);
+unsigned char gb_net_device(unsigned char op, unsigned int arg); /* optional CPC adapter op 10..12 */
 unsigned char gb_net_init(const unsigned char *cfg22);     /* 1 = chip present + configured */
 unsigned char gb_net_open(void);                           /* 1 = socket opened (TCP) */
 unsigned char gb_net_connect(const unsigned char *ip, unsigned int port);  /* 1 = connected */
-unsigned char gb_net_send(const unsigned char *buf, unsigned int len);     /* 1 = ok */
-unsigned int  gb_net_recv(unsigned char *buf, unsigned int maxlen);        /* bytes received */
+#ifdef GB_PCW
+unsigned char gb_net_connect_host(const char *host, unsigned int port); /* PerryNet resolves during open */
+#endif
+unsigned char gb_net_send(const unsigned char *buf, unsigned int len);     /* 1 = all bytes sent; len > GB_NET_MAXIO fails */
+unsigned int  gb_net_recv(unsigned char *buf, unsigned int maxlen);        /* poll: bytes received, never waits for peer data */
 unsigned char gb_net_recv_status(void);                    /* GB_NET_RX_* from last recv */
 void          gb_net_close(void);
-unsigned int  gb_net_rxavail(void);                        /* bytes waiting in RX */
+unsigned int  gb_net_rxavail(void);                        /* ready bytes; PicoTron reports at least one */
 unsigned char gb_net_connected(void);                      /* 1 = TCP established */
 unsigned char gb_net_resolve(const char *host, unsigned char *ip4);  /* DNS A-lookup; 1 = ok */
 #endif /* GB_H */

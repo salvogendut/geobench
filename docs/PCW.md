@@ -177,12 +177,27 @@ text cell 8 *contiguous* bytes (`cellrow*1024 + col*8`), one `lut4`
 lookup per glyph line. Fullscreen is the viewer-style `WM_FS` borderless
 window — no video-mode switch, so it looks the same on real hardware.
 The PCW Settings app exposes **PerryNet baud** as `9600`, `17857`, or
-`41667`, persisted as `PERRYNET_BAUD=` in `GEOBENCH.CFG`. Existing configs
-without that key behave as `17857`. The two faster choices are sent to
-PerryFi/PerryNet as nominal `19200` and `38400`; the firmware aliases those to
-the PCW's exact `17857` and `41667` baud divisors. TELNET, NETTEST, WGET and
+`41667`, persisted as `PERRYNET_BAUD=` in `GEOBENCH.CFG`. New images and configs
+without that key use `9600` for PerryFi2 compatibility. The two faster choices are sent to
+PerryFi/PerryNet as nominal `19200` and `38400`. On original CPS8256 hardware,
+PerryNet aliases those to the exact `17857` and `41667` baud divisors. On
+PerryFi2, PicoDART rounds the divisors to standard `19200` and `38400`, and
+PerryNet's `perryfi2` target uses those rates directly. TELNET, NETTEST, WGET and
 Browser switch the firmware and CPS8256 divisor before using PerryNet, then
 restore the serial link to `9600` when they finish.
+
+PerryFi2 boards use an ESP-12F and should use PerryNet's `perryfi2` build
+target. It uses the ESP-12F flash profile and holds the board's RTS signal low
+without enabling the unsupported hardware UART flow-control pin mapping. The
+separate `esp01f` target is for ESP-01F modules with internal ESP8285 flash.
+PerryNet 0.4 returns an unsaved high-speed session to `9600` if it receives no
+valid protocol frame within five seconds of switching. Once the new rate is
+confirmed, idle periods do not change the baud; apps restore `9600` on exit.
+
+TELNET, WGET and Browser share an app-linked PerryNet socket transport, not a
+resident network module. Their host-pulled sockets transmit received data only
+while an app polls serial. NETTEST and TIMESYNC keep their separate device
+diagnostic commands. `make test-pcw-net` checks the socket result contract.
 
 `WGET.APP` and `BROWSER.APP` use the same PerryNet host-pulled TCP path. WGET
 downloads a plain `http://` URL to floppy A or B, writing incrementally rather
@@ -213,10 +228,6 @@ it. HTTPS is not supported because the PCW side has no TLS implementation.
 - The direct-`#C000` savers (PYRO, HELIX, STARFLD, …) — they poke the CPC
   framebuffer; each needs a PCW plot path.
 - DISKUTIL (needs a PCW FORMAT TRACK backend).
-- TELNET, WGET and Browser use PerryNet/PerryFi directly for TCP sessions on
-  PCW. They open PerryNet sockets in host-pulled receive mode (`TCP_RECV`) so
-  network data is only transmitted while the app is actively polling serial; a
-  shared direct network-module backend remains a later target.
 
 ## The real uPD765 (rules the emulator does not enforce)
 

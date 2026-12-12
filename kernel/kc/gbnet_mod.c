@@ -12,6 +12,7 @@
 #include "net.h"
 #include "netinit.h"
 #include "dns.h"
+#include "gbnet_owner.h"
 
 /* ---- transfer area (fixed low RAM, always mapped) ---------------------------- */
 #define GBNET_OP   (*(volatile unsigned char *)0x1490)   /* IN:  operation selector */
@@ -35,10 +36,20 @@
 void main(void)
 {
     unsigned char op = GBNET_OP;
+    if (!owner_allows(GBNET_OWNER_NATIVE, op)) {
+        GBNET_RES2 = 0;
+        GBNET_RES = op == OP_RECV ? 5 : 0;
+        return;
+    }
     if (op == OP_INIT) {
-        GBNET_RES = (net_init((const net_config_t *)GBNET_BUF) == 0) ? 1 : 0;
+        if (owner_slot(GBNET_OWNER_NATIVE)) GBNET_RES = 1;
+        else {
+            GBNET_RES = (net_init((const net_config_t *)GBNET_BUF) == 0) ? 1 : 0;
+            if (GBNET_RES) net_close(); /* reclaim socket 0 after an abrupt app exit */
+        }
     } else if (op == OP_OPEN) {
         GBNET_RES = (net_socket_open() == 0) ? 1 : 0;
+        if (GBNET_RES) owner_claim(GBNET_OWNER_NATIVE);
     } else if (op == OP_CONNECT) {
         GBNET_RES = (net_connect(GBNET_IP, GBNET_PORT) == 0) ? 1 : 0;
     } else if (op == OP_SEND) {
@@ -48,6 +59,7 @@ void main(void)
         GBNET_RES = net_recv_status();
     } else if (op == OP_CLOSE) {
         net_close();
+        owner_release(GBNET_OWNER_NATIVE);
         GBNET_RES = 1;
     } else if (op == OP_RXAVAIL) {
         GBNET_RES2 = net_rx_available();

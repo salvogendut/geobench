@@ -140,7 +140,7 @@ static void term_cls(void)
 
 #if TELNET_HAS_FULLSCREEN
 static unsigned char echo_pref, return_pref, del_bs, ascii_mode;
-static unsigned char pico_net, pico_serial=1, baud=2, net_flags;
+static unsigned char pico_net, pico_serial=1, baud=2;
 static volatile unsigned char pal_pen, pal_ink;
 static unsigned char saved_inks[5];
 #define KCFG_INKS ((volatile unsigned char *)0x122c)
@@ -170,16 +170,9 @@ static void set_ink(unsigned char pen, unsigned char ink)
     pal_pen=pen; pal_ink=ink; pal_set_call();
 }
 #define PICO_DEFAULT (*(volatile unsigned char *)0x133D)
-#define NET_OP (*(volatile unsigned char *)0x1490)
-extern unsigned char gb_net(void);
-unsigned char telnet_net(void)
-{
-    NET_OP |= net_flags;
-    return gb_net();
-}
 static void select_backend(unsigned char pico)
 {
-    net_flags=(pico!=PICO_DEFAULT)?128:0;
+    gb_net_set_backend(pico ? GB_NET_BACKEND_PERRYNET : GB_NET_BACKEND_NATIVE);
 }
 #include "pico_vt.h"
 #else
@@ -827,307 +820,10 @@ static void serial_modem_hangup(void)
 
 #ifdef GB_PCW
 /* ---- PerryNet over PCW serial/PerryFi -------------------------------------- */
-#define PN_END             0xC0
-#define PN_ESC             0xDB
-#define PN_ESC_END         0xDC
-#define PN_ESC_ESC         0xDD
-#define PN_VERSION         0x01
-#define PN_MAX_PAYLOAD     96  /* 64-byte RX pulls plus ACK/control headroom */
-#define PN_FRAME_MAX       (6 + PN_MAX_PAYLOAD + 2)
-#define PN_PULL_CHUNK      64
-#define PN_ACK_SPINS       12000
-
-#define PN_OP_TCP_OPEN     0x30
-#define PN_OP_TCP_CLOSE    0x31
-#define PN_OP_TCP_SEND     0x32
-#define PN_OP_TCP_RECV     0x35
-#define PN_OP_UART_SET     0x51
-#define PN_OP_ACK          0x80
-#define PN_OP_EVENT        0x81
-#define PN_OP_TCP_DATA     0x82
-
-#define PN_STATUS_OK       0x00
-#define PN_STATUS_BAD_CHANNEL 0x04
-#define PN_STATUS_IO_ERROR 0x08
-#define PN_EVT_TCP_CLOSED  0x11
-#define PN_EVT_TCP_ERROR   0x12
-
-static unsigned char pn_seq;
-static unsigned char pn_channel;
-static unsigned char pn_conn;
-static unsigned char pn_uart_profile;
-static unsigned char pn_last_status;
-static unsigned char pn_frame[PN_FRAME_MAX];
-static unsigned int pn_in_len;
-static unsigned char pn_in_started, pn_in_esc, pn_in_overflow;
-
-static void pn_put(unsigned char b)
-{
-    serial_send(&b, 1);
-}
-
-static unsigned int pn_crc16(const unsigned char *data, unsigned int len)
-{
-    unsigned int crc = 0xFFFF;
-    unsigned int i;
-    unsigned char bit;
-    for (i = 0; i < len; i++) {
-        crc ^= (unsigned int)data[i] << 8;
-        for (bit = 0; bit < 8; bit++)
-            crc = (crc & 0x8000) ? (unsigned int)((crc << 1) ^ 0x1021)
-                                 : (unsigned int)(crc << 1);
-    }
-    return crc;
-}
-
-static void pn_slip_put(unsigned char b)
-{
-    if (b == PN_END) {
-        pn_put(PN_ESC);
-        pn_put(PN_ESC_END);
-    } else if (b == PN_ESC) {
-        pn_put(PN_ESC);
-        pn_put(PN_ESC_ESC);
-    } else {
-        pn_put(b);
-    }
-}
-
-static unsigned char pn_tx(unsigned char op, unsigned char channel,
-                           const unsigned char *payload, unsigned int len)
-{
-    unsigned int i, crc, pos = 0;
-    unsigned char seq = ++pn_seq;
-    if (len > PN_MAX_PAYLOAD) return 0;
-    pn_frame[pos++] = PN_VERSION;
-    pn_frame[pos++] = op;
-    pn_frame[pos++] = seq;
-    pn_frame[pos++] = channel;
-    pn_frame[pos++] = (unsigned char)(len & 0xFF);
-    pn_frame[pos++] = (unsigned char)(len >> 8);
-    for (i = 0; i < len; i++) pn_frame[pos++] = payload[i];
-    crc = pn_crc16(pn_frame, pos);
-    pn_frame[pos++] = (unsigned char)(crc & 0xFF);
-    pn_frame[pos++] = (unsigned char)(crc >> 8);
-    pn_put(PN_END);
-    for (i = 0; i < pos; i++) pn_slip_put(pn_frame[i]);
-    pn_put(PN_END);
-    return seq;
-}
-
-static unsigned char pn_finish_frame(unsigned char *op, unsigned char *seq,
-                                     unsigned char *channel, unsigned int *len)
-{
-    unsigned int payload_len, total, expected_crc, actual_crc;
-    if (pn_in_overflow || pn_in_len < 8) return 0;
-    if (pn_frame[0] != PN_VERSION) return 0;
-    payload_len = (unsigned int)pn_frame[4] | ((unsigned int)pn_frame[5] << 8);
-    total = 6 + payload_len + 2;
-    if (payload_len > PN_MAX_PAYLOAD || total != pn_in_len) return 0;
-    expected_crc = (unsigned int)pn_frame[total - 2] | ((unsigned int)pn_frame[total - 1] << 8);
-    actual_crc = pn_crc16(pn_frame, (unsigned int)(total - 2));
-    if (expected_crc != actual_crc) return 0;
-    *op = pn_frame[1];
-    *seq = pn_frame[2];
-    *channel = pn_frame[3];
-    *len = payload_len;
-    return 1;
-}
-
-static unsigned char pn_read_frame(unsigned char *op, unsigned char *seq,
-                                   unsigned char *channel, unsigned int *len,
-                                   unsigned int spins)
-{
-    unsigned char b;
-    while (spins--) {
-        if (!serial_recv(&b, 1)) continue;
-        if (b == PN_END) {
-            if (pn_in_started && pn_in_len) {
-                if (pn_finish_frame(op, seq, channel, len)) {
-                    pn_in_len = 0;
-                    pn_in_overflow = 0;
-                    pn_in_esc = 0;
-                    return 1;
-                }
-            }
-            pn_in_started = 1;
-            pn_in_len = 0;
-            pn_in_esc = 0;
-            pn_in_overflow = 0;
-            continue;
-        }
-        if (!pn_in_started) pn_in_started = 1;
-        if (b == PN_ESC) {
-            pn_in_esc = 1;
-            continue;
-        }
-        if (pn_in_esc) {
-            if (b == PN_ESC_END) b = PN_END;
-            else if (b == PN_ESC_ESC) b = PN_ESC;
-            else { pn_in_esc = 0; continue; }
-            pn_in_esc = 0;
-        }
-        if (pn_in_len < PN_FRAME_MAX) pn_frame[pn_in_len++] = b;
-        else pn_in_overflow = 1;
-    }
-    return 0;
-}
-
-static void pn_handle_async(unsigned char op, unsigned char channel, unsigned int len)
-{
-    unsigned char event;
-    if (op == PN_OP_EVENT && len) {
-        event = pn_frame[6];
-        if (channel == pn_channel && (event == PN_EVT_TCP_CLOSED || event == PN_EVT_TCP_ERROR))
-            pn_conn = 0;
-    }
-}
-
-static unsigned char pn_wait_ack(unsigned char want_seq, unsigned char *out,
-                                 unsigned int *out_len, unsigned int spins)
-{
-    unsigned char op, seq, channel, status;
-    unsigned int len, n, i;
-    pn_last_status = 0xFF;
-    while (spins--) {
-        if (!pn_read_frame(&op, &seq, &channel, &len, 1)) continue;
-        if (op == PN_OP_ACK && seq == want_seq) {
-            if (!len) return 0;
-            status = pn_frame[6];
-            pn_last_status = status;
-            if (status != PN_STATUS_OK) return 0;
-            n = (unsigned int)(len - 1);
-            if (out && out_len) {
-                if (n > *out_len) n = *out_len;
-                for (i = 0; i < n; i++) out[i] = pn_frame[7 + i];
-                *out_len = n;
-            }
-            return 1;
-        }
-        if (op == PN_OP_EVENT) pn_handle_async(op, channel, len);
-    }
-    return 0;
-}
-
-static void pn_uart_settle(void) __naked
-{
-__asm
-    ld bc,#0x8000
-1$:
-    dec bc
-    ld a,b
-    or c
-    jr nz,1$
-    ret
-__endasm;
-}
-
-static unsigned char pn_uart_set(unsigned char profile)
-{
-    unsigned char payload[5], seq, divisor;
-    payload[0] = 0x00; payload[1] = 0x4B; divisor = 7;  /* nominal 19200 -> PCW 17857 */
-    if (profile == GB_PERRYNET_PROFILE_9600) {
-        payload[0] = 0x80; payload[1] = 0x25; divisor = 13;
-    } else if (profile == GB_PERRYNET_PROFILE_41667) {
-        payload[1] = 0x96; divisor = 3;                 /* nominal 38400 -> PCW 41667 */
-    }
-    payload[2] = payload[3] = payload[4] = 0; /* no RTS/CTS, do not save */
-    seq = pn_tx(PN_OP_UART_SET, 0, payload, 5);
-    if (!seq || !pn_wait_ack(seq, 0, 0, 60000)) return 0;
-    serial_set_divisor(divisor);
-    pn_uart_settle();
-    pn_in_len = 0;
-    pn_in_started = pn_in_esc = pn_in_overflow = 0;
-    pn_uart_profile = profile;
-    return 1;
-}
-
-static void pn_uart_restore(void)
-{
-    if (pn_uart_profile == GB_PERRYNET_PROFILE_9600) return;
-    if (!pn_uart_set(GB_PERRYNET_PROFILE_9600)) serial_set_divisor(13);
-    pn_uart_profile = GB_PERRYNET_PROFILE_9600;
-}
-
-static unsigned char pn_connect(const char *host, unsigned int port)
-{
-    unsigned char seq;
-    unsigned char payload[64];
-    unsigned char out[8];
-    unsigned int host_len = 0, i, out_len;
-    while (host[host_len]) host_len++;
-    if (!host_len || host_len > 47 || port == 0) return 0;
-    if (!serial_present()) return 0;
-    serial_ctrl(1);
-    pn_seq = 0;
-    pn_channel = 0;
-    pn_conn = 0;
-    pn_last_status = 0xFF;
-    pn_in_len = 0;
-    pn_in_started = pn_in_esc = pn_in_overflow = 0;
-    pn_uart_profile = GB_PERRYNET_PROFILE_9600;
-    if (!pn_uart_set(gb_perrynet_profile())) return 0;
-
-    payload[0] = (unsigned char)host_len;
-    for (i = 0; i < host_len; i++) payload[1 + i] = (unsigned char)host[i];
-    payload[1 + host_len] = (unsigned char)(port & 0xFF);
-    payload[2 + host_len] = (unsigned char)(port >> 8);
-    payload[3 + host_len] = 3; /* TCP_NODELAY + host-pulled RX */
-    out_len = sizeof(out);
-    seq = pn_tx(PN_OP_TCP_OPEN, 0, payload, (unsigned int)(4 + host_len));
-    if (!seq || !pn_wait_ack(seq, out, &out_len, 60000) || out_len < 1) {
-        pn_uart_restore();
-        return 0;
-    }
-    pn_channel = out[0];
-    pn_conn = (unsigned char)(pn_channel != 0);
-    if (!pn_conn) pn_uart_restore();
-    return pn_conn;
-}
-
-static unsigned char pn_send(const unsigned char *buf, unsigned int len)
-{
-    if (!pn_channel || len > PN_MAX_PAYLOAD) return 0;
-    return pn_wait_ack(pn_tx(PN_OP_TCP_SEND, pn_channel, buf, len),
-                       0, 0, 60000);
-}
-
-static unsigned int pn_recv(unsigned char *buf, unsigned int max)
-{
-    unsigned char seq, req[2];
-    unsigned int out_len;
-    if (!pn_channel || !pn_conn) { net_rx_status = GB_NET_RX_CLOSED; return 0; }
-    if (!max) { net_rx_status = GB_NET_RX_IDLE; return 0; }
-    if (max > PN_PULL_CHUNK) max = PN_PULL_CHUNK;
-    req[0] = (unsigned char)(max & 0xFF);
-    req[1] = (unsigned char)(max >> 8);
-    out_len = max;
-    seq = pn_tx(PN_OP_TCP_RECV, pn_channel, req, 2);
-    if (!seq || !pn_wait_ack(seq, buf, &out_len, PN_ACK_SPINS)) {
-        if (pn_last_status == PN_STATUS_BAD_CHANNEL) {
-            pn_conn = 0;
-            net_rx_status = GB_NET_RX_CLOSED;
-        } else if (pn_last_status == 0xFF) {
-            net_rx_status = GB_NET_RX_TIMEOUT;
-        } else {
-            if (pn_last_status == PN_STATUS_IO_ERROR) pn_conn = 0;
-            net_rx_status = GB_NET_RX_ERROR;
-        }
-        return 0;
-    }
-    net_rx_status = out_len ? GB_NET_RX_DATA : GB_NET_RX_IDLE;
-    return out_len;
-}
-
-static void pn_close(void)
-{
-    if (pn_channel)
-        (void)pn_wait_ack(pn_tx(PN_OP_TCP_CLOSE, pn_channel, 0, 0),
-                          0, 0, 8000);
-    pn_channel = 0;
-    pn_conn = 0;
-    pn_uart_restore();
-}
+#define PN_MAX_PAYLOAD 96
+#define PN_HOST_MAX 47
+static void serial_drain(void) { serial_ctrl(1); }
+#include "gbnet_pcw.h"
 #endif
 
 /* ---- transport: GBNET (TCP) or serial; the pumps route through these -------- */
@@ -1141,7 +837,7 @@ static unsigned char net_send(const unsigned char *buf, unsigned int len)
 #if TELNET_HAS_GBNET
     return gb_net_send(buf, len);
 #elif defined(GB_PCW)
-    return pn_send(buf, len);
+    return gb_net_send(buf, len);
 #else
     (void)buf; (void)len;
     return 0;
@@ -1155,7 +851,9 @@ static unsigned int net_recv(unsigned char *buf, unsigned int max)
     net_rx_status = gb_net_recv_status();
     return n;
 #elif defined(GB_PCW)
-    return pn_recv(buf, max);
+    unsigned int n = gb_net_recv(buf, max);
+    net_rx_status = gb_net_recv_status();
+    return n;
 #else
     (void)buf; (void)max;
     return 0;
@@ -1167,7 +865,7 @@ static void net_close(void)
 #if TELNET_HAS_GBNET
     gb_net_close();
 #elif defined(GB_PCW)
-    pn_close();
+    gb_net_close();
 #endif
     net_rx_status = GB_NET_RX_CLOSED;
 }
@@ -1478,7 +1176,9 @@ static const unsigned char netcfg[22] = {
 #define ST_DONE 2          /* server disconnected; grid frozen, reconnect via the menu */
 
 static unsigned char state;
-#ifndef GB_PCW
+#if TELNET_HAS_FULLSCREEN
+static unsigned char rbuf[511];  /* PicoTron RECV payload after its status byte */
+#elif !defined(GB_PCW)
 static unsigned char rbuf[256];
 #endif
 
@@ -1521,8 +1221,7 @@ static unsigned char t_send(const unsigned char *buf, unsigned int len)
 #if TELNET_HAS_FULLSCREEN
 static unsigned char wifi_op(unsigned char op)
 {
-    NET_OP=op;
-    return telnet_net();
+    return gb_net_device(op,baud);
 }
 static unsigned int fw_ticks(void) __naked
 {
@@ -1613,7 +1312,10 @@ static unsigned char do_connect(void)
     gb_curhide();
     gb_textbw(DLG_X + 2, DLG_Y + 18, hostbuf);
     gb_curshow();
-    if (!pn_connect(hostbuf, port)) { err_screen("PerryNet connect failed", hostbuf); return 0; }
+    if (!gb_net_init(0) || !gb_net_open() ||
+        !gb_net_connect_host(hostbuf, port)) {
+        err_screen("PerryNet connect failed", hostbuf); return 0;
+    }
 #endif
     return 1;
 }
@@ -1637,8 +1339,17 @@ static unsigned int pump_recv(void)
 #ifdef GB_PCW
             telnet_byte(pn_frame[i]);                         /* IAC/telnet + ANSI */
 #elif TELNET_HAS_FULLSCREEN
-            if (transport!=TR_NET || raw_tcp) term_write(rbuf[i]);
-            else telnet_byte(rbuf[i]);
+            {
+                unsigned char c=rbuf[i];
+                if (c>=32 && c<127 && a_state==VT_TEXT && !vt_dec[vt_gl] &&
+                    (transport!=TR_NET || raw_tcp || tn_state==0)) {
+                    if (wrap_pending) { cur_col=0; index_line(0); }
+                    grid[cell(cur_row,cur_col)]=c|inverse;
+                    dirty[cur_row]=1;
+                    if (cur_col+1<COLS) ++cur_col; else wrap_pending=autowrap;
+                } else if (transport!=TR_NET || raw_tcp) term_write(c);
+                else telnet_byte(c);
+            }
 #else
             telnet_byte(rbuf[i]);                              /* IAC/telnet + ANSI */
 #endif
@@ -1684,6 +1395,16 @@ static unsigned char pump_recv_burst(void)
         if (!n) break;
         got = 1;
         if (n < sizeof(rbuf)) break;
+    }
+    return got;
+}
+#elif TELNET_HAS_FULLSCREEN
+static unsigned char pump_recv_burst(void)
+{
+    unsigned char got = 0, left = 4;
+    while (left-- && state == ST_RUN) {
+        if (!pump_recv()) break;
+        got = 1;
     }
     return got;
 }
