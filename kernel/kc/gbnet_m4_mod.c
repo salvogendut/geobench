@@ -5,6 +5,7 @@
  * Command IDs and packet shapes are anchored in /var/home/salvogendut/Dev/m4rom:
  * m4cmds.i plus M4ROM.s send_command/send_command2 and sock_info layout.
  */
+#include "gbnet_owner.h"
 
 /* ---- GEOBENCH network transfer area (fixed low RAM) --------------------- */
 #define GBNET_OP   (*(volatile unsigned char *)0x1490)
@@ -17,6 +18,12 @@
 #define GBNET_STATE (*(volatile unsigned char *)0x149D)
 #define GBNET_RX   (*(volatile unsigned int  *)0x149E)
 #define GBNET_BUF  ((unsigned char *)0x2200)
+/* PAGE_DATA below the #6000 module image survives file and module loads. The
+ * 24-bit tag prevents a cold boot's uninitialized RAM looking like a slot. */
+#define M4_TAG0    (*(volatile unsigned char *)0x5FF7)
+#define M4_TAG1    (*(volatile unsigned char *)0x5FF8)
+#define M4_TAG2    (*(volatile unsigned char *)0x5FF9)
+#define M4_SLOT    (*(volatile unsigned char *)0x5FFA)
 
 #define OP_INIT      1
 #define OP_OPEN      2
@@ -417,7 +424,7 @@ static unsigned int net_rxavail_m4(void)
     if (!GBNET_SOCK) return 0;
     m4_enter();
     copy_sock(GBNET_SOCK);
-    n = (GBNET_STATE == M4_STATUS_CLOSED || GBNET_STATE >= 240) ? 0 : GBNET_RX;
+    n = GBNET_STATE >= 240 ? 0 : GBNET_RX;
     m4_finish();
     return n;
 }
@@ -451,14 +458,33 @@ static unsigned char net_resolve_m4(const char *host, unsigned char *ip4)
 void main(void)
 {
     unsigned char op = GBNET_OP;
+    if (M4_TAG0 != 'G' || M4_TAG1 != 'B' || M4_TAG2 != 'N') {
+        M4_TAG0 = 'G'; M4_TAG1 = 'B'; M4_TAG2 = 'N'; M4_SLOT = 0;
+    }
+    GBNET_SOCK = M4_SLOT; /* #149C is shared with file I/O between calls. */
+    if (!owner_slot(GBNET_OWNER_NATIVE) && (op == OP_INIT || op == OP_OPEN) && M4_SLOT) {
+        net_close_m4();
+        M4_SLOT = 0;
+    }
+    if (!owner_allows(GBNET_OWNER_NATIVE, op)) {
+        GBNET_RES2 = 0;
+        GBNET_RES = op == OP_RECV ? NET_RX_ERROR : 0;
+        return;
+    }
     if (op == OP_INIT) {
-        GBNET_SOCK = 0;
-        GBNET_STATE = M4_STATUS_CLOSED;
-        GBNET_RX = 0;
-        last_recv_status = NET_RX_IDLE;
+        if (!owner_slot(GBNET_OWNER_NATIVE)) {
+            GBNET_SOCK = 0;
+            GBNET_STATE = M4_STATUS_CLOSED;
+            GBNET_RX = 0;
+            last_recv_status = NET_RX_IDLE;
+        }
         GBNET_RES = 1;          /* M4 owns TCP/IP configuration. */
     } else if (op == OP_OPEN) {
         GBNET_RES = net_open_m4();
+        if (GBNET_RES) {
+            M4_SLOT = GBNET_SOCK;
+            owner_claim(GBNET_OWNER_NATIVE);
+        }
     } else if (op == OP_CONNECT) {
         GBNET_RES = net_connect_m4(GBNET_IP, GBNET_PORT);
     } else if (op == OP_SEND) {
@@ -468,6 +494,8 @@ void main(void)
         GBNET_RES = last_recv_status;
     } else if (op == OP_CLOSE) {
         net_close_m4();
+        M4_SLOT = 0;
+        owner_release(GBNET_OWNER_NATIVE);
         GBNET_RES = 1;
     } else if (op == OP_RXAVAIL) {
         GBNET_RES2 = net_rxavail_m4();

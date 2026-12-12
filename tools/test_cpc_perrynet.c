@@ -20,13 +20,24 @@ int test_tcp_rx(const u8 *, unsigned);
 
 static u8 mem[65536], wire[1100], latch;
 static unsigned nw, have, selects, absent, sent[40], nsent, cycles;
+static unsigned long long total_cycles, driver_cycles, parser_cycles, render_cycles;
+static unsigned profile_base, parser_a, parser_b, parser_c, parser_d, parser_e, parser_f;
+static unsigned render_a, render_b, render_c, render_d;
 static unsigned last_bus;
 static protocol uart;
-static unsigned db9, refuse_fast, fast_probes, changes, closes;
+static unsigned db9, refuse_fast, fast_probes, changes, closes, socket_closes;
 static unsigned cache_test, loads, fail_load, guest_calls, native_ops;
 static u8 clr_translation=16;
 static u8 session_tx[128];
 static u8 terminal_inks[5];
+static u8 bench_page[24*81+14];
+static unsigned long long bench_start, bench_driver_start, bench_parser_start, bench_render_start;
+static unsigned bench_credit;
+static u8 frame_page[6+12*42+7];
+static u8 iac_stream[307];
+static unsigned iac_credit;
+static unsigned long long iac_start;
+unsigned test_credit(void);
 static u8 telnet_cfg[512];
 static unsigned telnet_cfg_len, telnet_cfg_bad;
 static unsigned capture, tx_size, screen_mode;
@@ -51,6 +62,13 @@ static void check_cell(unsigned row,unsigned col,u8 ch,int reverse)
         }
     }
 }
+static int cell_matches(unsigned row,unsigned col,u8 ch)
+{
+    unsigned base=0xc000+row*80+col;
+    for(unsigned i=0;i<8;i++)
+        if(mem[base+0x800*i]!=fs_charset[(ch-32)*8+i]) return 0;
+    return 1;
+}
 static void check_pace(void)
 {
     if (last_bus) assert(cycles-last_bus>=(mem[0x133f]==4?160u:800u));
@@ -62,9 +80,55 @@ static unsigned testing_settings, proc, network_y, network_x, choice, saves, pop
 static char disk_cfg[513];
 static const char *displayed;
 static unsigned terminal, ticks, wifi_join_polls, join_after;
+static unsigned testing_nettest, nt_ticks, nt_init_calls, nt_rejoin_calls, nt_status_calls, nt_dns_calls;
+static unsigned nt_fail_first, nt_status_mode;
+static u8 nt_rejoin_result;
+static char nt_last_fail[64];
 static u8 terminal_key(void);
 static u8 app_page[0x4000], driver_page[0x4000];
 static u8 call(u8 cmd);
+
+static unsigned symbol_offset(const char *file, const char *target, int local)
+{
+    FILE *f=fopen(file,"r");
+    char line[256], name[128], flags[16];
+    unsigned area, addr;
+    assert(f);
+    while(fgets(line,sizeof line,f)) {
+        int found=local ? sscanf(line," %u %127s %x %15s",&area,name,&addr,flags)==4 && area==(unsigned)(local-1)
+                        : sscanf(line," %x %127s",&addr,name)==2;
+        if(found && !strcmp(name,target)) { fclose(f); return addr; }
+    }
+    fclose(f);
+    fprintf(stderr,"missing %s in %s\n",target,file);
+    abort();
+}
+
+static void profile_init(const char *map, const char *sym)
+{
+    profile_base=symbol_offset(map,"_main",0)-symbol_offset(sym,"_main",1);
+#define P(name) (profile_base+symbol_offset(sym,"_" name,1))
+    parser_a=P("vt_reset"); parser_b=P("draw_cpc_row");
+    parser_c=P("tn_option"); parser_d=P("split_target");
+    parser_e=P("pump_recv"); parser_f=P("send_key");
+    render_a=P("draw_cpc_row"); render_b=P("scr_set_mode");
+    render_c=P("m2_clear"); render_d=P("ser_in_data");
+#undef P
+    assert(parser_a<parser_b && parser_c<parser_d && parser_e<parser_f &&
+           render_a<render_b && render_c<render_d);
+}
+
+static void report_bench(const char *name, unsigned bytes)
+{
+    unsigned long long total=total_cycles-bench_start;
+    unsigned long long driver=driver_cycles-bench_driver_start;
+    unsigned long long parser=parser_cycles-bench_parser_start;
+    unsigned long long render=render_cycles-bench_render_start;
+    assert(driver+parser+render<=total);
+    printf("Telnet %s: %u bytes, %.1f ms, %.0f bytes/s; cycles total %llu, driver %llu, parser %llu, renderer %llu, other %llu\n",
+           name,bytes,total/4000.0,bytes*4000000.0/total,
+           total,driver,parser,render,total-driver-parser-render);
+}
 int g_debug_enabled, cpc_frame_count; /* 1984's optional interrupt tracer */
 static u8 rd(void *ctx, u16 a) { (void)ctx; return mem[a]; }
 static void wr(void *ctx,u16 a,u8 v) { (void)ctx; mem[a]=v; }
@@ -87,7 +151,13 @@ static u8 in(void *ctx,u16 a)
         else if (!have) have=test_read(&latch,1);
         return have?255:1;
     }
-    assert(have); have=0; return latch;
+    if (!have) {
+        test_poll(0);
+        if (take<injected) { latch=inject[take++]; have=1; }
+        else have=test_read(&latch,1);
+    }
+    if (!have) return 0; /* empty data port in a fast burst */
+    have=0; return latch;
 }
 
 static void out(void *ctx,u16 a,u8 v)
@@ -125,6 +195,7 @@ static void out(void *ctx,u16 a,u8 v)
             assert(wire[17]==mem[0x1498] && wire[18]==mem[0x1499] && wire[19]==3);
             test_connect();
         }
+        if (wire[1]==0x31) socket_closes++;
         if (wire[1]==0x20) {
             assert(!memcmp(wire+6,"bbs.test",8));
             /* Matching seq/channel but invalid CRC. It must not hide the
@@ -241,6 +312,37 @@ static void terminal_service(Z80 *cpu)
     cpu->pc=mem[cpu->sp]+256u*mem[cpu->sp+1]; cpu->sp+=2;
 }
 
+static void nettest_service(Z80 *cpu)
+{
+    switch(cpu->pc) {
+    case 0x80b1:
+        memcpy(mem+0x1448,mem+cpu->hl,4);
+        proc=mem[cpu->hl+6]+256u*mem[cpu->hl+7];
+        break;
+    case 0x80bd: {
+        u8 op=mem[0x1490], result=1;
+        if(op==1) result=(++nt_init_calls==1 && nt_fail_first)?0:1;
+        else if(op==PT_WIFI_REJOIN) { ++nt_rejoin_calls; result=nt_rejoin_result; }
+        else if(op==PT_WIFI_STATUS) {
+            ++nt_status_calls;
+            result=nt_status_mode==1?PT_JOINING:
+                   nt_status_mode==2?PT_NO_AP:
+                   nt_status_calls<3?PT_JOINING:PT_ONLINE;
+        }
+        else if(op==9) { ++nt_dns_calls; memcpy(mem+0x1494,"\300\0\2\12",4); }
+        mem[0x1491]=cpu->c=result;
+        break;
+    }
+    case 0x800c:
+        if(!strncmp((char *)mem+cpu->hl,"FAIL:",5))
+            snprintf(nt_last_fail,sizeof nt_last_fail,"%s",mem+cpu->hl);
+        break;
+    case 0xbd0d: cpu->hl=(u16)(65500+(nt_ticks+=100)); break;
+    default: break; /* visual services do not affect the diagnostic's state */
+    }
+    cpu->pc=mem[cpu->sp]+256u*mem[cpu->sp+1]; cpu->sp+=2;
+}
+
 static void execute(u16 entry, const char *module)
 {
     Z80 cpu;
@@ -273,10 +375,22 @@ static void execute(u16 entry, const char *module)
                          cpu.pc==0xbb09 || cpu.pc==0xbb27 || cpu.pc==0xbb2a)) {
             terminal_service(&cpu); continue;
         }
+        if (testing_nettest && ((cpu.pc>=0x8000 && cpu.pc<0x8200) || cpu.pc==0xbd0d)) {
+            nettest_service(&cpu); continue;
+        }
         if (testing_settings && cpu.pc>=0x8000 && cpu.pc<0x8200) {
             settings_service(&cpu); continue;
         }
-        cycles+=z80_step(&cpu,&bus);
+        { u16 pc=cpu.pc;
+          unsigned step=z80_step(&cpu,&bus); cycles+=step; total_cycles+=step;
+          if(entry==0x6000) driver_cycles+=step;
+          else if(terminal) {
+              if((pc>=parser_a && pc<parser_b) || (pc>=parser_c && pc<parser_d) ||
+                 (pc>=parser_e && pc<parser_f))
+                  parser_cycles+=step;
+              else if((pc>=render_a && pc<render_b) || (pc>=render_c && pc<render_d))
+                  render_cycles+=step;
+          } }
         assert(cycles<100000000);
     }
 }
@@ -369,13 +483,14 @@ static void check_text(unsigned row,unsigned col,const char *s)
 /* Script firmware key reads, not app callbacks. Each marker checks what the
  * user sees or injects peer traffic before the next keystroke. */
 enum { HOME=256, NO_REPAINT, THEME, SAVED, NO_SSID, SET_SSID, WAIT_TIMEOUT, JOIN_OK, IP, BANNER, TEXT,
+       BENCH_START, BENCH_END, FRAME_START, FRAME_END, IAC_STREAM, IAC_CHECK,
        TX, BAR, FIN, DISCONNECTED, RAW, RAW_TEXT, DB9_RX, DB9_TEXT, DB9_TX,
        LEGACY_ABSENT, END };
 static const unsigned keys[]={
     HOME,' ',0xf0,NO_REPAINT,'o','I',THEME,'w',SAVED,27,HOME,'r',NO_SSID,' ',SET_SSID,'r',0xfc,HOME,'r',WAIT_TIMEOUT,' ',HOME,
     JOIN_OK,'r',IP,' ',HOME,'c',0xfc,HOME,
     'c','b','b','s','.','t','e','s','t',':','2','3','2','3',13,
-    BANNER,0,TEXT,'o','d','q',0xf2,0xe0,BAR,'e','n','b','m',0xfc,127,13,0xf4,0xf7,0xe2,16,TX,
+    BANNER,0,TEXT,BENCH_START,BENCH_END,FRAME_START,FRAME_END,'o','d','q',0xf2,0xe0,BAR,'e','n','b','m',0xfc,127,13,0xf4,0xf7,0xe2,16,TX,IAC_STREAM,IAC_CHECK,
     0xe0,'d',DISCONNECTED,'o','x',27,'c',13,RAW,0,RAW_TEXT,FIN,0,DISCONNECTED,
     'o','m',27,'c',DB9_RX,0,DB9_TEXT,'v',DB9_TX,0xe0,'d',DISCONNECTED,
     'o','j',27,'c',LEGACY_ABSENT,' ',HOME,'o','m','v',27,'c',13,'v',0xe0,'d',DISCONNECTED,'q',END
@@ -395,6 +510,7 @@ static u8 terminal_key(void)
         case DISCONNECTED:
             check_text(0,0," PICOTERM 1.0");
             check_text(24,0," In a session: COPY menu bar");
+            if(key_pos==1 && boot_default) check_text(4,1,"Bus      fast");
             if(key_pos==1) assert(terminal_inks[1]==(telnet_cfg_len && !telnet_cfg_bad?18:15));
             if(k==DISCONNECTED) check_text(22,2,"Disconnected");
             if(key_pos==1) mem[0xc000+23*80+40]=0x5a;
@@ -428,11 +544,90 @@ static u8 terminal_key(void)
         }
         case TEXT:
             check_cell(0,0,'H',0); check_cell(2,3,'Z',1); check_cell(24,0,'!',1); break;
+        case BENCH_START:
+            memcpy(bench_page,"\033[2J\033[H",7);
+            for(unsigned r=0;r<24;r++) {
+                memset(bench_page+7+r*81,'A'+r%26,79);
+                bench_page[7+r*81+79]='\r'; bench_page[7+r*81+80]='\n';
+            }
+            memcpy(bench_page+7+24*81,"\033[1;1H@",7);
+            bench_start=total_cycles; bench_driver_start=driver_cycles;
+            bench_parser_start=parser_cycles; bench_render_start=render_cycles;
+            bench_credit=test_credit();
+            assert(test_tcp_rx(bench_page,sizeof bench_page)==0);
+            break;
+        case BENCH_END:
+            if(total_cycles-bench_start>100000000u) {
+                fprintf(stderr,"screen-fill stalled after %llu cycles\n",total_cycles-bench_start);
+                abort();
+            }
+            if(test_credit()-bench_credit<sizeof bench_page) { --key_pos; return 0; }
+            for(unsigned scan=0;scan<8;scan++)
+                if(mem[0xc000+scan*0x800]!=(u8)~fs_charset[('@'-32)*8+scan]) {
+                    --key_pos; return 0;
+                }
+            check_cell(12,40,'M',1);
+            check_cell(23,78,'X',1);
+            assert(total_cycles-bench_start<10000000u);
+            report_bench("screen-fill",sizeof bench_page);
+            break;
+        case FRAME_START:
+            memcpy(frame_page,"\033[H\033[J",6);
+            for(unsigned r=0;r<12;r++) {
+                memset(frame_page+6+r*42,'A'+r,40);
+                frame_page[6+r*42+40]='\r'; frame_page[6+r*42+41]='\n';
+            }
+            memcpy(frame_page+6+12*42,"\033[1;1H!",7);
+            bench_start=total_cycles; bench_driver_start=driver_cycles;
+            bench_parser_start=parser_cycles; bench_render_start=render_cycles;
+            bench_credit=test_credit();
+            assert(test_tcp_rx(frame_page,sizeof frame_page)==0);
+            break;
+        case FRAME_END:
+            if(total_cycles-bench_start>100000000u) {
+                fprintf(stderr,"animation frame stalled\n"); abort();
+            }
+            if(test_credit()-bench_credit<sizeof frame_page) { --key_pos; return 0; }
+            for(unsigned scan=0;scan<8;scan++)
+                if(mem[0xc000+scan*0x800]!=(u8)~fs_charset[('!'-32)*8+scan]) {
+                    --key_pos; return 0;
+                }
+            check_cell(10,39,'K',1);
+            check_cell(23,78,' ',0);
+            assert(total_cycles-bench_start<3000000u);
+            report_bench("animation frame",sizeof frame_page);
+            break;
         case BAR: check_text(24,0," COPY: D Hang up"); break;
         case TX: {
             const u8 expected[]={255,253,1,255,251,31,255,250,31,0,80,0,25,255,240,
                 255,251,24,'o','d','q',27,'O','D',8,13,0,27,'[','5','~',27,'[','F',27,'[','3','~',16};
             assert(tx_size==sizeof expected && !memcmp(session_tx,expected,tx_size)); break;
+        }
+        case IAC_STREAM:
+            tx_size=0;
+            memcpy(iac_stream,"\033[2J\033[H",7);
+            memset(iac_stream+7,'a',300);
+            iac_stream[126]=255; iac_stream[127]=251; iac_stream[128]=42;
+            iac_stream[254]=255; iac_stream[255]=253; iac_stream[256]=43;
+            iac_credit=test_credit();
+            iac_start=total_cycles;
+            assert(test_tcp_rx(iac_stream,sizeof iac_stream)==0);
+            break;
+        case IAC_CHECK: {
+            const u8 expected[]={255,254,42,255,252,43};
+            if(total_cycles-iac_start>=10000000u) {
+                fprintf(stderr,"IAC stream: sent=%u credit=%u row3=%d\n",
+                        tx_size,test_credit()-iac_credit,
+                        cell_matches(3,53,'a'));
+                abort();
+            }
+            if(tx_size<sizeof expected || test_credit()-iac_credit<sizeof iac_stream ||
+               !cell_matches(3,53,'a')) {
+                --key_pos; return 0;
+            }
+            assert(tx_size==sizeof expected && !memcmp(session_tx,expected,sizeof expected));
+            check_cell(3,53,'a',0);
+            break;
         }
         case RAW: tx_size=0; assert(test_tcp_rx((const u8 *)"raw\xff\xfb\1",6)==0); break;
         case RAW_TEXT: assert(!tx_size); check_cell(0,0,'r',0); break;
@@ -461,11 +656,117 @@ static void test_telnet(const char *app)
     assert((native_ops & 0x7e)==0x7e);
     terminal=capture=0;
 }
+static void start_nettest(const char *app, u8 backend, unsigned fail_first)
+{
+    testing_nettest=1; nt_fail_first=fail_first;
+    nt_ticks=nt_init_calls=nt_rejoin_calls=nt_status_calls=nt_dns_calls=0;
+    nt_last_fail[0]=0;
+    mem[0x133d]=backend;
+    proc=0; load(app,0x4000,0x4000); execute(0x4000,NULL); assert(proc);
+    mem[0x1302]=5;
+}
+static void nettest_draw(void)
+{
+    mem[0x1302]=3; execute(proc,NULL);
+}
+static void test_nettest(const char *app)
+{
+    nt_rejoin_result=PT_JOINING; nt_status_mode=0;
+    start_nettest(app,1,1);
+    mem[0x1302]=5; execute(proc,NULL);
+    assert(nt_init_calls==1 && nt_rejoin_calls==1 && !nt_dns_calls);
+    for(unsigned i=0;i<16 && !nt_dns_calls;i++) execute(proc,NULL);
+    assert(nt_status_calls==3 && nt_init_calls==2 && nt_dns_calls==1);
+
+    start_nettest(app,0,0);
+    mem[0x1302]=5; execute(proc,NULL);
+    assert(nt_init_calls==1 && !nt_rejoin_calls && !nt_status_calls);
+
+    nt_rejoin_result=PT_NO_SSID;
+    start_nettest(app,1,1);
+    execute(proc,NULL); nettest_draw();
+    assert(!strcmp(nt_last_fail,"FAIL: no saved Wi-Fi"));
+
+    nt_rejoin_result=PT_JOINING; nt_status_mode=2;
+    start_nettest(app,1,1);
+    execute(proc,NULL);
+    for(unsigned i=0;i<4;i++) execute(proc,NULL);
+    nettest_draw();
+    assert(!strcmp(nt_last_fail,"FAIL: Wi-Fi AP not found"));
+
+    nt_status_mode=1;
+    start_nettest(app,1,1);
+    execute(proc,NULL);
+    for(unsigned i=0;i<110;i++) execute(proc,NULL);
+    nettest_draw();
+    assert(!strcmp(nt_last_fail,"FAIL: Wi-Fi join timeout"));
+    testing_nettest=0;
+}
+static unsigned browser_tick, browser_state, browser_status;
+static void start_browser(const char *app, u8 backend, unsigned fail_first)
+{
+    testing_nettest=1; nt_fail_first=fail_first;
+    nt_ticks=nt_init_calls=nt_rejoin_calls=nt_status_calls=nt_dns_calls=0;
+    mem[0x133d]=backend;
+    mem[0x3909]=mem[0x3abc]=0; /* no source-cache or image request */
+    memset(mem+0x7e00,0,0x200);
+    load(app,0x4000,0x4000);
+    mem[browser_state]=1; /* ST_INIT, entered by the normal navigation path */
+}
+static const char *browser_status_line(void)
+{
+    unsigned at=get16(browser_status);
+    assert(at>=0x4000 && at<0x8000);
+    return (char *)mem+at;
+}
+static void test_browser(const char *app, const char *map, const char *sym)
+{
+    unsigned base=symbol_offset(map,"_main",0)-symbol_offset(sym,"_main",1);
+    browser_tick=base+symbol_offset(sym,"_network_tick",1);
+    browser_state=0x7e00+symbol_offset(sym,"_state",2);
+    browser_status=0x7e00+symbol_offset(sym,"_status_text",2);
+
+    nt_rejoin_result=PT_JOINING; nt_status_mode=0;
+    start_browser(app,1,1);
+    execute(browser_tick,NULL);
+    assert(nt_init_calls==1 && nt_rejoin_calls==1 && mem[browser_state]==7);
+    assert(!strcmp(browser_status_line(),"Joining Wi-Fi..."));
+    for(unsigned i=0;i<16 && mem[browser_state]!=2;i++) execute(browser_tick,NULL);
+    assert(mem[browser_state]==2 && nt_init_calls==2 && nt_status_calls==3);
+
+    nt_rejoin_result=PT_ONLINE;
+    start_browser(app,1,1);
+    execute(browser_tick,NULL);
+    assert(mem[browser_state]==1 && nt_rejoin_calls==1 && !nt_status_calls);
+    execute(browser_tick,NULL);
+    assert(mem[browser_state]==2 && nt_init_calls==2);
+
+    start_browser(app,0,0);
+    execute(browser_tick,NULL);
+    assert(mem[browser_state]==2 && nt_init_calls==1 && !nt_rejoin_calls);
+
+    nt_rejoin_result=PT_NO_SSID;
+    start_browser(app,1,1);
+    execute(browser_tick,NULL);
+    assert(mem[browser_state]==0 && !strcmp(browser_status_line(),"No saved Wi-Fi"));
+
+    nt_rejoin_result=PT_JOINING; nt_status_mode=2;
+    start_browser(app,1,1);
+    for(unsigned i=0;i<5;i++) execute(browser_tick,NULL);
+    assert(mem[browser_state]==0 && !strcmp(browser_status_line(),"Wi-Fi AP not found"));
+
+    nt_status_mode=1;
+    start_browser(app,1,1);
+    for(unsigned i=0;i<111;i++) execute(browser_tick,NULL);
+    assert(mem[browser_state]==0 && !strcmp(browser_status_line(),"Wi-Fi join timeout"));
+    testing_nettest=0;
+}
 int main(int argc,char **argv)
 {
     unsigned i, n, got, safe_cycles;
     u8 data[1024];
-    assert(argc==7);
+    assert(argc==13);
+    profile_init(argv[7],argv[8]);
     select_module(argv[3],"GBNET   MOD");
     select_module(argv[4],"GBNETM4 MOD");
     test_settings(argv[5]);
@@ -474,6 +775,9 @@ int main(int argc,char **argv)
     config("NETWORK=PERRYNETx\n",0);
     config("NETWORK=PERRYNET\nNETWORK=NATIVE\n",0);
     config("ICONS=DEFAULT\r\nNETWORK=PERRYNET",1);
+    mem[0x1437]=3;
+    mem[0x1438]=0xc5; mem[0x1439]=0xc6; mem[0x143a]=0xc7;
+    mem[0x1440]=mem[0x1441]=mem[0x1442]=1;
     protocol_init(&uart); test_boot(); mem[0x133e]=0xc6;
     absent=1; assert(!call(1)); absent=0; /* no board: bounded failure */
     refuse_fast=1; assert(!call(1)); /* present, not yet associated */
@@ -498,6 +802,7 @@ int main(int argc,char **argv)
     assert(call(9) && !memcmp(mem+0x1494,"\300\0\2\12",4));
     put16(0x1498,2323); assert(call(2) && call(3));
     mem[0x133e]=0xc7; assert(!call(1) && !call(6)); /* cannot close Telnet from Browser */
+    put16(0x149a,1); assert(call(5)==5 && !get16(0x1492));
     put16(0x149a,2); assert(call(PT_SERIAL_OPEN)==PT_BUSY && !db9);
     assert(call(PT_WIFI_REJOIN)==PT_BUSY && test_join_count()==2);
     mem[0x133e]=0xc6; assert(call(1) && call(8) && !get16(0x1492));
@@ -514,6 +819,9 @@ int main(int argc,char **argv)
             printf("256-byte firmware RX: %u safe / %u fast Z80 cycles (driver only)\n",safe_cycles,cycles);
         }
     }
+    put16(0x149a,511);
+    assert(test_tcp_rx(data,511)==0 && call(5)==1 && get16(0x1492)==511);
+    assert(!memcmp(mem+0x2200,data,511));
     memcpy(mem+0x2200,data,sizeof data);
     put16(0x149a,1024); assert(call(4) && nsent==2 && sent[0]==512 && sent[1]==512);
     /* Leave 24 bytes of the harness's 2 KiB TCP send buffer. On the next
@@ -536,8 +844,22 @@ int main(int argc,char **argv)
     assert(call(1) && call(2) && call(3));
     strcpy((char *)mem+0x2200,"GET / HTTP/1.0\r\n\r\n");
     put16(0x149a,strlen((char *)mem+0x2200)); assert(call(4));
-    assert(call(6));
+    mem[0x1442]=0; /* Browser exits without closing; next owner must reclaim it. */
+    mem[0x1442]=1;
+    mem[0x133e]=0xc6;
+    n=socket_closes;
+    assert(call(1) && socket_closes>n && mem[0x1442]==1);
+    assert(call(2) && call(3) && mem[0x1441]==5);
+    assert(call(6) && mem[0x1441]==1);
+    mem[0x133e]=0xc6; put16(0x1498,23);
+    assert(call(1) && call(2) && call(3));
+    absent=1; put16(0x149a,128);
+    assert(call(5)==4 && !get16(0x1492));
+    assert(cycles<400000); /* lost PicoTron reply cannot stall a desktop frame indefinitely */
+    absent=0; assert(call(6));
     test_telnet(argv[6]);
+    test_nettest(argv[9]);
+    test_browser(argv[10],argv[11],argv[12]);
     puts("PerryNet: CPC config, module and Telnet session passed against PicoTron firmware");
     return 0;
 }

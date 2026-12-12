@@ -43,6 +43,7 @@ static unsigned char run_ui(void)
 
 /* pack_exts: a NULL-terminated 3-char-ext list -> UI_TEXT as "EXT\0EXT\0\0" (double-NUL
    ends it); NULL -> just the terminator (show all). */
+#ifndef GBUI_POPUP_ONLY
 static void pack_exts(const char *const *exts)
 {
     char *p = UI_TEXT;
@@ -50,6 +51,7 @@ static void pack_exts(const char *const *exts)
     if (exts) for (k = 0; exts[k]; k++) { for (i = 0; i < 3; i++) *p++ = exts[k][i]; *p++ = 0; }
     *p = 0;
 }
+#endif
 
 unsigned char gb_popup(unsigned char col, unsigned char line,
                        const char *const *labels, unsigned char n)
@@ -71,6 +73,7 @@ void gb_alert(const char *l1, const char *l2)
     gb_popup(23, 84, m, 2);
 }
 
+#ifndef GBUI_POPUP_ONLY
 unsigned char gb_prompt(const char *caption, char *buf, unsigned char maxlen)
 {
     char *p = UI_TEXT;
@@ -112,6 +115,7 @@ unsigned char gb_pickdir(const char *const *exts)
     pack_exts(exts);
     return run_ui();
 }
+#endif
 
 /* Modality is now the kernel's UI_MODAL (raised only while a dialog module runs). The
    app never executes during a dialog, so from its side it is always "not modal". These

@@ -7,23 +7,26 @@ unsigned char gbnet_test_ram[0x2600];
 static unsigned int calls;
 static unsigned char last_op;
 static unsigned char reply_status;
+static unsigned char reply_connect = 1;
 static unsigned int reply_len;
 
 unsigned char gb_net(void)
 {
     last_op = GBNET_OP;
     calls++;
-    if (last_op == 5) {
+    if ((last_op & 0x7f) == 5) {
         GBNET_RES2 = reply_len;
         GBNET_RES = reply_status;
         GBNET_BUF[0] = 'A';
         GBNET_BUF[1] = 'B';
-    } else if (last_op == 9) {
+    } else if ((last_op & 0x7f) == 9) {
         GBNET_IP[0] = 192;
         GBNET_IP[1] = 0;
         GBNET_IP[2] = 2;
         GBNET_IP[3] = 1;
         GBNET_RES = 1;
+    } else if ((last_op & 0x7f) == 3) {
+        GBNET_RES = reply_connect;
     } else {
         GBNET_RES = 1;
     }
@@ -38,6 +41,11 @@ int main(void)
 
     assert(gb_net_init(cfg) && last_op == 1);
     assert(gb_net_open() && last_op == 2);
+    before = calls;
+    reply_connect = 0;
+    assert(!gb_net_connect(ip, 23) && calls == before + 2 && last_op == 6);
+    reply_connect = 1;
+    assert(gb_net_open() && gb_net_connect(ip, 23));
     assert(gb_net_resolve("example.test", ip) && ip[3] == 1);
     before = calls;
     assert(gb_net_resolve("example.test", ip) && calls == before);
@@ -65,5 +73,25 @@ int main(void)
     assert(gb_net_recv(data, 4) == 0 && gb_net_recv_status() == GB_NET_RX_ERROR);
     gb_net_close();
     assert(last_op == 6 && gb_net_recv_status() == GB_NET_RX_CLOSED);
+    assert(!gb_net_set_backend(3));
+    assert(gb_net_set_backend(GB_NET_BACKEND_PERRYNET));
+    assert(gb_net_init(cfg) && last_op == 0x81);
+    assert(gb_net_open() && last_op == 0x82);
+    assert(!gb_net_set_backend(GB_NET_BACKEND_NATIVE));
+    assert(gb_net_send(data, 2) && last_op == 0x84);
+    assert(gb_net_device(11, 0) && last_op == 0x8b);
+    gb_net_close();
+    assert(last_op == 0x86);
+    assert(gb_net_set_backend(GB_NET_BACKEND_NATIVE));
+    assert(gb_net_init(cfg) && last_op == 1);
+    assert(gb_net_set_backend(GB_NET_BACKEND_PERRYNET));
+    assert(gb_net_device(12, 2) && last_op == 0x8c && GBNET_LEN == 2);
+    assert(!gb_net_set_backend(GB_NET_BACKEND_NATIVE));
+    gb_net_close();
+    assert(gb_net_set_backend(GB_NET_BACKEND_DEFAULT));
+    gbnet_test_ram[0x133D] = 1;
+    assert(gb_net_init(cfg) && last_op == 1);
+    assert(gb_net_set_backend(GB_NET_BACKEND_NATIVE));
+    assert(gb_net_init(cfg) && last_op == 0x81);
     return 0;
 }

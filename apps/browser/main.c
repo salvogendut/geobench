@@ -5,6 +5,10 @@
  * Save. CPC uses GBNET, MSX uses TCP/IP UNAPI, and PCW uses PerryNet. */
 #include "gb.h"
 #include "gbbrowser.h"
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+#include "gbpicotron.h"
+#define CPC_PERRYNET (*(volatile unsigned char *)0x133D)
+#endif
 
 #define URL_MAX        95
 #define HOST_MAX       63
@@ -38,6 +42,7 @@
 #define ST_SEND       4
 #define ST_RECV       5
 #define ST_FILE       6
+#define ST_WIFI       7
 
 #define URL_Y         26
 #define URL_H         13
@@ -214,6 +219,10 @@ __endasm;
 
 static const char *status_text;
 static unsigned int idle_frames;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+static unsigned char wifi_retried;
+static unsigned int wifi_start, wifi_last;
+#endif
 static unsigned long bytes_done;
 static unsigned char state, editing, url_len, title_len;
 static unsigned char header_done, line_overflow, socket_open;
@@ -737,6 +746,9 @@ static void reset_response(void)
     bytes_done = 0; idle_frames = 0;
     rx_len = rx_pos = 0;
     header_done = line_overflow = socket_open = 0;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    wifi_retried = 0;
+#endif
 }
 
 static void finish_page(void)
@@ -1025,15 +1037,77 @@ static void start_visible_image(void)
     set_status("Loading image...");
 }
 
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+static unsigned int wifi_ticks(void) __naked
+{
+    __asm
+        call 0xbd0d
+        ex de,hl
+        ret
+    __endasm;
+}
+
+static unsigned char wifi_query(unsigned char op)
+{
+    return gb_net_device(op,0);
+}
+
+static const char *wifi_failure(unsigned char status)
+{
+    switch (status) {
+    case PT_NO_BOARD: return "PicoTron not found";
+    case PT_NO_AP: return "Wi-Fi AP not found";
+    case PT_AUTH_FAILED: return "Wi-Fi authentication";
+    case PT_NO_SSID: return "No saved Wi-Fi";
+    case PT_BUSY: return "Network in use";
+    default: return "Wi-Fi unavailable";
+    }
+}
+#endif
+
 static void network_tick(void)
 {
     unsigned int n = 0;
     unsigned char burst;
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    unsigned char status;
+#endif
     if (state == ST_FILE) { local_tick(); return; }
     if (state == ST_INIT) {
-        if (!tr_init()) { fail_page("No network"); return; }
+        if (!tr_init()) {
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+            if (CPC_PERRYNET && !wifi_retried) {
+                wifi_retried = 1;
+                status = wifi_query(PT_WIFI_REJOIN);
+                if (status == PT_JOINING) {
+                    wifi_last = wifi_start = wifi_ticks();
+                    state = ST_WIFI;
+                    set_status("Joining Wi-Fi...");
+                    return;
+                }
+                if (status == PT_ONLINE) return; /* retry INIT next frame */
+                fail_page(wifi_failure(status));
+                return;
+            }
+#endif
+            fail_page("No network"); return;
+        }
         state = ST_RESOLVE; set_status("Resolving..."); return;
     }
+#if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
+    if (state == ST_WIFI) {
+        n = wifi_ticks();
+        if ((unsigned int)(n - wifi_start) >= 10500U) {
+            fail_page("Wi-Fi join timeout"); return;
+        }
+        if ((unsigned int)(n - wifi_last) < 300U) return;
+        wifi_last = n;
+        status = wifi_query(PT_WIFI_STATUS);
+        if (status == PT_ONLINE) state = ST_INIT;
+        else if (status != PT_JOINING) fail_page(wifi_failure(status));
+        return;
+    }
+#endif
     if (state == ST_RESOLVE) {
         if (!tr_resolve()) { fail_page("DNS failed"); return; }
         state = ST_CONNECT; set_status("Connecting..."); return;

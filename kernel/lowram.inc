@@ -142,7 +142,7 @@ WM_DRAGDIR      equ   #1433        ; source directory cluster (4 bytes), capture
 ; detected bank, capped at WM_MAXWIN. The desktop (first claim) always gets [0]. ---
 APP_NPAGES      equ   #1437        ; usable app-page count (3 on 128K, up to WM_MAXWIN)
 APP_PAGES       equ   #1438        ; WM_MAXWIN port values; [0] = PAGE_APP0 (#C5, desktop)
-APP_BUSY        equ   #1440        ; WM_MAXWIN busy flags (0 free / 1 busy), parallel
+APP_BUSY        equ   #1440        ; bit0 page busy, bit1 native net owner, bit2 PerryNet owner
 MW_RECT         equ   #1448        ; managed window (#146): the WM publishes the focused
                                    ; managed window's live x,y,w,h here before each hook
                                    ; so the app reads its rect with gb_wm_x/y/w/h
