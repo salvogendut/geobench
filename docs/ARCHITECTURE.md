@@ -5,6 +5,21 @@ summary lives in the top-level README; this file describes the actual runtime
 boundaries and the places where the current implementation is intentionally
 constrained.
 
+## Target runtimes
+
+GEOBENCH supports four official targets. The bank mapping and scheduler
+described below are for CPC, MSX2 and PCW. The fourth, **AgonLight2**, runs
+under MOS. Its [kernel](../kernel/agon) runs Z80 guest code on the eZ80,
+uses MOS for SD access and delegates display operations to the VDP.
+It copies 16 KiB guest pages into the application window at `#4000` and
+checks apps and modules against `GBENCH/AGON.CAT` before launch.
+
+Up to three managed guests can stay open. Window callbacks are cooperative;
+[one compute worker](BUILDING.md#optional-agon-timer-diagnostic) can use
+timer 5. Net Test, Telnet and Browser call the same [runtime-selected network
+driver](AGON_NETWORK.md). Browser also uses [two helper modules](AGON_BROWSER_PORT.md)
+for HTML processing and storage.
+
 ## Layer cake
 
 GEOBENCH is organised as layers, lowest (closest to hardware) at the bottom:
@@ -20,14 +35,13 @@ GEOBENCH is organised as layers, lowest (closest to hardware) at the bottom:
 │  kernel/   boot · API table · banking · fs ·  │  ← resident; Z80 asm
 │            assets · modules · input · WM       │
 ├─────────────────────────────────────────────┤
-│  CPC / MSX2 / PCW hardware and DOS/firmware services │
+│  CPC / MSX2 / PCW / AgonLight2 host services │
 └─────────────────────────────────────────────┘
 ```
 
-Each layer only calls **down** through documented entry points. Apps never touch
-video, storage or input hardware directly. They go through the kernel ABI in
-`lib/gbapp.inc`, reached from C via `libgb`. The desktop is itself an app; it is
-the first one booted and the one other apps return to.
+Shared apps call the kernel ABI in `lib/gbapp.inc` through `libgb`. On CPC,
+MSX2 and PCW, the desktop is itself an app, the first one booted and the one
+other apps return to. On AgonLight2 the MOS launcher owns the desktop.
 
 ## Memory model
 

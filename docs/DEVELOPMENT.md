@@ -1,7 +1,9 @@
 # Development
 
 How GEOBENCH is built and run during development. This is the host-side workflow
-for the CPC, MSX2, and PCW targets.
+for the four official targets: CPC, MSX2, PCW and AgonLight2.
+Use [the AgonLight2 build instructions](BUILDING.md#agonlight2-target)
+for `make agon`, `make run-agon` and the separate Agon test targets.
 
 ## Toolchain
 
@@ -36,6 +38,7 @@ We develop against target-specific emulators with distinct roles:
 | **1983** (`../1983`) | **MSX2 integration target** | Uses the current local machine configuration for disk/card, mapper, mouse/joystick, and UNAPI checks. `tools/run_msx.sh` remains the normal openMSX launcher. |
 | **openMSX** | **MSX2 reference/network target** | The NMS 8250 setup and openMSXnet extension validate Screen 6/7, DOS2/Nextor, and TCP/IP UNAPI behavior. |
 | **1985** (`../1985`) | **PCW integration target** | Boots the committed PCW media and exercises CF2/CF2DD geometry, pointer fallback, serial/PerryNet, and monochrome rendering. |
+| **Fab Agon Emulator** | **AgonLight2 integration target** | Runs the MOS card at both resolutions. [Network tests](AGON_NETWORK.md) use test modules or a serial peer on UART1. |
 
 ### Why 1984 is primary, not cap32
 

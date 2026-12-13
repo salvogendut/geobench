@@ -59,8 +59,8 @@ static unsigned char *slurp(const char *path, unsigned *n)
     return data;
 }
 
-static unsigned char *shipped[32];
-static unsigned shipped_len[32], nshipped;
+static unsigned char *shipped[40];
+static unsigned shipped_len[40], nshipped;
 
 static int is_shipped(const unsigned char *d, unsigned n)
 {
@@ -161,7 +161,7 @@ int main(int argc, char **argv)
         }
         if (!colon) { fprintf(stderr, "%s: expected kind:path\n", argv[i]); return 2; }
         data = slurp(colon + 1, &n);
-        if (nshipped < 32) {
+        if (nshipped < 40) {
             shipped[nshipped] = malloc(n);
             memcpy(shipped[nshipped], data, n);
             shipped_len[nshipped++] = n;
@@ -205,6 +205,12 @@ int main(int argc, char **argv)
     if (load(data, n) != 255) fail("catalogue", "version 1 is still read", -1);
     cat[4] = 2; cat[5]++;
     if (load(data, n) != 255) fail("catalogue", "a count its length contradicts is read", -1);
+    memset(cat + 6, 0xff, 40 * 5);
+    memcpy(cat + 6 + 39 * 5, save + 6, 5);
+    cat[5] = 40;
+    catlen = 6 + 40 * 5;
+    if (load(data, n) != (u8)atoi(argv[2]))
+        fail("catalogue", "the fortieth record is not read", -1);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("Agon guest identity: edited icons load, any other change, length or foreign "
          "build is refused; the range rule never reaches the header");

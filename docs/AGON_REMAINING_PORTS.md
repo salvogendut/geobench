@@ -3,8 +3,9 @@
 **Integration status:** All six packages below are implemented. The board
 tester also confirmed that saving a resolution change works with Files open.
 The package notes distinguish emulator coverage from recorded board tests.
-Networking, Browser (including offline browsing), BASIC, Paint and Disk Utility
-were explicitly outside the scope of this port.
+Networking, Browser, BASIC, Paint and Disk Utility were outside these six
+packages. The [official AgonLight2 distribution](BUILDING.md#agonlight2-target)
+now includes [networking](AGON_NETWORK.md), Browser, Telnet and Net Test.
 
 ## Work packages
 

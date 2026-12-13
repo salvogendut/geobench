@@ -13,6 +13,9 @@ typedef struct {
     fxbyte tab, repaint, saver_running, error, current, previewing;
     char path[32];
     fxbyte video_blockers; /* open guests other than Files */
+    fxbyte network_saved, network_edit; /* 0=PerryNet, 1=ESP-AT */
+    fxbyte network_cached; /* bits 0..5: per-slot state; 6/7: PN/AT images */
+    fxbyte network_owner, network_active; /* owner 255 when UART is free */
 } FxState;
 #define FX (*(FxState *)0x1e20)
 #define ART_BYTES (8+4)

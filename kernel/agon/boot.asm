@@ -537,7 +537,7 @@ logo_path       db "/PICS/LOGO.PIC",0
 fx_path         db "/GBENCH/DESKFX.MOD",0
 error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10
 error_end
-fx_error        db "GEOBENCH: check DESKFX.MOD and AGON.CAT",13,10
+fx_error        db "GEOBENCH: FX error",13,10
 fx_error_end
 runtime_image   incbin "../../build/agon/runtime.bin"
 runtime_end

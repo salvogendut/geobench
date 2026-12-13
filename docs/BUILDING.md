@@ -1,10 +1,14 @@
 # Building, deploying and running
 
-The **Amstrad CPC** build is below; the **MSX2** build is in
-[Building for MSX2](#building-for-msx2), and PCW-specific media details are in
-[The PCW target](PCW.md#what-ships-where). All three share the RASM kernel +
-SDCC apps and are normally built inside the project distrobox (RASM, SDCC,
-`mtools`/`dosfstools` on `PATH`). Full distribution builds also require sibling
+GEOBENCH has four official targets. For **Amstrad CPC** see below; for
+**MSX2** see [Building for MSX2](#building-for-msx2), and for **Amstrad PCW**
+see [PCW media](PCW.md#what-ships-where). **[AgonLight2](#agonlight2-target)**
+has its own MOS build and SD card. All four use RASM and SDCC.
+
+`make all` builds all four distributions. Run `make agon` for just the
+AgonLight2 card, or `make agon-vga` to also build the optional VGA launcher.
+The project distrobox supplies RASM,
+SDCC, `mtools` and `dosfstools`. The CPC, MSX2 and PCW builds also require sibling
 `GB-PAINT` and `GB-BASIC` checkouts; override their locations with
 `GB_PAINT_DIR=` and `GB_BASIC_DIR=`.
 
@@ -23,7 +27,7 @@ bash tools/build_kernel.sh
 ```
 
 The repository also has a thin top-level Makefile: `make cpc`, `make msx`,
-`make pcw`, and `make all` build the default preemptive distributions, while
+and `make pcw` build the default preemptive distributions, while
 `make cpc-cooperative`, `make msx-cooperative`, and `make pcw-cooperative`
 retain scheduler-free regression builds. `make check` runs the static and host
 tests. Direct `tools/build_kernel*.sh` invocations are preemptive by default;
@@ -254,9 +258,21 @@ The default Philips NMS 8250 definition exposes one drive, so swap
 `MSX_MACHINE` appropriately and pass
 `MSX_DISKB=QA/MSX/Floppies/EXTRAS.DSK`.
 
-## Experimental AgonLight2 target
+## AgonLight2 target
 
-For the remaining desktop, runtime and application work, see the [Agon port plan](AGON_PORT_PLAN.md).
+AgonLight2 is GEOBENCH's fourth official target. To run it without building,
+copy the contents of [QA/AGON/CARD](../QA/AGON/CARD) to the root of an SD
+card and run `geobench` from MOS. Keep the launcher, catalogue, modules and
+apps together. For a build with both launchers, `make agon-browser-card`
+stages the same card plus `GBVGA.BIN` in `build/agon-browser-card/`.
+
+**Networking is experimental.** System > Settings > Network selects
+PerryNet (default) or ESP-AT for Net Test, Telnet and Browser. The two
+drivers ship on the same card. Start with `GBENCH/NETTEST.APP`. Browser
+runs at either resolution; Telnet needs the 640x480 desktop and switches
+to 640x240 for the session. See [Agon networking](AGON_NETWORK.md) for the
+Olimex firmware, serial option and board tests, and [Browser](AGON_BROWSER_PORT.md)
+for HTTP, proxy and local file support.
 
 From the checkout root, run `make run-agon`. This builds a standalone MOS
 program, then launches **Fab Agon Emulator** (Flatpak
@@ -494,7 +510,8 @@ invalid saver executable falls back to Blank. Do not copy MSX, CPC or PCW
 `.SAV` binaries onto the Agon card.
 
 `make agon` stages `QA/AGON/CARD/GEOBENCH.BIN`, the sample `PICS/` directory,
-and `GBENCH/` with the guest apps, `DESKFX.MOD`, `AGON.CAT`, the saver
+and `GBENCH/` with the guest apps, `DESKFX.MOD`, `GBWEB.MOD`, `GBWIO.MOD`,
+`GBNETPN.MOD`, `GBNETAT.MOD`, `AGON.CAT`, the saver
 executables, and the portable theme assets. Copy **all three** to a board;
 leave your own `GBENCH/AGON.CFG` in place when updating. `make test-agon-effects`
 exercises the full saver list, display restoration and themed desktop at
@@ -534,8 +551,7 @@ When updating a physical SD, copy the card contents together. The launcher
 checks each executable against the Agon catalogue's length and CRC before
 entering it; changing an app requires updating the catalogue, not rebuilding
 the resident kernel. Calculator is byte-for-byte the
-shipped CPC binary, not a reimplementation. This target uses RASM and SDCC and is not
-part of the default CPC/MSX/PCW distribution build. The test baseline is
+shipped CPC binary, not a reimplementation. The test baseline is
 Fab Agon Emulator 1.2.6 with its default Platform firmware; the graphics
 code requires the [buffer-backed bitmap commands](https://agonplatform.github.io/agon-docs/vdp/Bitmaps-API/)
 (VDP 2.2 or later). The browser uses the

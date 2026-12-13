@@ -102,8 +102,8 @@ def catalog(guests):
             raise ValueError("ambiguous guest fingerprint")
         seen.add(key)
         records.extend(pack("<BHH", kind, *key))
-    if not 1 <= len(seen) <= 32:
-        raise ValueError("catalogue must describe 1..32 guests")
+    if not 1 <= len(seen) <= 40:
+        raise ValueError("catalogue must describe 1..40 guests")
     return b"AGAC\x02" + bytes([len(seen)]) + records
 
 

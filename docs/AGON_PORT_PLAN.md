@@ -1,14 +1,15 @@
 # Bringing the rest of GEOBENCH to AgonLight2
 
-For current assignments after Viewer #512, use the [SNDTEST and desktop gaps
-handover](AGON_REMAINING_PORTS.md). The broader milestones below are historical,
-not the current work queue.
+AgonLight2 is now the fourth official GEOBENCH target. See the
+[build guide](BUILDING.md#agonlight2-target) and [networking guide](AGON_NETWORK.md)
+for the current distribution. This plan and the [desktop handover](AGON_REMAINING_PORTS.md)
+record the port's history, not the current work queue.
 
 **Baseline:** `port/agonlight2` at `911523f`. This is a proposed sequence, not a list of features already shipped. Use the tracked [MSX card](../QA/MSX/CARD/GBENCH) and [MSX2 behaviour](MSX2.md) as the acceptance reference: 20 applications (including helpers), 16 screensavers and 11 modules. The goal is the same desktop workflows and compatible **data**, not an MSX emulator or a promise that MSX executables run on Agon.
 
 ## What to keep
 
-At the original baseline the Agon card had three guest binaries and two resident savers. The [current Agon card](../QA/AGON/CARD) supports both resolutions, portable window and desktop themes, and all 16 Agon-native saver binaries plus Blank. Settings provides options for Mountain, XMatrix and Starfield; it does not execute MSX configuration modules. See the [current build and controls](BUILDING.md#experimental-agonlight2-target) for the shipped apps, file operations and preference pages.
+At the original baseline the Agon card had three guest binaries and two resident savers. The [current Agon card](../QA/AGON/CARD) supports both resolutions, portable window and desktop themes, and all 16 Agon-native saver binaries plus Blank. Settings provides options for Mountain, XMatrix and Starfield; it does not execute MSX configuration modules. See the [current build and controls](BUILDING.md#agonlight2-target) for the shipped apps, file operations and preference pages.
 
 Use the MSX Screen 7 feature set (four desktop pens, sixteen-colour artwork), but keep Agon's working 320x240 layout. Do not copy 512x212 coordinates, V9938 commands, BIOS work-area addresses, DOS drive letters, UNAPI calls or MSX mapper ports. Reuse app sources, file formats, algorithms, menus and tests. Translate at the GEOBENCH service boundary. Calculator running unchanged is a useful ABI test, not a general compatibility guarantee.
 
@@ -61,7 +62,7 @@ reopening from Files, rejected input preserving the save target, and a
 completed foreground render while TASKDEMO owns the timer. The diagnostic
 hardware result does not cover those file workflows; retest them on a spare SD. This is one targeted
 compute worker, not general app preemption. See the
-[card instructions](BUILDING.md#experimental-agonlight2-target).
+[card instructions](BUILDING.md#agonlight2-target).
 
 **M5 Viewer:** the card includes the shared Viewer with an Agon
 MOS/VDP backend: four zoom levels, scrollbars, File > Open and per-window
@@ -127,7 +128,7 @@ grab must not run while the pointer is visible: the board queues VDP drawing
 for the next frame, which stock Fab does not (#511, see
 [the handover](AGON_GHOST_POINTER_HANDOVER.md)). `make test-agon-pointer`
 uses a Fab VDP rebuilt in that order. See the separate
-card and launch instructions in [BUILDING.md](BUILDING.md#experimental-agonlight2-target).
+card and launch instructions in [BUILDING.md](BUILDING.md#agonlight2-target).
 
 Start with the ABI/memory inventory and a tiny storage probe on a scratch SD card, not another resident accessory. Have File Manager launch a second build of the same Agon app without changing the kernel and reject an incompatible one. Then deliver the **Files -> Notepad -> Save As -> reopen in MOS** path. It is useful on its own and tests the loader, storage and UI contracts before BASIC or Paint starts depending on them.
 

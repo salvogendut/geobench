@@ -86,4 +86,19 @@ except ValueError:
     pass
 else:
     raise AssertionError("two guests differing only in icons were both catalogued")
+
+# Browser and its paged helper lift the previous 32-entry limit. The loader's
+# fixed read bound must agree with the generator at both sides of 40.
+many = []
+for i in range(41):
+    d = v1()
+    d[900] = i
+    many.append((7, bytes(d)))
+assert cat.catalog(many[:40])[5] == 40
+try:
+    cat.catalog(many)
+except ValueError:
+    pass
+else:
+    raise AssertionError("41-entry catalogue was accepted")
 print("Agon catalogue v2: the loader's range, refusing headers whose icons do not fill it")

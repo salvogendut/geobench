@@ -1,9 +1,8 @@
 # About GEOBENCH
 
-A graphical desktop environment for the **Amstrad CPC**, **MSX2**, and
-**Amstrad PCW** — a
-hybrid clone that borrows the best ideas from **Commodore GEOS** (C64/C128) and
-the **Amiga Workbench**, reimagined for 8-bit Z80 hardware.
+GEOBENCH is a graphical desktop inspired by **Commodore GEOS** (C64/C128)
+and **Amiga Workbench**. Its four official targets are the **Amstrad CPC**,
+**MSX2**, **Amstrad PCW** and **AgonLight2**.
 
 ## What is this?
 
@@ -50,8 +49,10 @@ not an unfinished UI specification.
 
 ## How it works
 
-GEOBENCH borrows SymbOS's banked-app shape, scaled down and shared across three
-Z80 platforms:
+GEOBENCH uses a banked application model. On AgonLight2 the eZ80 runs the
+apps in Z80 mode. The MOS runtime copies 16 KiB guest pages and uses
+cooperative window callbacks, as described in [Architecture](ARCHITECTURE.md).
+The three classic Z80 machines use the following arrangement:
 
 - **Banked memory model.** A target-specific mapper pages a 16K application
   block into `#4000-#7FFF`. The kernel and fixed low-RAM contracts remain
@@ -109,6 +110,9 @@ Z80 platforms:
   media. The monochrome 720x256 backend preserves the shared application and
   asset formats; serial networking uses PerryFi/PerryNet. See
   [The PCW target](PCW.md).
+- **AgonLight2** (eZ80, 512 KiB RAM) running **MOS** from an SD card.
+  The VDP provides 320x240 and 640x480 desktops. See [running on AgonLight2](BUILDING.md#agonlight2-target)
+  and [UEXT networking](AGON_NETWORK.md).
 
 ## Design inspirations
 

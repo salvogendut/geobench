@@ -1,5 +1,19 @@
 # Features — where GEOBENCH is now
 
+**AgonLight2 is the fourth official target**, alongside Amstrad CPC, MSX2
+and Amstrad PCW. The [Agon SD card](../QA/AGON/CARD) runs under MOS and
+includes Files, Shell, Notepad, Viewer, ICONED, Calculator, Clock, Mahjong,
+XAOS and screensavers. The desktop supports 320x240 and 640x480, with up to
+three open guest windows. See [AgonLight2 controls](BUILDING.md#agonlight2-target).
+
+Agon networking is experimental. [Browser](AGON_BROWSER_PORT.md) runs in a
+window and supports local HTML, HTTP, links, GET forms, tables and GBPC
+pictures. Fullscreen Telnet requires the VGA desktop. Both apps and Net Test
+share the [network setting](AGON_NETWORK.md). PerryNet has been exercised on
+hardware; the ESP-AT driver has only been tested in the emulator.
+
+## Desktop screenshots
+
 The current GEOBENCH desktop running on the Amstrad CPC (1984 emulator): a Mode 1
 backdrop, a top bar showing total RAM and a clock, and draggable multicolour
 bitmap icons (Disk, Clock, Trash) driven by a joystick (or AMX mouse) / keyboard pointer.
@@ -22,7 +36,7 @@ backdrop, dragging icons, opening apps and menus:
 
 ![GEOBENCH demo](../screenshots/geobench-demo.gif)
 
-## What works today
+## CPC, MSX2 and PCW features
 
 - **Desktop** — a selectable **patterned backdrop** (a repeating 16×16 Mode-1 tile
   via `BACKDROP=`, or a plain colour), top bar (RAM probe + clock), draggable
@@ -146,7 +160,9 @@ backdrop, dragging icons, opening apps and menus:
   The MSX2 terminal is a 78x22 window in either configured video mode. CPC opens
   fullscreen in Mode 2 on a PicoTerm-style main menu, with independent TCP and serial
   choices and 80x25 host text. COPY temporarily shows local commands. Disconnect
-  returns to the main menu; Quit restores Mode 1.
+  returns to the main menu; Quit restores Mode 1. AgonLight2 uses **Tab**
+  instead of COPY and returns to the VGA desktop on Quit. Its options
+  include TCP and direct serial via MOD-RS232.
 - **Shell** — a fullscreen command-line file shell with scrollback and familiar
   `ls`, `cd`, `pwd`, `cat`, `cp`, and `rm` commands. Paths accept A/B/C drive
   prefixes and 8.3 components; `cat` and `cp` stream files in chunks rather than

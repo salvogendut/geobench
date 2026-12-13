@@ -1,10 +1,9 @@
 # The MSX2 target
 
-The same OS, cross-built for the MSX2 (issue #287). It is **one source tree,
-three platforms**: the resident kernel assembles from the same `kernel/` sources under
-`-DPLATFORM_MSX`, and the apps compile from the same `main.c` files under
-`-DGB_MSX2` — the platform differences live in the kernel's video/input/storage
-back-ends, not in the apps.
+MSX2 (issue #287) shares one source tree with the CPC, PCW and
+[AgonLight2](BUILDING.md#agonlight2-target) targets. The MSX2 resident
+kernel assembles from the classic Z80 kernel sources under `-DPLATFORM_MSX`,
+and the apps compile with `-DGB_MSX2`.
 
 GEOBENCH on real MSX2 hardware (a 1chipMSX / "1chipbook", 4080K detected): the
 desktop with the File Manager, the Viewer showing `PENGUIN.PIC`, and the analog
