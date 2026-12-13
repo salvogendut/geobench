@@ -30,6 +30,10 @@ green display mode.*
 
 *The **AgonLight2** desktop in Fab Agon Emulator, with Settings open over Files.*
 
+![GEOBENCH on AgonLight2 with TWM-style windows, Files, Viewer and Clock](screenshots/AgonLight2-TWM-desktop.png)
+
+*The **AgonLight2** port with the optional TWM window style, Files, Viewer and Clock open.*
+
 The **apps are written in C** (SDCC) and call a resident kernel through
 `libgb`. The kernel provides the window system, storage and input services.
 GEOBENCH runs on top of DOS on CPC and MSX2, boots standalone on PCW, and

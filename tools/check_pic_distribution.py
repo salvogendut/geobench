@@ -195,7 +195,8 @@ def main() -> None:
 
     cpc_main = cpc_disk(ROOT / "QA/CPC/Floppies/GEOBENCH.DSK")
     pcw_main = pcw_disk(ROOT / "QA/PCW/Floppies/GEOBENCH.DSK")
-    for distro in (ROOT / "QA/CPC/CARD/GBENCH", ROOT / "QA/MSX/CARD/GBENCH"):
+    for distro in (ROOT / "QA/CPC/CARD/GBENCH", ROOT / "QA/MSX/CARD/GBENCH",
+                   ROOT / "QA/AGON/CARD/GBENCH"):
         names = {path.name for path in distro.glob("*.TBR")}
         if names != set(titlebars):
             sys.exit(f"{distro.relative_to(ROOT)}: title-bar set differs from assets/titlebars")
@@ -355,12 +356,12 @@ def main() -> None:
     print(f"MSX Screen 7 distribution: {mode7_count} additional pictures in QA/MSX/CARD/PICS")
     print(f"portable BDP distribution: {len(backdrops)} byte-identical backdrops across CPC, MSX and PCW")
     print(
-        f"title bars: {len(titlebars)} motifs on card/MSX; "
+        f"title bars: {len(titlebars)} motifs on CPC/MSX/Agon cards; "
         "ORIGINAL on CPC/PCW boot floppies; remaining motifs on "
         "EXTRAS.DSK; ORIGINAL default"
     )
     print(
-        f"title gadgets: {len(gadgets)} themes on card/MSX; ORIGINAL on CPC/PCW "
+        f"title gadgets: {len(gadgets)} themes on CPC/MSX/Agon cards; ORIGINAL on CPC/PCW "
         "boot floppies; remaining themes on EXTRAS.DSK"
     )
     print("CPC floppy cursor: headerless DEFAULT.SPR matches the card distribution")

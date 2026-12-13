@@ -121,10 +121,19 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         click(240,80); word(156,75,"IMPROVED")
         motif=(sd/"GBENCH/FANCY.TBR").read_bytes()
         gadget=(sd/"GBENCH/IMPROVED.GDT").read_bytes()
-        def frame(s,x,y,close_x):
+        def frame(s,x,y,close_x,zoom=False):
             im=native(s)
-            return art_matches(im,motif,x,y,16,14) and art_matches(im,gadget,close_x,y+2,8,10)
+            return (art_matches(im,motif,x,y,16,14) and
+                    art_matches(im,gadget,close_x,y+2,8,10) and
+                    (not zoom or art_matches(im,gadget[20:],close_x-16,y+2,12,10)))
         wait(lambda s:frame(s,156,37,248),"live Settings title or gadget preview differs",10)
+        # Cycle back through ORIGINAL to the new motif, then forward to its gadgets.
+        click(152,64); point(240,64); word(156,57,"ORIGINAL")
+        click(152,64); click(240,80)
+        word(156,57,"TWM"); word(156,75,"TWM")
+        motif=(sd/"GBENCH/TWM.TBR").read_bytes()
+        gadget=(sd/"GBENCH/TWM.GDT").read_bytes()
+        wait(lambda s:frame(s,156,37,248),"live TWM title or gadget preview differs",10)
         click(240,96); word(156,93,"DARKER")
         click(240,112); word(156,111,"NONE")
         click(240,112); word(156,111,"1984")
@@ -159,9 +168,10 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         key("p"); wait(themed,f"{command}: preview differs from BDP/PIC",20)
         key("z"); word(156,111,"464")
         assert not cfg.exists()
-        key("Return"); wait(lambda s:frame(s,176,16,276),f"{command}: Files did not inherit theme",20)
+        key("Return"); wait(lambda s:frame(s,176,16,276,True),f"{command}: Files did not inherit theme",20)
         key("Escape"); word(40,0,"System")
-        assert cfg.read_bytes().startswith(b"GBA2")
+        saved=cfg.read_bytes()
+        assert saved.startswith(b"GBA2") and saved[7:9]==bytes((9,2))
         point(16,16)
         wait(themed,f"{command}: painted desktop differs from BDP/PIC",18)
         exit_to_mos(key,wait)
@@ -169,6 +179,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         pos[:]=[16,16]
         old=cfg.read_bytes()
         key("s"); word(64,40,"Settings",True)
+        wait(lambda s:frame(s,156,37,248),"TWM did not survive MOS relaunch",10)
         click(96,160); click(96,160); word(68,58,"Icons")
         click(240,64); word(156,57,"REFINED")
         click(240,80); word(156,75,"Pointer")

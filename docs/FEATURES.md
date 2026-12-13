@@ -20,6 +20,13 @@ bitmap icons (Disk, Clock, Trash) driven by a joystick (or AMX mouse) / keyboard
 
 ![Current status](../initial.png)
 
+The optional **TWM** window style on AgonLight2, with a stippled title grip,
+an outlined close button and nested squares for maximize/restore. The same
+[title and button artwork](BUILDING.md#twm-window-style) works on all four
+targets, using each desktop's own palette and button positions.
+
+![TWM in Settings over Files in the Fab Agon emulator](../screenshots/AgonLight2-twm.png)
+
 The ICONED icon/cursor editor open on a `.IST` set (magnified canvas, pen palette,
 Prev/Next, UNDO) over a File Manager window — all co-resident under the kernel WM:
 
