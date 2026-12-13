@@ -33,7 +33,7 @@ typedef unsigned char (*gb_agon_validator)(const void *,unsigned);
 /* Private user RAM: 32 KiB per guest slot, slot s at offset s*0x8000 from
  * segment MB+2 (MOS user RAM ends at &0AFFFF). It belongs to the guest in
  * that slot for its lifetime and is undefined at launch; reach it with
- * LIL block copies. GEOBENCH itself uses only segments MB and MB+1. */
+ * LIL block copies. MB+3:8000..ffff is reserved for network driver images. */
 #define AG_GUEST_RAM_SEGMENT 2        /* private RAM starts at segment MB+2 */
 /* Documents opened by an app that performs its own I/O (class 11). The
  * window's current document path is writable: update it after a load or
@@ -67,6 +67,12 @@ typedef char *(*gb_agon_doc_path_fn)(unsigned char save);
 #define GB_AGON_FS_PICTURE 1
 #define GB_AGON_FS_TEXT    2
 #define GB_AGON_KEY_LEFT   0x88
+
+/* Agon-only paged Browser helper at the otherwise-unused GB_NET entry.
+ * Call from a root callback with A=operation and HL=absolute .MOD path;
+ * result is A. The helper must be catalogue class 9, use #1700/#1704 for
+ * operation/result, and leave the current guest's backing slot alone. */
+#define GB_AGON_BROWSER_MODULE_ENTRY 0x80bd
 
 /* A 16-colour (codec 7) APP icon on Agon (docs/APP_ICON_FORMAT.md). Pens 0..3
  * are the desktop pens (ag_inks/ag_rgba); pens 4..15 name the MSX Screen-7

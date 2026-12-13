@@ -261,6 +261,7 @@ static void rebuild(u8 switching)
 
 void ws_run(void)
 {
+    static const u8 net_clear[3]={0xfc,0xf3,0xcf};
     u8 k, i, hit, x;
     memset(guests,0,sizeof guests);
     order[0]=0; slot=0; used=count=1; ag_bar_owner=BAR_GUEST;
@@ -276,6 +277,8 @@ void ws_run(void)
         if (closing) {
             if(mode!=1) --FX.video_blockers;
             ag_worker_stop();
+            FX.network_cached &= net_clear[slot];
+            if (FX.network_owner==slot) FX.network_owner=255;
             closing=dirty=pending_key=0;
             layer_close(); guests[slot].desc=0; slot=NONE; used=--count;
             if (!count) break;

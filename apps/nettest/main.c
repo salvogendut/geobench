@@ -13,6 +13,9 @@
 #ifdef GB_PCW
 #include "gbperrynet.h"
 #endif
+#ifdef GB_AGON
+#include "gbnet_agon.h"
+#endif
 #if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
 #include "gbpicotron.h"
 #define CPC_PERRYNET (*(volatile unsigned char *)0x133D)
@@ -1138,6 +1141,10 @@ static void log_rx(unsigned int n)
 static void fail(const char *msg)
 {
     if (opened) nt_close();
+#ifdef GB_AGON
+    /* Even an init or DNS failure can leave UART1 reserved. */
+    gb_agon_net_shutdown();
+#endif
 #ifdef GB_PCW
     nt_udp_close();
     pn_uart_restore();
@@ -1160,6 +1167,8 @@ static void reset_test(void)
     log_line(0, "NETTEST: example.com:80");
 #ifdef GB_MSX2
     log_line(1, "Backend: TCP/IP UNAPI");
+#elif defined(GB_AGON)
+    log_line(1, gb_agon_net_backend()?"ESP-AT on UEXT UART1":"PerryNet on UEXT UART1");
 #else
     log_line(1, "Backend is selected by the kernel");
 #endif
@@ -1189,6 +1198,16 @@ static void tick(void)
     if (step == STEP_INIT) {
         log_line(2, "init...");
         if (!nt_init(netcfg)) {
+#ifdef GB_AGON
+            switch (gb_agon_net_error()) {
+            case GB_AGON_NET_NO_AT:
+                fail(gb_agon_net_backend()?"FAIL: no AT reply":"FAIL: no PerryNet reply"); break;
+            case GB_AGON_NET_NO_PASSIVE: fail("FAIL: no passive RX"); break;
+            case GB_AGON_NET_NO_WIFI: fail("FAIL: Wi-Fi offline"); break;
+            default: fail("FAIL: ESP setup"); break;
+            }
+            return;
+#else
 #if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
             if (CPC_PERRYNET && !wifi_retried) {
                 wifi_retried = 1;
@@ -1205,8 +1224,17 @@ static void tick(void)
             }
 #endif
             fail("FAIL: net init"); return;
+#endif
         }
+#ifdef GB_AGON
+        if (!gb_agon_net_backend()) log_line(2, "PerryNet ok: 9600 baud");
+        else if (gb_agon_net_baud() == 115200UL) log_line(2, "AT ok: 115200 baud");
+        else if (gb_agon_net_baud() == 57600UL) log_line(2, "AT ok: 57600 baud");
+        else if (gb_agon_net_baud() == 38400UL) log_line(2, "AT ok: 38400 baud");
+        else log_line(2, "AT ok: 9600 baud");
+#else
         log_line(2, "init ok");
+#endif
         step = STEP_DNS;
 #if !defined(GB_PCW) && !defined(GB_MSX2) && !defined(GB_AGON)
     } else if (step == STEP_WIFI) {
@@ -1222,7 +1250,14 @@ static void tick(void)
 #endif
     } else if (step == STEP_DNS) {
         log_line(3, "dns example.com...");
-        if (!nt_resolve(host, ip)) { fail("FAIL: DNS"); return; }
+        if (!nt_resolve(host, ip)) {
+#ifdef GB_AGON
+            fail(gb_agon_connect_error("FAIL: DNS"));
+#else
+            fail("FAIL: DNS");
+#endif
+            return;
+        }
         log_ip(3, "dns ok: ");
         step = STEP_OPEN;
     } else if (step == STEP_OPEN) {
@@ -1250,6 +1285,10 @@ static void tick(void)
             log_rx(n);
             nt_close();
             opened = 0;
+#ifdef GB_AGON
+            /* Let Browser or Telnet use UART1 while PASS stays visible. */
+            gb_agon_net_shutdown();
+#endif
 #ifdef GB_PCW
             log_line(11, "TCP PASS; ntp dns...");
             step = STEP_NTP_DNS;
@@ -1318,6 +1357,9 @@ static void proc(void)
             break;
         case GB_MSG_CLOSE:
             if (opened) nt_close();
+#ifdef GB_AGON
+            gb_agon_net_shutdown();
+#endif
 #ifdef GB_PCW
             nt_udp_close();
             pn_uart_restore();

@@ -262,8 +262,9 @@ resident-kernel bytes.
   desktop. A manual System > Exit smoke test also completed the expected PCW
   warm reboot after restoring the interrupt bootstrap.
 
-The scheduler path and the XAOS compute-worker integration build on all three
-targets. Preemption is the release default; applications are converted
+The scheduler path and the XAOS compute-worker integration build on CPC,
+MSX2 and PCW. Preemption is the release default there; applications are converted
 individually where a pure worker or bounded root job improves responsiveness.
 The cooperative targets remain regression profiles, not the normal
-distribution.
+distribution. AgonLight2 has a separate [timer 5 worker](BUILDING.md#optional-agon-timer-diagnostic)
+and cooperative window callbacks.

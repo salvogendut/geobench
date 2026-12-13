@@ -194,7 +194,8 @@ char *ag_doc_path(u8 save)
     char name[13];
     u8 ok=1;
     if (picked) {
-        if (save) ok=leaf(name,ag_name()) && ag_join(pathbuf,folder,name);
+        if (save) ok=mode==7 ? ag_join(pathbuf,folder,NAME) :
+            (leaf(name,ag_name()) && ag_join(pathbuf,folder,name));
     } else if (*ag_path()) strcpy(pathbuf,ag_path()); else ok=0;
     picked=0;
     return ok ? pathbuf : 0;
@@ -249,7 +250,7 @@ char *ag_filename(const char *caption,u8 text)
     u8 k,n=0;
     char *dot;
     char ext[5];
-    ext[0]='.'; strcpy(ext+1,text==2?"PIC":doc_ext());
+    ext[0]='.'; strcpy(ext+1,text==2?"PIC":text==3?"HTM":doc_ext());
     ag_panel(18,82,44,32); gb_textbw(20,85,caption);
     gb_frame(20,96,38,14,2);
     NAME[0]=0;
@@ -388,7 +389,7 @@ u8 ag_export_pic(const void *buf,unsigned n)
 u8 ag_dialog(void)
 {
     if (op==1) return ag_choose(COL,LINE,LABELS,ITEMS,0);
-    if (op==2) { if(ag_filename(LABELS,1)) return 1; picked=0; return 0; }
+    if (op==2) { if(ag_filename(LABELS,ITEMS&0x40?3:1)) return 1; picked=0; return 0; }
     if (op==3 || op==4) return picker(op==4);
     return 0;
 }

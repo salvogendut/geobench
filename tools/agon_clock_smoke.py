@@ -121,7 +121,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         # Defaults is a draft: Cancel keeps the saved preferences.
         settings("Blank", "5 minutes", "On")
         click(216, 164)
-        t.word(68, 145, "Save keeps the defaults")
+        t.word(68, 177, "Save keeps the defaults")
         for (x, y), v in zip(rows, ("Squares", "2 minutes", "Off")):
             t.word(x, y, v)
         click(96, 164); t.word(*rows[0], "ORIGINAL")

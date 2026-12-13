@@ -4,10 +4,9 @@
 
 # GEOBENCH
 
-A graphical desktop environment for the **Amstrad CPC**, the **MSX2** and the
-**Amstrad PCW** — a hybrid clone that borrows the best ideas from **Commodore
-GEOS** (C64/C128) and the **Amiga Workbench**, reimagined for 8-bit Z80
-hardware.
+GEOBENCH is a graphical desktop inspired by **Commodore GEOS** and **Amiga
+Workbench**. **AgonLight2** is now its fourth official target, alongside the
+**Amstrad CPC**, **MSX2** and **Amstrad PCW**.
 
 ![The GEOBENCH desktop on the Amstrad CPC — file manager, picture viewer, clock](geobench.png)
 
@@ -27,23 +26,27 @@ hardware.
 *The standalone **Amstrad PCW** port, shown in the 1985 emulator's monochrome
 green display mode.*
 
-A resident Z80 **kernel** owns the machine and exposes a fixed jump-table API; the
-**apps are written in C** (SDCC) and run co-resident in expansion-bank pages,
-reaching the kernel through `libgb`. It's a graphical layer on top of an existing
-DOS (AMSDOS / UniDOS / MSX-DOS 2), not a replacement OS — smaller scope than
-[SymbOS](https://www.symbos.de), different goal.
+![AgonLight2 Settings with PerryNet selected](screenshots/AgonLight2-settings.png)
+
+*The **AgonLight2** desktop in Fab Agon Emulator, with Settings open over Files.*
+
+The **apps are written in C** (SDCC) and call a resident kernel through
+`libgb`. The kernel provides the window system, storage and input services.
+GEOBENCH runs on top of DOS on CPC and MSX2, boots standalone on PCW, and
+runs under MOS on the AgonLight2's eZ80.
 
 Release builds use an app-carried, RAM-resident preemptive scheduler on CPC,
 MSX2, and PCW. The desktop remains the non-preemptible owner of hardware,
 storage, modules, input, and composition; pure application computation can run
 in preemptible workers, while I/O-heavy apps advance through bounded root jobs.
+AgonLight2 uses cooperative window callbacks and one optional compute worker.
 No GEOBENCH ROM is required.
 
 The desktop, file tools and graphical Shell build for all targets from the same
-source tree. CPC and PCW ship the complete network app set; Browser and Telnet
-also build for MSX2 through TCP/IP UNAPI. The streaming HTTP browser supports
-links, GET search forms, bounded simple tables, and proxy-converted inline
-pictures; PCW networking uses PerryFi/PerryNet.
+source tree. All four include Browser and Telnet. AgonLight2 networking is
+still experimental: the same apps use PerryNet or ESP-AT, selected in
+**System > Settings > Network**. See the [Agon networking guide](docs/AGON_NETWORK.md)
+for firmware requirements and hardware test status.
 
 <p align="center">
   <img src="screenshots/CPC-Browser.gif" alt="GEOBENCH Browser showing FrogFind, Google, Ask, and Lycos on the Amstrad CPC" width="48%">
@@ -59,16 +62,6 @@ them into GEOBENCH's compact picture format.*
 
 *Kana Mahjong on the **Amstrad CPC**, the first native game made for GEOBENCH.*
 
-Targets:
-the CPC (Albireo/M4 card + AMSDOS floppy), the [MSX2](docs/MSX2.md)
-(MSX-DOS 2 / Nextor, selectable 4-colour Screen 6 or 16-colour Screen 7) and the
-[Amstrad PCW](docs/PCW.md)
-(8256/8512 — boots standalone from its own boot sector, CGA2 colour in the
-1985 emulator).
-
-The [AgonLight2 port](docs/BUILDING.md#experimental-agonlight2-target) runs
-under MOS and supports 320x240 and 640x480. It is an opt-in build target.
-
 ## Quick start
 
 The ready-to-run media is committed under `QA/` — no build needed. Copy it to real
@@ -76,9 +69,16 @@ hardware, or use the disk images in an emulator.
 
 ### AgonLight2
 
-Copy the contents of [`QA/AGON/CARD/`](QA/AGON/CARD) to the root of the SD
-card and run `geobench` at the MOS prompt. Choose **Settings > Resolution**
-to switch display modes.
+Copy the **entire contents** of [`QA/AGON/CARD/`](QA/AGON/CARD) to the SD
+card root and run `geobench` at the MOS prompt. Press **F** to open Files.
+The desktop starts at 320x240. Choose **System > Settings > Resolution**
+and save **640x480** for a larger workspace and fullscreen Telnet.
+
+For Wi-Fi, use an Olimex MOD-WIFI-ESP8266 on UEXT with the
+[PerryNet](https://github.com/salvogendut/PerryNet) `modwifi_agon` firmware.
+Leave **Network** at **PerryNet** and run `GBENCH/NETTEST.APP` first.
+Browser works at either resolution. The optional ESP-AT driver requires
+passive receive support, which the original 2016 AT firmware lacks.
 
 ### Amstrad CPC
 
@@ -148,7 +148,7 @@ to switch display modes.
 ### Browser proxy
 
 The optional [GB-proxy](https://github.com/salvogendut/GB-proxy) companion makes
-modern HTTPS pages practical for the CPC, MSX2, and PCW Browser. It simplifies HTML,
+modern HTTPS pages practical for Browser. It simplifies HTML,
 shortens destination URLs, and converts web images into bounded GBPC pictures.
 Browser retains simple table rows from that HTML and lays them out as a compact
 grid: up to three columns on MSX2, or two on CPC and PCW with wider rows
@@ -171,24 +171,28 @@ Set `PRESET = "geobench"` in `config.py`, then start it:
 ./start_macproxy.sh --port=5001
 ```
 
-In `BROWSER.APP`, open **Settings > Proxy** and enter
+In `BROWSER.APP`, open **Net > HTTP Proxy** on AgonLight2 or **Settings > Proxy**
+on CPC, MSX2 and PCW. Enter
 `http://127.0.0.1:5001` when the emulator and proxy run on the same computer.
-Real CPC/MSX2/PCW hardware must use the proxy computer's LAN address, for example
+Real hardware must use the proxy computer's LAN address, for example
 `http://192.168.1.10:5001`. The value is persisted as `PROXY=` in
 `GEOBENCH.CFG`. GB-proxy serves plain HTTP to the 8-bit client, so run it only
 on a trusted network and do not use it for sensitive accounts.
 
-Building from source is for developers — see [docs/BUILDING.md](docs/BUILDING.md).
+To build from source, `make all` builds all four distributions. Use `make agon`
+for the AgonLight2 card alone. See [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Documentation
 
 - **[About](docs/ABOUT.md)** — what GEOBENCH is, why, how it works, design
   inspirations, target hardware, goals and non-goals, project layout.
 - **[Features](docs/FEATURES.md)** — what works today, with screenshots.
-- **[Building & running](docs/BUILDING.md)** — CPC, MSX2, and PCW builds, deploy
+- **[Building & running](docs/BUILDING.md)** — CPC, MSX2, PCW and AgonLight2 builds, deploy
   targets, and the optional GEOBENCH ROM.
 - **[The MSX2 target](docs/MSX2.md)** — selectable Screen 6/7, TCP/IP UNAPI, and
   the openMSX harness.
+- **[The AgonLight2 target](docs/BUILDING.md#agonlight2-target)**: MOS, SD card,
+  video modes, Fab emulator and [network setup](docs/AGON_NETWORK.md).
 - **[Portable picture format](docs/PIC_FORMAT.md)** — the byte-identical GBPC v2
   payload shared by CPC, MSX2, and PCW.
 - **[Architecture](docs/ARCHITECTURE.md)** — current memory, execution, storage,
@@ -201,8 +205,8 @@ Building from source is for developers — see [docs/BUILDING.md](docs/BUILDING.
 
 ## Where it's going
 
-The core desktop, windowing, file manager, preemptive runtime, C app model, and
-major bundled apps work across all three targets. Current work is tracked in the
+The core desktop, windowing, file manager and C app model work across all four
+targets. App availability and scheduling vary by target. Current work is tracked in the
 [roadmap](docs/ROADMAP.md); the main remaining areas are deeper directory
 navigation, finishing bounded responsiveness audits for network applications,
 and target-specific ports or enhancements that can stay outside the resident

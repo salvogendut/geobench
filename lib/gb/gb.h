@@ -741,8 +741,8 @@ unsigned char gb_net_device(unsigned char op, unsigned int arg); /* optional CPC
 unsigned char gb_net_init(const unsigned char *cfg22);     /* 1 = chip present + configured */
 unsigned char gb_net_open(void);                           /* 1 = socket opened (TCP) */
 unsigned char gb_net_connect(const unsigned char *ip, unsigned int port);  /* 1 = connected */
-#ifdef GB_PCW
-unsigned char gb_net_connect_host(const char *host, unsigned int port); /* PerryNet resolves during open */
+#if defined(GB_PCW) || defined(GB_AGON)
+unsigned char gb_net_connect_host(const char *host, unsigned int port); /* backend resolves during open */
 #endif
 unsigned char gb_net_send(const unsigned char *buf, unsigned int len);     /* 1 = all bytes sent; len > GB_NET_MAXIO fails */
 unsigned int  gb_net_recv(unsigned char *buf, unsigned int maxlen);        /* poll: bytes received, never waits for peer data */

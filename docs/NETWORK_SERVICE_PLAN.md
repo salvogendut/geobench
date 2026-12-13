@@ -12,7 +12,9 @@ small stack only if a future adapter exposes raw packets instead of sockets.
 - Apps call `gb_net_*`; CPC dispatches to `GBNET.MOD`, `GBNETM4.MOD` or
   `GBNETPN.MOD`. Albireo and M4 card builds cache the selected module in
   `PAGE_DATA` until another data module replaces it; floppy builds reload it.
-  MSX apps use UNAPI through their linked stub. PCW Telnet, WGET and Browser
+  MSX apps use UNAPI through their linked stub. On AgonLight2, NETTEST, Telnet
+  and Browser share cached UART1 modules selected in System > Settings (see
+  [AGON_NETWORK.md](AGON_NETWORK.md)). PCW Telnet, WGET and Browser
   use the same app-linked PerryNet socket code; NETTEST and TIMESYNC retain
   their diagnostic/maintenance commands.
 - The CPC ABI has one logical TCP socket, a 1 KiB transfer buffer at `#2200`,

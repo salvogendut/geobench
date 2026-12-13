@@ -167,35 +167,45 @@ static u8 checksum(u8 n) { u8 sum=0xa5; while(n--) sum^=buf[4+n]; return sum; }
 static void read_cfg(void) {
     u8 i,initial=B.basic.flags,n=load(config,sizeof(A)+72+6);
     B=defaults; B.basic.flags=initial;
+    FX.network_saved=0;
     if(n==8 && !memcmp(buf,"GBA1",4) && buf[4]<2 && buf[5]<5 && buf[6]<4 && buf[7]==checksum(3))
         memcpy(&B,buf+4,3);
     else if((n==sizeof(A)+5 && !memcmp(buf,"GBA2",4)) ||
-            (n==sizeof(A)+72+5 && !memcmp(buf,"GBA3",4))) {
+            (n==sizeof(A)+72+5 && !memcmp(buf,"GBA3",4)) ||
+            (n==sizeof(A)+6 && !memcmp(buf,"GBA4",4)) ||
+            (n==sizeof(A)+72+6 && !memcmp(buf,"GBA5",4))) {
+        u8 newer=buf[3]>='4';
         if(buf[n-1]==checksum(n-5)) {
             Appearance *a=(Appearance *)(buf+4);
-            if(buf[3]=='3') for(i=0;i<8;i++) {
+            if(buf[3]=='3' || buf[3]=='5') for(i=0;i<8;i++) {
                 char *name=(char *)buf+4+sizeof(A)+9*i;
                 name[8]=0;
                 if(i!=6 && name[0]) {
                     u8 v=lookup(i,name); (&a->motif)[i]=v==255?0:v;
                 }
             }
-            if(valid(a)) B=*a;
+            if(valid(a) && (!newer || buf[n-2]<=1)) {
+                B=*a;
+                if(newer) FX.network_saved=buf[n-2];
+            }
         }
     }
-    A=B;
+    A=B; FX.network_edit=FX.network_saved;
 }
 static u8 save_cfg(void) {
     u8 i,n=sizeof A,named=0;
-    if(A.basic.saver<2 && !memcmp(&A.motif,&defaults.motif,sizeof(A)-3)) n=3;
-    memcpy(buf,n==3?"GBA1":"GBA2",4); memcpy(buf+4,&A,n); buf[4+n]=checksum(n);
+    if(A.basic.saver<2 && !FX.network_edit && !memcmp(&A.motif,&defaults.motif,sizeof(A)-3)) n=3;
+    memcpy(buf,n==3?"GBA1":"GBA2",4); memcpy(buf+4,&A,n);
     for(i=0;i<8;i++) if((&A.motif)[i]>=limits[i]) named=1;
     if(named) {
         buf[3]='3'; memset(buf+4+n,0,72);
         for(i=0;i<8;i++) if((&A.motif)[i]>=limits[i])
             strcpy((char *)buf+4+n+9*i,choice(i,(&A.motif)[i]));
-        n+=72; buf[4+n]=checksum(n);
+        n+=72;
     }
+    /* Keep the original format for the default (PerryNet) backend. */
+    if(FX.network_edit) { buf[3]+=2; buf[4+n++]=FX.network_edit; }
+    buf[4+n]=checksum(n);
     handle=create(config);
     if(!handle) return 0;
     { unsigned sent=write_file(buf,n+5); close_file(); return sent==n+5; }
@@ -355,6 +365,7 @@ static void settings(void) {
     if(!FX.tab) {
         setting_row(0,"Screensaver",savers[A.basic.saver]); setting_row(1,"Idle timeout",delays[A.basic.timeout]);
         setting_row(2,"Show seconds",A.basic.flags&1?"On":"Off"); setting_row(3,"Resolution",A.basic.flags&2?"640x480":"320x240");
+        setting_row(4,"Network",FX.network_edit?"ESP-AT":"PerryNet");
     } else if(FX.tab<3) {
         for(i=0;i<4;i++) { u8 j=i+(FX.tab-1)*4; setting_row(i,fields[j],choice(j,(&A.motif)[j])); }
     } else if(FX.tab==4) {
@@ -373,10 +384,10 @@ static void settings(void) {
     } else {
         setting_row(0,"Glyphs",A.kana?"Kana":"Binary"); setting_row(1,"Speed",num(A.rain)); setting_row(2,"Colour",num(A.colour));
     }
-    button(X+2,Y+89,14,"Preview"); button(X+19,Y+89,11,"Save"); button(X+33,Y+89,14,"Cancel");
-    if(FX.error==1) gb_textbw(X+2,Y+108,"Cannot write AGON.CFG");
-    else if(FX.error) gb_textbw(X+2,Y+108,"Save keeps the defaults");
-    else if((A.basic.flags>>1)!=ag_vga && FX.video_blockers) gb_textbw(X+2,Y+108,"Applies when apps close");
+    button(X+2,Y+107,14,"Preview"); button(X+19,Y+107,11,"Save"); button(X+33,Y+107,14,"Cancel");
+    if(FX.error==1) gb_textbw(X+2,Y+140,"Cannot write AGON.CFG");
+    else if(FX.error) gb_textbw(X+2,Y+140,"Save keeps the defaults");
+    else if((A.basic.flags>>1)!=ag_vga && FX.video_blockers) gb_textbw(X+2,Y+140,"Applies when apps close");
     button(X+2,Y+122,16,FX.tab==0?"Appearance":FX.tab==1?"More...":FX.tab==2?"Colours":"General");
     if(options()) button(X+19,Y+122,12,"Options");
     button(X+33,Y+122,14,"Defaults");
@@ -426,13 +437,14 @@ static u8 click(void) {
         if(x>=19 && x<31 && options()) FX.tab=3;
         /* A draft, like any other change: Save keeps it, Cancel discards it.
          * The resolution is a display choice for this launcher: keep it. */
-        if(x>=33 && x<47) { i=A.basic.flags&VGA; A=defaults; A.basic.flags=i; FX.error=2; } }
-    else if(x>=23 && x<47 && y>=18 && y<84 && (y-18)%18<12) {
+        if(x>=33 && x<47) { i=A.basic.flags&VGA; A=defaults; A.basic.flags=i; FX.network_edit=0; FX.error=2; } }
+    else if(x>=23 && x<47 && y>=18 && y<(FX.tab?84:102) && (y-18)%18<12) {
         i=(y-18)/18;
         if(!FX.tab) {
             if(!i) cycle(&A.basic.saver,0,NSAVERS-1,1,back);
             if(i==1) cycle(&A.basic.timeout,0,4,1,back);
-            if(i>=2) A.basic.flags^=1<<(i-2);
+            if(i==4) FX.network_edit^=1;
+            else if(i>=2) A.basic.flags^=1<<(i-2);
         } else if(FX.tab<3) { i+=(FX.tab-1)*4; cycle(&(&A.motif)[i],0,counts[i]-1,1,back); }
         else if(FX.tab==4) cycle(&A.pens[i],0,15,1,back);
         else if(A.basic.saver==9) {
@@ -442,7 +454,7 @@ static u8 click(void) {
         } else {
             if(!i) A.kana^=1; if(i==1) cycle(&A.rain,1,3,1,back); if(i==2) cycle(&A.colour,1,15,1,back);
         }
-    } else if(y>=89 && y<101) {
+    } else if(y>=107 && y<119) {
         if(x>=2 && x<16) return 4; if(x>=19 && x<30) return 5; if(x>=33 && x<47) return 6;
     }
     return 0;

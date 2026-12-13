@@ -54,7 +54,8 @@ PREEMPTIVE      equ 0
                 jp AG_SYSTEM+48
                 defs GB_WMMANAGED-$,#c9
                 jp AG_SYSTEM+18
-                defs GB_NET+3-$,#c9   ; reserve the complete public table
+                defs GB_NET-$,#c9
+                jp browser_module_call ; Agon-only: GB_NET is otherwise unused
 
 ; Private calls from the resident workspace, after the public ABI.
                 assert $ == #80c0
@@ -73,6 +74,12 @@ fx_call         push af
                 xor a
 fx_slot         ld (fx_restore+1),a
                 call AG_SYSTEM+60
+                pop af
+                bit 7,a
+                jr nz,module_load
+                bit 6,a
+                jr nz,module_cached
+                push af
                 ld a,3
                 call AG_SYSTEM+63
                 pop af
@@ -84,6 +91,21 @@ fx_restore      ld a,0
                 call AG_SYSTEM+63
                 pop af
                 ret
+; $4a/$4b via fx_call select a validated driver in RAM. The caller checks
+; the image-valid bit, set by the module only after its first disk load.
+module_cached   and 15
+                call AG_SYSTEM+63
+                jr module_enter
+module_load     pop hl
+                call AG_SYSTEM+12
+                cp 9
+                jr nz,module_bad
+module_enter    call #4000
+                ld a,(#1704)
+                jr module_result
+module_bad      xor a
+module_result   push af
+                jr fx_restore
 paint_guest     ld a,(AG_FILEMODE)
                 or a
                 jr z,chrome_done
@@ -293,3 +315,17 @@ guest_setup     db 31,0,AG_STATUS_ROW," Space: click  Ctrl-W: swap  Esc: close"
                 assert guest_setup+42 == $
 wnd_title       equ #17e4
                 include "draw.asm"
+
+; Browser helper: A=operation, HL=absolute .MOD path, result in A. fx_call
+; stores the current guest before ag_load overwrites #4000. Only catalogue
+; class 9 is entered, and fx_call restores the guest on load failure too.
+browser_module_call
+                bit 6,a
+                jr nz,module_call_path
+                ld (#1700),a
+module_call_path
+                xor a
+                ld (#1704),a
+                push hl
+                ld a,#80
+                jp fx_call

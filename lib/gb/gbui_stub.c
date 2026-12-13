@@ -83,7 +83,7 @@ unsigned char gb_prompt(const char *caption, char *buf, unsigned char maxlen)
     while (*s) *p++ = *s++;
     *p = 0;
     if (!run_ui()) return 0;
-    for (i = 0; i < maxlen && i < 16; i++) buf[i] = UI_NAME[i];
+    for (i = 0; i < (maxlen & 0x3f) && i < 16; i++) buf[i] = UI_NAME[i];
     return 1;
 }
 

@@ -134,9 +134,24 @@ def smoke(card, host):
     with tempfile.TemporaryDirectory(dir=card.parent) as temp:
         sd = Path(temp, "card")
         shutil.copytree(card, sd)
+        appnames = sorted(p.name for p in (sd / "GBENCH").glob("*.APP"))
+        if os.environ.get("AGON_TELNET_ONLY"):
+            shutil.copy2(sd / "GBENCH/TELNET.APP", sd / "TELNET.APP")
+        if any(os.environ.get(name) for name in
+               ("AGON_BROWSER_CORE_ONLY", "AGON_BROWSER_LOCAL_ONLY",
+                "AGON_BROWSER_SPOOL_ONLY", "AGON_BROWSER_PROXY_ONLY")):
+            (sd / "LARGE.HTM").write_bytes(
+                b"<title>Local Large</title><p>Disk-backed page</p>"
+                b"<img src='/LOCAL.PIC'>" + b" " * 18000)
+            (sd / "LOCAL.PIC").write_bytes(
+                b"GBPC\x02\x06\x10\x00\x08\x00\x00\x0a\x0c\x1a" +
+                bytes([0x1b]) * 32)
+            if os.environ.get("AGON_BROWSER_VGA"):
+                shutil.copy2(card.parents[1] / "QA/AGON/VGA/GBVGA.BIN", sd / "GBVGA.BIN")
         # The interactive emulator card may have the user's resolution/theme.
         # Tests start at launcher defaults; never alter the original card.
-        (sd/"GBENCH/AGON.CFG").unlink(missing_ok=True)
+        if not os.environ.get("AGON_BROWSER_AT_ONLY"):
+            (sd/"GBENCH/AGON.CFG").unlink(missing_ok=True)
         logo = sd / "PICS/LOGO.PIC"
         cmd = [*host, "env", f"DISPLAY={os.environ['DISPLAY']}",
                f"XAUTHORITY={os.environ['XAUTHORITY']}", "flatpak", "run",
@@ -182,6 +197,12 @@ def smoke(card, host):
             app = cmd.index("io.github.tomm.fab_agon_emulator")
             cmd[app:app] = [f"--filesystem={Path(vdp).parent}:ro"]
             cmd += ["--vdp", vdp]
+        peer = None
+        if root := os.environ.get("AGON_BROWSER_UART"):
+            from agon_browser_uart import PerryNet
+            peer = PerryNet(telnet=bool(os.environ.get("AGON_TELNET_ONLY")))
+            shutil.copy2(sd / "GBENCH/NETTEST.APP", sd / "NETTEST.APP")
+            cmd = peer.command(root, sd)
         process = subprocess.Popen(cmd)
         try:
             win = run("xdotool", "search", "--sync", "--onlyvisible", "--name",
@@ -191,6 +212,14 @@ def smoke(card, host):
 
             def screen():
                 return Image.open(BytesIO(run("import", "-window", win, "png:-"))).convert("RGB")
+
+            def pointer_at(s, x, y):
+                # Foreground pixels from the 8x8 GEOBENCH pointer sprite.
+                for dx, dy, expected in ((0,0,0), (0,1,0), (1,2,255), (2,2,0),
+                                         (2,3,255), (3,3,0), (1,6,255), (1,7,0)):
+                    point = ((2*(x+dx)+1)*s.width//640, (2*(y+dy)+1)*s.height//480)
+                    if s.getpixel(point) != (expected,)*3: return False
+                return True
 
             def key(name):
                 # Hold through a guest video frame, like a person: burst()
@@ -272,6 +301,25 @@ def smoke(card, host):
                 time.sleep(.15)
                 key("space")
 
+            def open_file_icon(name, move, matches=None):
+                if matches is None:
+                    matches = lambda s, x, y, text: label_matches(s, font, x, y, text, blue=True)
+                cells = ((x, y) for y in (64, 108, 152) for x in (48, 124, 200))
+                cells = tuple(cells)
+                wait_for(lambda s: any(matches(s, x, y, app) for x, y in cells for app in appnames),
+                         "File Manager did not finish listing apps")
+                for _ in range(16):
+                    shot = screen()
+                    cell = next(((x, y) for x, y in cells if matches(shot, x, y, name)), None)
+                    if cell:
+                        move(cell[0] + 24, cell[1] - 24)
+                        double_click()
+                        return
+                    move(40, 176)
+                    key("space")
+                    time.sleep(.15)
+                raise AssertionError(f"File Manager entry {name!r} missing")
+
             def drag(horizontal, vertical, text_entry=False):
                 if text_entry:
                     run("xdotool", "keydown", "Shift_L")
@@ -322,6 +370,436 @@ def smoke(card, host):
                 raise AssertionError(f"could not select {name!r}")
 
             time.sleep(3)  # MOS and the VDP boot independently
+            if os.environ.get("AGON_NETWORK_SETTINGS_ONLY"):
+                pos = [16, 16]
+                def point(x, y):
+                    for i, value in enumerate((x, y)):
+                        steps = (value - pos[i]) // 8
+                        if steps:
+                            move_keys((("Left", "Right"), ("Up", "Down"))[i][steps > 0],
+                                      abs(steps))
+                            pos[i] += steps * 8
+                launch()
+                wait_wallpaper()
+                key("s")
+                label(68, 130, "Network")
+                label(156, 129, "PerryNet")
+                point(224, 136)
+                key("space")
+                label(156, 129, "ESP-AT")
+                point(152, 152)
+                key("space")
+                config = (sd / "GBENCH/AGON.CFG").read_bytes()
+                assert config[:4] == b"GBA4" and config[-2] == 1
+                assert config[-1] == (0xa5 ^ __import__("functools").reduce(
+                    lambda a, b: a ^ b, config[4:-1], 0))
+                key("Escape")
+                launch()
+                wait_wallpaper()
+                pos[:] = [16, 16]
+                key("s")
+                label(68, 130, "Network")
+                label(156, 129, "ESP-AT")
+                print("Agon network Settings: default and saved backend OK", flush=True)
+                return
+            if os.environ.get("AGON_MODULE_ONLY"):
+                pos = [16, 16]
+                def point(x, y):
+                    for i, v in enumerate((x, y)):
+                        steps = (v - pos[i]) // 8
+                        if steps:
+                            move_keys((("Left", "Right"), ("Up", "Down"))[i][steps > 0],
+                                      abs(steps))
+                        pos[i] = v
+                launch()
+                label(40, 0, "System")
+                key("f")
+                title("SD:")
+                point(64, 40)
+                double_click()
+                open_file_icon("MODTEST.APP", point)
+                wait_for(lambda s: label_matches(s, font, 40, 40, "Module OK", blue=True),
+                         "module call did not restore the guest or private RAM", 20)
+                print("Agon Browser helper: valid/rejected load and private RAM restore OK",
+                      flush=True)
+                return
+            if any(os.environ.get(name) for name in
+                   ("AGON_BROWSER_CORE_ONLY", "AGON_BROWSER_LOCAL_ONLY",
+                    "AGON_BROWSER_SPOOL_ONLY", "AGON_BROWSER_PROXY_ONLY")):
+                vga_browser = bool(os.environ.get("AGON_BROWSER_VGA"))
+                dx = dy = 0
+                def browser_view(s):
+                    return s.crop((dx, dy, dx+320, dy+240)) if vga_browser else s
+                def browser_label(s, x, y, value, selected=False, blue=False):
+                    return label_matches(browser_view(s), font, x, y, value,
+                                         selected=selected, blue=blue)
+                pos = [16, 16]
+                def point(x, y):
+                    for i, v in enumerate((x, y)):
+                        delta = v - pos[i]
+                        steps = (abs(delta) + 4) // 8
+                        if steps:
+                            move_keys((("Left", "Right"), ("Up", "Down"))[i][delta > 0],
+                                      steps)
+                            pos[i] += steps * (1 if delta > 0 else -1) * 8
+                launch("gbvga" if vga_browser else "geobench")
+                wait_for(lambda s: browser_label(s, 40, 0, "System"),
+                         "Browser desktop did not open")
+                key("f")
+                wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                         "Browser Files did not open")
+                if peer:
+                    # PASS must release the shared driver without requiring the
+                    # user to close Net Test before starting another client.
+                    open_file_icon("NETTEST.APP", point, matches=lambda s, x, y, value:
+                                   browser_label(s, x, y, value, blue=True))
+                    wait_for(lambda s: browser_label(s, 40, 122, "PASS", blue=True),
+                             "Net Test did not complete before Browser", 15)
+                    key("ctrl+w")
+                    wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                             "Could not switch from Net Test to Files")
+                point(64, 40)
+                double_click()
+                open_file_icon(os.environ.get("AGON_BROWSER_REAL_NAME", "BROWSER.APP")
+                               if os.environ.get("AGON_BROWSER_REAL")
+                               else "BRTEST.APP", point,
+                               matches=lambda s, x, y, value:
+                                   browser_label(s, x, y, value, blue=True))
+                if capture := os.environ.get("AGON_CAPTURE_DIR"):
+                    Path(capture).mkdir(parents=True, exist_ok=True)
+                    screen().save(Path(capture, "browser-open-vga.png" if
+                                      os.environ.get("AGON_BROWSER_VGA") else "browser-open.png"))
+                wait_for(lambda s: browser_label(s, 8, 42, "Enter URL", blue=True),
+                         "Browser did not open")
+                if peer:
+                    key("g")
+                    run("xdotool", "type", "--delay", "80", "http://frogfind.au")
+                    key("Return")
+                    for msg in ("DNS lookup failed", "TCP connect failed"):
+                        wait_for(lambda s: browser_label(s, 8, 42, msg, blue=True),
+                                 f"Browser did not report {msg}", 15)
+                        key("g")
+                        key("Return")
+                    def receiving(s):
+                        return browser_label(s, 8, 42, "Receiving page...", blue=True)
+                    wait_for(receiving, "Browser did not start receiving over UART", 15)
+                    # Send PS/2 motion via SDL, first into the content and then
+                    # out of the window to the top bar during the same transfer.
+                    for dx, dy, x, y in ((72, 96, 72, 96), (32, -96, 104, 0)):
+                        run("xdotool", "mousemove_relative", "--", str(dx), str(dy))
+                        wait_for(lambda s: receiving(s) and any(
+                                 pointer_at(s, px, py) for px in range(x-4, x+5)
+                                 for py in range(max(0, y-4), y+5)),
+                                 f"Mouse did not reach {x},{y} during receive", 2)
+                    wait_for(lambda s: peer.closed == len(peer.expected) and
+                             browser_label(s, 8, 53, "FrogFind!", blue=True) and
+                             browser_label(s, 8, 42, "Page complete", blue=True),
+                             "Browser did not finish close-delimited page over UART", 30)
+                    assert peer.requests == peer.expected
+                    print("Agon Browser: PerryNet UART DNS/TCP retries, page, mouse, EOF and requests OK")
+                    return
+                if os.environ.get("AGON_BROWSER_LOCAL_ONLY"):
+                    key("g")
+                    run("xdotool", "type", "--delay", "80", "file:/LARGE.HTM")
+                    key("Return")
+                    wait_for(lambda s: browser_label(s, 8, 53,
+                                                     "Local Large", blue=True),
+                             "Browser did not load large local HTML", 20)
+                    wait_for(lambda s: browser_label(s, 20, 66,
+                                                     "Disk-backed page"),
+                             "Browser did not render large local HTML", 20)
+                    colors = ((0, 0, 0), (0, 170, 170),
+                              (170, 170, 0), (255, 255, 255))
+                    def local_image(s):
+                        view = browser_view(s)
+                        scale = view.width // 320
+                        return any(all(view.getpixel(((x+i)*scale+scale//2,
+                                                       y*scale+scale//2)) == colors[i]
+                                       for i in range(4))
+                                   for y in range(70, 190)
+                                   for x in range(20, 280))
+                    wait_for(local_image, "Browser did not draw local GBPC image", 20)
+                    print("Agon Browser local HTML: disk-backed 18 KB page OK", flush=True)
+                    return
+                if os.environ.get("AGON_BROWSER_SPOOL_ONLY"):
+                    key("g")
+                    run("xdotool", "type", "--delay", "80",
+                        "http://example.test:8080/large")
+                    key("Return")
+                    wait_for(lambda s: browser_label(s, 8, 53,
+                                                     "Remote Large", blue=True),
+                             "Browser did not load large remote HTML", 30)
+                    wait_for(lambda s: browser_label(s, 8, 42,
+                                                     "Page cache full", blue=True),
+                             "Browser did not finish large remote HTML", 30)
+                    spools = list((sd / "GBENCH").glob("GBWS?.TMP"))
+                    assert len(spools) == 1, "Browser did not spool remote HTML"
+                    data = spools[0].read_bytes()
+                    assert len(data) > 16000 and data.startswith(
+                        b"<title>Remote Large</title><p>Spool over 16K</p>")
+                    point(44, 4)
+                    key("space")
+                    point(65, 26)
+                    key("space")
+                    point(80, 160)
+                    key("space")
+                    run("xdotool", "type", "--delay", "80", "PAGE.HTM")
+                    time.sleep(.4)
+                    key("Return")
+                    until = time.monotonic() + 30
+                    while not (sd / "PAGE.HTM").exists() and time.monotonic() < until:
+                        time.sleep(.2)
+                    assert (sd / "PAGE.HTM").exists(), "Browser did not save remote HTML"
+                    wait_for(lambda s: browser_label(s, 8, 42,
+                                                     "Page saved", blue=True),
+                             "Browser did not report Save Source completion", 12)
+                    if capture := os.environ.get("AGON_CAPTURE_DIR"):
+                        screen().save(Path(capture, "browser-after-save.png"))
+                    assert (sd / "PAGE.HTM").read_bytes() == data, \
+                        "Browser Save Source was not byte-exact"
+                    assert not list((sd / "GBENCH").glob("GBWV?.TMP")), \
+                        "Browser left a Save Source stage file"
+                    assert not list((sd / "GBENCH").glob("GBWB?.BAK")), \
+                        "Browser left a Save Source backup"
+                    key("Escape")
+                    wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                             "Browser Save Source damaged the underlying Files window")
+                    print("Agon Browser remote HTML: complete spool and byte-exact Save Source OK",
+                          flush=True)
+                    return
+                if os.environ.get("AGON_BROWSER_PROXY_ONLY"):
+                    point(80, 4)
+                    key("space")
+                    point(90, 16)
+                    key("space")
+                    wait_for(lambda s: browser_label(s, 8, 42,
+                                                     "Proxy (blank for direct)", blue=True),
+                             "Browser did not open proxy editor")
+                    run("xdotool", "type", "--delay", "80", "proxy.test:3128")
+                    key("Return")
+                    wait_for(lambda s: browser_label(s, 8, 42,
+                                                     "HTTP proxy enabled", blue=True),
+                             "Browser did not save proxy setting")
+                    assert b"PROXY=proxy.test:3128" in (sd / "GEOBENCH.CFG").read_bytes(), \
+                        "Browser did not persist proxy setting"
+                    key("g")
+                    run("xdotool", "type", "--delay", "80",
+                        "http://example.test:8080/start")
+                    key("Return")
+                    wait_for(lambda s: browser_label(s, 8, 53,
+                                                     "Proxy Test", blue=True),
+                             "Browser did not route an absolute request through proxy", 20)
+                    print("Agon Browser proxy: configured absolute request OK", flush=True)
+                    return
+                if os.environ.get("AGON_BROWSER_NETWORK_ONLY"):
+                    key("g")
+                    run("xdotool", "type", "--delay", "80",
+                        "http://example.test:8080/stall")
+                    key("Return")
+                    wait_for(lambda s: browser_label(s, 8, 42, "Receiving page...", blue=True)
+                             and browser_label(s, 228, 26, "Stop"),
+                             "Browser did not expose Stop while receiving", 20)
+                    # The rest of the session must use the validated page in
+                    # RAM, even for shutdown/reconnect. Only touch the SD copy.
+                    driver = sd / "GBENCH" / ("GBNETAT.MOD" if os.environ.get(
+                        "AGON_BROWSER_AT_ONLY") else "GBNETPN.MOD")
+                    driver.rename(driver.with_suffix(".BAK"))
+                    point(240, 32)
+                    key("space")
+                    wait_for(lambda s: browser_label(s, 8, 42, "Cancelled", blue=True),
+                             "Browser did not cancel a stalled response")
+                    point(300, 120)
+                    key("g")
+                    key("BackSpace")
+                    key("BackSpace")
+                    run("xdotool", "type", "--delay", "80", "rt")
+                else:
+                    key("g")
+                    run("xdotool", "type", "--delay", "80",
+                        "http://example.test:8080/start")
+                key("Return")
+                wait_for(lambda s: browser_label(s, 8, 53, "Agon Test", blue=True),
+                         "Browser did not load fixture page", 20)
+                def row_of(text, x=20, y=66, shot=None):
+                    if shot is None: shot = screen()
+                    return next((i for i in range(20) if browser_label(
+                        shot, x, y + 8*i, text)), None)
+                wait_for(lambda s: row_of("Next page") is not None,
+                         "Browser link not drawn")
+                def image_matches(s):
+                    colors = ((0, 0, 0), (0, 170, 170),
+                              (170, 170, 0), (255, 255, 255))
+                    view = browser_view(s)
+                    return all(view.getpixel(((2*(156+i)+1)*view.width//640,
+                                              (2*130+1)*view.height//480)) == color
+                               for i, color in enumerate(colors))
+                wait_for(image_matches, "Browser inline GBPC image not drawn", 20)
+                if vga_browser:
+                    # Keep pointing and sampling relative to the moved window.
+                    # The page now lies below the 8-bit scanline boundary.
+                    point(136, 16)
+                    drag(36, 28)
+                    dx, dy = 288, 224
+                    wait_for(lambda s: browser_label(s, 232, 26, "Go") and
+                             browser_label(s, 8, 53, "Agon Test", blue=True) and
+                             image_matches(s) and row_of("Next page", shot=s) is not None,
+                             "Browser content did not follow its window")
+                if capture := os.environ.get("AGON_CAPTURE_DIR"):
+                    Path(capture).mkdir(parents=True, exist_ok=True)
+                    screen().save(Path(capture, "browser-first.png"))
+                link_row = row_of("Next page")
+                point(36, 66 + 8*link_row + 3)
+                key("space")
+                wait_for(lambda s: browser_label(s, 8, 53, "Second", blue=True),
+                         "Browser link did not navigate", 20)
+                if os.environ.get("AGON_BROWSER_NETWORK_ONLY"):
+                    point(288, 32)
+                    key("space")
+                else:
+                    key("b")
+                wait_for(lambda s: browser_label(s, 8, 53, "Agon Test", blue=True)
+                         and image_matches(s),
+                         "Browser Back did not restore the page", 20)
+                if os.environ.get("AGON_BROWSER_NETWORK_ONLY"):
+                    print("Agon Browser runtime: Stop, cached HTTP, image, links and Back OK",
+                          flush=True)
+                    return
+                point(300, 120)
+                wait_for(lambda s: browser_label(s, 168, 117, "D"),
+                         "Browser dropped the second table row")
+                wait_for(lambda s: row_of("one", 24, 68) is not None,
+                         "Browser GET field not drawn")
+                form_row = row_of("one", 24, 68)
+                point(40, 68 + 8*form_row + 3)
+                key("space")
+                key("x")
+                key("Return")
+                wait_for(lambda s: browser_label(s, 8, 53, "Search", blue=True),
+                         "Browser GET form did not submit", 20)
+                point(0, 200)
+                for _ in range(6):
+                    key("space")
+                wait_for(lambda s: row_of("Line 32") is not None,
+                         "Browser did not scroll through the long page", 20)
+                print("Agon Browser core: HTTP, image, links, forms and scroll OK",
+                      flush=True)
+                return
+            if os.environ.get("AGON_TELNET_ONLY"):
+                def native(s):
+                    return s.resize((640, 480), Image.Resampling.NEAREST)
+                def text_at(s, x, y, value):
+                    ink = paper = None
+                    for n, char in enumerate(value):
+                        for dy in range(8):
+                            bits = font[16 + (ord(char)-32)*8 + dy]
+                            for dx in range(6):
+                                color = s.getpixel((x+6*n+dx, y+dy))
+                                if bits & (128 >> dx):
+                                    if ink is not None and color != ink: return False
+                                    ink = color
+                                else:
+                                    if paper is not None and color != paper: return False
+                                    paper = color
+                    return ink is not None and paper is not None and ink != paper
+                def word(x, y, value):
+                    return wait_for(lambda s: text_at(native(s), x, y, value),
+                                    f"Telnet: missing {value!r} at {x},{y}", 20)
+                def terminal(s):
+                    return s.resize((640, 240), Image.Resampling.NEAREST)
+                def terminal_drawn(s):
+                    im=terminal(s)
+                    bounds=im.getbbox()
+                    return (im.getpixel((0,0)) == (0,0,0) and
+                            bounds is not None and bounds[2] > 500 and bounds[3] > 100)
+                def tile(s, name="TELNET.APP"):
+                    s = native(s)
+                    return next(((x,y) for y in (64,108,152,196)
+                                 for x in range(32, 240)
+                                 if text_at(s,x,y,name)), None)
+                launch("gbvga")
+                word(40, 0, "System")
+                key("f")
+                word(36, 19, "SD:")
+                shot = wait_for(lambda s: tile(s) is not None,
+                                "Telnet tile missing from Files", 20)
+                x,y = tile(shot)
+                move_keys("Right", max(0,(x+24-16)//8))
+                move_keys("Down", max(0,(y-24-16)//8))
+                double_click()
+                main=wait_for(lambda s: terminal_drawn(s) and terminal(s).getbbox()[3] > 200,
+                              "Telnet did not draw the full-width terminal",20)
+                if peer:
+                    key("r")
+                    main=wait_for(lambda s: peer.rejoins and terminal_drawn(s) and
+                                  terminal(s).getbbox()[3] > 200 and
+                                  terminal(s).tobytes() != terminal(main).tobytes(),
+                                  "Telnet did not ask PerryNet to rejoin Wi-Fi")
+                key("c")
+                wait_for(lambda s: terminal_drawn(s) and
+                         ImageChops.difference(terminal(s),terminal(main)).getbbox() is not None,
+                         "Telnet did not prompt for a host")
+                if peer:
+                    run("xdotool", "type", "--delay", "80", "frogfind.au:80")
+                    key("Return")
+                    wait_for(lambda s: peer.opens and terminal_drawn(s) and
+                             terminal(s).getbbox()[3] > 200,
+                             "Telnet did not return after TCP open failed", 20)
+                    # Retry with no explicit port, then hang up without quitting.
+                    key("c")
+                    for _ in range(3):
+                        key("BackSpace")
+                    key("Return")
+                    wait_for(lambda _: peer.reads >= 2, "Telnet retry did not connect", 15)
+                    key("Tab")
+                    key("d")
+                    main=wait_for(lambda s: peer.closed == 1 and terminal_drawn(s) and
+                                  terminal(s).getbbox()[3] > 200,
+                                  "Telnet did not return after hang-up", 15)
+                else:
+                    key("Escape")
+                    wait_for(lambda s: terminal(s).tobytes() == terminal(main).tobytes(),
+                             "Telnet did not restore its main menu")
+                    key("o")
+                    wait_for(lambda s: terminal_drawn(s) and
+                             ImageChops.difference(terminal(s),terminal(main)).getbbox() is not None,
+                             "Telnet did not open configuration")
+                    key("m")
+                    key("w")
+                    wait_for(lambda _: (sd / "GBENCH/TELNET.CFG").is_file(),
+                             "Telnet did not save its configuration")
+                    assert (sd / "GBENCH/TELNET.CFG").read_bytes()[:4] == b"GTA1"
+                    key("Escape")
+                key("q")
+                word(40, 0, "File")
+                # The top bar is in the first restored band. Wait until the
+                # desktop sprite is back over the launch icon before moving it.
+                wait_for(lambda s: pointer_at(native(s).crop((0,0,320,240)),
+                                             (x+24)//8*8, (y-24)//8*8),
+                         "Telnet did not restore the pointer over its icon")
+                def vga_pointer(s, x, y):
+                    view = native(s).crop((320,240,640,480))
+                    return any(pointer_at(view, px, py)
+                               for px in range(x-4,x+5) for py in range(y-4,y+5))
+                # The mode switch centres the physical mouse at 320,240.
+                run("xdotool", "mousemove_relative", "--", "80", "72")
+                wait_for(lambda s: vga_pointer(s, 80, 72),
+                         "Telnet did not restore the pointer on return to Files")
+                if peer:
+                    x,y = tile(screen(), "NETTEST.APP")
+                    move_keys("Left", (400-x-24)//8)
+                    move_keys("Up", (312-y+24)//8)
+                    double_click()
+                    word(40, 122, "PASS")
+                    key("Escape")
+                    word(40, 0, "File")
+                key("Escape")
+                word(40, 0, "System")
+                key("s")
+                word(68, 130, "Network")
+                print("Agon Telnet: fullscreen, " +
+                      ("hang-up, quit, Net Test" if peer else "configuration save") +
+                      " and desktop restore OK", flush=True)
+                return
             if os.environ.get("AGON_SHELL_ONLY"):
                 data=b"Test document\n"*100+b"Last shell line\n"
                 binary=bytes(range(256))*265
@@ -349,8 +827,9 @@ def smoke(card, host):
                     launch(command); wait_for(lambda s:has(s,40,0,"System"),"no desktop")
                     key("f"); wait_for(lambda s:has(s,36,19,"SD:",True),"no Files")
                     point(64,40); double_click()
-                    wait_for(lambda s:has(s,200,152,"SHELL.APP",blue=True),"no packaged Shell")
-                    point(224,128); double_click(); output("GEOBENCH Shell")
+                    open_file_icon("SHELL.APP", point,
+                                   lambda s,x,y,n: has(s,x,y,n,blue=True))
+                    output("GEOBENCH Shell")
                     if w==640:
                         point(288,24); key("shift+space")
                         wait_for(lambda s:has(s,20,455,"SD:/>",blue=True),"no VGA prompt after maximize")
@@ -383,9 +862,19 @@ def smoke(card, host):
                     else: cmd("exit")
                     wait_for(lambda s:has(s,36,19,"SD:/GBENCH",True),"parent not restored")
                     assert not (sd/"GBSHCOPY.TMP").exists() and not (sd/"PARTIAL.BIN").exists()
-                    point(64,40); double_click(); wait_for(lambda s:has(s,200,64,"NOTE.TXT",blue=True),"copy missing in Files")
-                    point(224,40); double_click(); wait_for(lambda s:has(s,16,30,"Test document",blue=True),"copy did not open in Notepad")
-                    key("Escape"); key("Escape"); key("Escape"); time.sleep(.7)
+                    point(64,40); double_click()
+                    def note_cell(s):
+                        image = s.resize((w,h),Image.Resampling.NEAREST)
+                        return next(((x,y) for y in range(48,104) for x in range(160,280)
+                                     if label_matches(image,font,x,y,"NOTE.TXT",blue=True)),None)
+                    x,y=note_cell(wait_for(note_cell,"copy missing in Files"))
+                    point(x+24,y-24); double_click()
+                    wait_for(lambda s:has(s,16,30,"Test document",blue=True),"copy did not open in Notepad")
+                    for _ in range(8):
+                        if not has(screen(),4,0,"512K"): break
+                        key("Escape")
+                    else: raise AssertionError("Shell test did not return to MOS")
+                    time.sleep(.7)
                     (sd/"NOTE.TXT").unlink()
                     print(f"Agon Shell: {w}x{h} launch, ls/cd/cat, copy/cancel, overwrite refusal, rm and Notepad OK",flush=True)
                 return
@@ -602,9 +1091,11 @@ def smoke(card, host):
                 key("f"); vga_word(36,19,"SD:",True)
                 move_keys("Right",6); move_keys("Down",3); double_click()
                 vga_word(36,19,"SD:/GBENCH",True)
-                tile=(128,32,160,63)
+                calc_row,calc_col=divmod(appnames.index("CALC.APP")+1,3)
+                x,y=48+76*calc_col,64+44*calc_row
+                tile=(x+20,y-33,x+52,y-1)
                 before=wait_for(lambda s:label_matches(native(s).crop((0,0,320,240)),
-                                font,124,64,"CALC.APP",blue=True),"missing Calculator tile")
+                                font,x,y,"CALC.APP",blue=True),"missing Calculator tile")
                 icon_tile=native(before).crop(tile)
                 assert len(icon_tile.getcolors())>1, "empty Calculator icon in reference screen"
                 icon=icon_tile.tobytes()
@@ -615,7 +1106,7 @@ def smoke(card, host):
                 vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(156,111,"320x240")
-                move_keys("Left",8); move_keys("Down",2); key("space")  # Save
+                move_keys("Left",8); move_keys("Down",4); key("space")  # Save
                 # The pointer resets to (16,16), overlapping the title's colon.
                 wait_for(lambda s:label_matches(s,font,4,11,"SD",True)
                          and label_matches(s,font,40,0,"File")
@@ -632,12 +1123,12 @@ def smoke(card, host):
                 vga_word(36,19,"SD:/GBENCH",True)
                 # Another app keeps its live display until it closes. Files
                 # must not then keep the saved resolution pending.
-                move_keys("Right",16); move_keys("Down",3); double_click()
+                move_keys("Right",x//8); move_keys("Down",y//8-5); double_click()
                 vga_word(100,27,"Calculator",True)
-                move_keys("Left",18); move_keys("Up",5); key("space")
+                move_keys("Left",x//8+2); move_keys("Up",y//8-3); key("space")
                 vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
-                vga_word(68,145,"Applies when apps close")
+                vga_word(68,177,"Applies when apps close")
                 key("Return"); vga_word(100,27,"Calculator",True)
                 key("Escape"); title("SD:/GBENCH")
                 key("Escape"); wait_wallpaper()
@@ -757,13 +1248,6 @@ def smoke(card, host):
             # bar's text too, which can still be drawing when the logo matches.
             desktop = wait_for(lambda s: wallpaper_matches(s, pic) and label_matches(s, font, 4, 0, "512K")
                                and label_matches(s, font, 40, 0, "System"), "desktop did not finish drawing")
-            def pointer_at(s, x, y):
-                # Foreground pixels from the 8x8 GEOBENCH pointer sprite.
-                for dx, dy, expected in ((0,0,0), (0,1,0), (1,2,255), (2,2,0),
-                                         (2,3,255), (3,3,0), (1,6,255), (1,7,0)):
-                    point = ((2*(x+dx)+1)*s.width//640, (2*(y+dy)+1)*s.height//480)
-                    if s.getpixel(point) != (expected,)*3: return False
-                return True
             def tap_arrow(name):
                 run("xdotool", "keydown", name, "sleep", ".025", "keyup", name)
             def at(x,y):
@@ -858,11 +1342,7 @@ def smoke(card, host):
                          .crop((144,111,224,167)).tobytes()==expected,
                          f"XAOS output differs from reference at step {step}",timeout)
             def open_xaos():
-                # ICONED and SHELL occupy visible cells; XAOS is on the next
-                # row, after SNDTEST and VIEWER.
-                filename(200,152,"SHELL.APP")
-                at(40,176); key("space"); filename(200,152,"XAOS.APP")
-                at(224,128); double_click()
+                open_file_icon("XAOS.APP", at)
                 at(64,128)  # keep the pointer sprite off the rendered picture
             def xaos_files():
                 def action(n):
@@ -1284,7 +1764,7 @@ def smoke(card, host):
                 move_keys("Down",2)
                 key("space")
                 settings = wait_for(lambda s: label_matches(s,font,64,40,"Settings",True) and
-                                    label_matches(s,font,196,128,"Cancel"),
+                                    label_matches(s,font,196,146,"Cancel"),
                                     "Settings did not open")
                 if capture: settings.save(Path(capture,"agon-settings.png"))
                 key("p")
@@ -1313,7 +1793,7 @@ def smoke(card, host):
                 blocked = sd/"GBENCH/AGON.CFG"
                 blocked.mkdir()
                 key("Return")
-                label(68,145,"Cannot write AGON.CFG")
+                label(68,177,"Cannot write AGON.CFG")
                 blocked.rmdir()
                 key("Return")
                 wait_for(lambda s: not label_matches(s,font,64,40,"Settings",True) and
@@ -1430,30 +1910,28 @@ def smoke(card, host):
             move_keys("Down", 3)
             double_click()
             title("SD:/GBENCH")
-            icon(20, 144, 31)
-            filename(200, 152, "SHELL.APP")
+            calc_index = appnames.index("CALC.APP")
+            calc_col = (calc_index + 1) % 3  # parent directory occupies cell 0
+            calc_row = (calc_index + 1) // 3
+            icon(20, 68 + 76*calc_col, 31 + 44*calc_row)
+            filename(200, 152, appnames[7])
             # These draws are submitted consecutively. Check the whole set in
             # one frame, not just the last glyph to reach the display.
             def folder_frame(s):
                 return (label_matches(s,font,36,19,"SD:/GBENCH",True)
                         and label_matches(s,font,68,0,"View")
                         and close_matches(s,sd,276,19)
-                        and all(label_matches(s, font, x, y, name, blue=True)
-                                for x, y, name in ((124, 64, "CALC.APP"),
-                                                   (200, 64, "FILEMGR.APP"),
-                                                   (48, 108, "FORMREF.APP"),
-                                                   (124, 108, "ICONED.APP"),
-                                                   (200, 108, "MAHJONG.APP"),
-                                                   (48, 152, "NOTEPAD.APP"),
-                                                   (124, 152, "PICVIEW.APP"),
-                                                   (200, 152, "SHELL.APP"))))
+                        and all(label_matches(s, font, x, y, appnames[i], blue=True)
+                                for i, (x, y) in enumerate(((124, 64), (200, 64),
+                                                             (48, 108), (124, 108), (200, 108),
+                                                             (48, 152), (124, 152), (200, 152)))))
             wait_for(folder_frame, "corrupt File Manager title, controls or directory labels")
             capture = os.environ.get("AGON_CAPTURE_DIR")
             if capture:
                 folder = Path(capture)
                 folder.mkdir(parents=True, exist_ok=True)
                 screen().save(folder / "agon-file-manager.png")
-            move_keys("Right", 10)
+            at(80 + 76*calc_col, 46 + 44*calc_row)
             double_click()
             wait_for(lambda s: label_matches(s, font, 100, 27, "Calculator", True),
                      "File Manager did not launch Calculator")
@@ -1464,7 +1942,7 @@ def smoke(card, host):
             key("Escape")
             title("SD:/GBENCH")
             at(72,0); key("space"); label(72,22,"List"); key("2")
-            icon(20, 48, 49, half=True)
+            icon(20, 48, 49 + 18*calc_index, half=True)
             at(16,16)
             key("Escape")
             same_screen(desktop)
@@ -1696,6 +2174,8 @@ def smoke(card, host):
                 except subprocess.TimeoutExpired:
                     process.terminate()
                     process.wait(timeout=5)
+            if peer:
+                peer.close()
 
 
 if __name__ == "__main__":

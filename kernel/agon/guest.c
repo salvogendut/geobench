@@ -26,9 +26,9 @@ u8 ag_load(const char *path)
     u8 *catalog=ag_info, *p, bit;
     ag_handle=ag_read_open("/GBENCH/AGON.CAT");
     if (!ag_handle) return 255;
-    n=ag_read(catalog,6+32*5+1);
+    n=ag_read(catalog,6+40*5+1);
     ag_close(ag_handle);
-    /* The length check alone limits the count to 0..32 (at most 167 bytes are
+    /* The length check alone limits the count to 0..40 (at most 207 bytes are
        read) and needs at least 6 bytes; no record means nothing can match. */
     if (memcmp(catalog,"AGAC\2",5) || n!=6+5*catalog[5]) return 255;
     ag_handle=ag_read_open(path);

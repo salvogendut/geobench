@@ -163,8 +163,8 @@ _ws_error::  jp 0x80c6
 _ws_target:: jp 0x8818
 _ws_document:: jp 0x882a
 _ws_selected:: jp 0x882d
-; Three 16 KiB backing slots within the same next 64 KiB segment the
-; bootstrap already used for its suspended parent. SP stays in MOS user RAM.
+; 16 KiB pages starting at MB+1. Pages 0..3 hold guests and DESKFX,
+; 4..9 are private guest RAM; 10/11 cache the two network module images.
 _ws_fetch::
         call page_addresses
         jr copy_page
@@ -178,10 +178,16 @@ copy_page:
 page_addresses:
         rrca
         rrca
+        ld b,a
+        and #0xc0
         ld (backing+2),a
+        ld a,b
+        and #3
+        ld b,a
         .db 0xed,0x6e           ; LD A,MB
         ld (active+3),a
         inc a
+        add a,b
         ld (backing+3),a
         .db 0x5b
 backing: .db 0x21,0,0,0

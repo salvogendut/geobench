@@ -16,6 +16,8 @@ cd "$(dirname "$0")/.."
 
 APP="${1:-apps/clock}"
 OUT="${2:-build/CLOCK.RAW}"
+APP_MAIN="${APP_MAIN:-$APP/main.c}"
+APP_EXTRA_SRCS="${APP_EXTRA_SRCS:-}"
 GB="lib/gb"                                 # shared libgb (gb.h, gblib.s, crt0.s)
 GBLIB_SRC="${GBLIB_SRC:-$GB/gblib.s}"
 APP_CFLAGS="${APP_CFLAGS:-}"
@@ -71,6 +73,9 @@ case " $ALL_APPDEFS " in
     *" -DGB_PCW "*)  work="build/pcw-obj/$(basename "$APP")" ;;
     *)                work="build/$(basename "$APP")" ;;
 esac
+case " $ALL_APPDEFS " in
+    *" -DGB_AGON_PN "*) work="$work-pn" ;;
+esac
 mkdir -p "$work"
 mkdir -p "$(dirname "$OUT")"
 . tools/build_cache.sh
@@ -103,6 +108,13 @@ REPAINTTOP_FLAG="${REPAINTTOP:-0}"
 NET_SRC="$GB/gbnet_stub.c"
 case " $ALL_APPDEFS " in
     *" -DGB_MSX2 "*) NET_SRC="$GB/gbnet_unapi_stub.c" ;;
+    *" -DGB_AGON "*) NET_SRC="$GB/gbnet_agon.c" ;;
+esac
+case " $ALL_APPDEFS " in
+    *" -DGB_AGON_PN "*) NET_SRC="$GB/gbnet_agon_pn.c" ;;
+esac
+case " $ALL_APPDEFS " in
+    *" -DGB_AGON_RUNTIME "*) NET_SRC="$GB/gbnet_agon_stub.c" ;;
 esac
 
 if [ "$FORM_FLAG" = "1" ] && [ "$WIDGETS_FLAG" != "1" ]; then
@@ -135,7 +147,17 @@ if [ "$TASK_ROOT_FLAG" = "1" ] && [ ! -s "$TASK_RUNTIME_RAW" ]; then
     exit 1
 fi
 
-deps=("$0" "tools/build_cache.sh" "tools/check_app_layout.py" "$GB/crt0.s" "$GBLIB_SRC" "$GB/gb.h")
+deps=("$0" "tools/build_cache.sh" "tools/check_app_layout.py" "$GB/crt0.s" "$GBLIB_SRC" "$GB/gb.h" "$APP_MAIN")
+if [ -n "$APP_EXTRA_SRCS" ]; then
+    read -r -a extra_srcs <<< "$APP_EXTRA_SRCS"
+    deps+=("${extra_srcs[@]}")
+    for src in "${extra_srcs[@]}"; do
+        header="${src%.c}.h"
+        [ ! -f "$header" ] || deps+=("$header")
+    done
+else
+    extra_srcs=()
+fi
 # Files and ICONED must ship the same APP reader.
 if grep -Rqs '"gbap.h"' "$APP"; then deps+=("$GB/gbap.h"); fi
 case " $ALL_APPDEFS " in
@@ -235,14 +257,23 @@ if [ "$DOC_FLAG" = "1" ] || [ "$DOCRO_FLAG" = "1" ]; then
 fi
 if [ "$NET_FLAG" = "1" ]; then
     deps+=("$NET_SRC")
+    case " $ALL_APPDEFS " in
+        *" -DGB_AGON "*) deps+=("$GB/gbnet_agon.h")
+            if [ "${AGON_UART:-0}" = "1" ] || [[ " $ALL_APPDEFS " != *" -DGB_AGON_RUNTIME "* ]]; then
+                deps+=("$GB/agon_uart.c" "$GB/agon_uart.h")
+            fi ;;
+    esac
 fi
 
 stamp="$OUT.stamp"
 cache_key=$(printf '%s\n' \
     "build_capp.v2" \
     "APP=$APP" \
+    "APP_MAIN=$APP_MAIN" \
+    "AGON_UART=${AGON_UART:-0}" \
     "APP_ICON=$APP_ICON" \
     "APP_ICON16=$APP_ICON16" \
+    "APP_EXTRA_SRCS=$APP_EXTRA_SRCS" \
     "CODE_LOC=$CODE_LOC" \
     "DATA_LOC=$DATA_LOC" \
     "APPDEFS=$ALL_APPDEFS" \
@@ -330,7 +361,14 @@ fi
 # derives GB_COLS/GB_LINES/GB_XPIX from it, and gbwin.c/gbdoc.c clamp window
 # drag/resize + fullscreen to those extents. Omitting it built libgb with the
 # CPC 320x200 extents, so on MSX windows would not drag past x=320 (#287).
-"$SDCC" -mz80 --fomit-frame-pointer $APP_CFLAGS $ALL_APPDEFS -I "$GB" -c "$APP/main.c" -o "$work/main.rel"
+"$SDCC" -mz80 --fomit-frame-pointer $APP_CFLAGS $ALL_APPDEFS -I "$GB" -c "$APP_MAIN" -o "$work/main.rel"
+extra_rels=()
+for i in "${!extra_srcs[@]}"; do
+    rel="$work/extra$i.rel"
+    "$SDCC" -mz80 --fomit-frame-pointer $HELPER_CFLAGS $ALL_APPDEFS -I "$GB" \
+        -c "${extra_srcs[$i]}" -o "$rel"
+    extra_rels+=("$rel")
+done
 GBWIN_REL=""
 if [ "$GBWIN_FLAG" = "1" ]; then
     GBWIN_DEFS=""
@@ -436,11 +474,18 @@ fi
 # NET=1 uses the target's gb_net_* backend. CPC calls the active paged GBNET
 # module; MSX apps call a discovered TCP/IP UNAPI implementation directly.
 if [ "$NET_FLAG" = "1" ]; then
-    "$SDCC" -mz80 --fomit-frame-pointer $ALL_APPDEFS -I "$GB" -c "$NET_SRC" -o "$work/gbnet_stub.rel"
+    "$SDCC" -mz80 --fomit-frame-pointer $HELPER_CFLAGS $ALL_APPDEFS -I "$GB" -c "$NET_SRC" -o "$work/gbnet_stub.rel"
     DLG_REL="$DLG_REL $work/gbnet_stub.rel"
+    case " $ALL_APPDEFS " in
+        *" -DGB_AGON "*)
+            if [ "${AGON_UART:-0}" = "1" ] || [[ " $ALL_APPDEFS " != *" -DGB_AGON_RUNTIME "* ]]; then
+            "$SDCC" -mz80 --fomit-frame-pointer $HELPER_CFLAGS $ALL_APPDEFS -I "$GB" -c "$GB/agon_uart.c" -o "$work/agon_uart.rel"
+            DLG_REL="$DLG_REL $work/agon_uart.rel"
+            fi ;;
+    esac
 fi
 "$SDCC" -mz80 --no-std-crt0 --code-loc "$CODE_LOC" --data-loc "$DATA_LOC" \
-    "$work/crt0.rel" "$work/main.rel" $GBWIN_REL $WIDGETS_REL $ACTIONS_REL $SCROLL_REL $SCROLL16_REL \
+    "$work/crt0.rel" "$work/main.rel" "${extra_rels[@]}" $GBWIN_REL $WIDGETS_REL $ACTIONS_REL $SCROLL_REL $SCROLL16_REL \
     $TOGGLE_REL $STEPPER_REL $SELECTOR_REL $SLIDER_REL $FORM_REL \
     $FORM_SELECT_REL $TIMESET_REL $SOUND_REL $SIZEPROMPT_REL $TITLEBAR_REL $DLG_REL $APP_PROBE_REL $REPAINTTOP_REL $TASK_REL $TASK_ROOT_REL \
     "$work/gblib.rel" -o "$work/app.ihx"

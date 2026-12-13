@@ -32,7 +32,7 @@ extern u8 ag_choose(u8,u8,const char *,u8,const char *);
 
 static const unsigned delays[] = {0, 1500, 6000, 12000, 30000};
 static const u8 geom[][6] = {
-    {0,0,0,0,0,0}, {15,37,50,139,50,139},
+    {0,0,0,0,0,0}, {15,37,50,153,50,153},
     {24,20,28,122,22,96}, {25,60,26,84,26,84}
 };
 typedef struct { Rect rect; u8 guest, page, base, hhi, owner; } AccessoryParent;
@@ -170,7 +170,7 @@ void sys_open(u8 key)
     if (key=='V') { start_saver(prefs.saver,0); return; }
     if (depth==2 && page!=kind) pop(); /* requested accessory is underneath */
     if (page==kind) { ag_focus(kind==CLOCK ? BAR_CLOCK : BAR_NONE); return; }
-    if (kind==SETTINGS) { FX.edit=FX.saved; editing.flags=(prefs.flags & SECONDS) | requested_vga<<1; FX.error=FX.tab=0; }
+    if (kind==SETTINGS) { FX.edit=FX.saved; FX.network_edit=FX.network_saved; editing.flags=(prefs.flags & SECONDS) | requested_vga<<1; FX.error=FX.tab=0; }
     overlay(kind);
     draw();
 }
@@ -189,7 +189,7 @@ static void setting(u8 action)
     case 5:
         if (effects(FX_SAVE)) {
             if(memcmp(&FX.saved.motif,&FX.edit.motif,ART_BYTES)) FX.repaint=1;
-            FX.saved=FX.edit; requested_vga=prefs.flags>>1; pop(); clock_read(1);
+            FX.saved=FX.edit; FX.network_saved=FX.network_edit; requested_vga=prefs.flags>>1; pop(); clock_read(1);
             return;
         }
         FX.error=1; break;
@@ -210,7 +210,7 @@ void sys_preferences(u8 initial_vga)
 {
     extern void ag_files_init(void);
     ag_files_init();
-    memset(&FX,0,sizeof FX); prefs.flags=initial_vga<<1;
+    memset(&FX,0,sizeof FX); FX.network_owner=255; prefs.flags=initial_vga<<1;
     effects(FX_LOAD); requested_vga=prefs.flags>>1;
 }
 

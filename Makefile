@@ -1,9 +1,9 @@
 .PHONY: all cpc cpc-preemptive cpc-cooperative msx msx-preemptive msx-cooperative msx-preemptive-diagnostic msx-floppies pcw pcw-preemptive pcw-cooperative pcw-preemptive-diagnostic app formref sndtest taskdemo titlebar-editor check test
 .NOTPARALLEL:
 
-all: cpc msx pcw
+all: cpc msx pcw agon
 
-# Opt-in Agon MOS bring-up; not a release target yet.
+# AgonLight2 MOS distribution. The optional VGA launcher uses the same card.
 AGON_CARD := QA/AGON/CARD
 AGON_RUN_CARD := build/agon-sd
 RASM ?= rasm
@@ -20,6 +20,12 @@ AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
 AGON_SHELL := $(AGON_CARD)/GBENCH/SHELL.APP
 AGON_ICONED := $(AGON_CARD)/GBENCH/ICONED.APP
 AGON_SOUND := $(AGON_CARD)/GBENCH/SNDTEST.APP
+AGON_NETTEST := $(AGON_CARD)/GBENCH/NETTEST.APP
+AGON_ATPROBE := $(AGON_CARD)/GBENCH/ATPROBE.APP
+AGON_TELNET := $(AGON_CARD)/GBENCH/TELNET.APP
+AGON_BROWSER := $(AGON_CARD)/GBENCH/BROWSER.APP
+AGON_NET_PN := $(AGON_CARD)/GBENCH/GBNETPN.MOD
+AGON_NET_AT := $(AGON_CARD)/GBENCH/GBNETAT.MOD
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
 agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
@@ -29,7 +35,7 @@ $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	cp $< $@
 
 include kernel/agon/effects.mk
-AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_SOUND) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_SOUND) 7:$(AGON_NETTEST) 7:$(AGON_ATPROBE) 7:$(AGON_TELNET) 7:$(AGON_BROWSER) 9:$(AGON_CARD)/GBENCH/GBWEB.MOD 9:$(AGON_CARD)/GBENCH/GBWIO.MOD 9:$(AGON_NET_PN) 9:$(AGON_NET_AT) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
 $(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
 $(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
 	python3 $< $@ $(AGON_GUESTS)
@@ -51,6 +57,39 @@ $(AGON_SOUND): apps/sndtest/main.c lib/gb/gbsound.c lib/gb/agon_display.h Makefi
 	mkdir -p $(@D)
 	cp build/agon/SNDTEST.APP $@
 
+$(AGON_NETTEST): apps/nettest/main.c lib/gb/gbnet_agon_stub.c lib/gb/gbnet_agon.h Makefile tools/build_capp.sh
+	APPDEFS='-DGB_AGON -DGB_AGON_RUNTIME' DATA_LOC=0x7300 NET=1 GBWIN=1 GBWIN_DRAG_ONLY=1 bash tools/build_capp.sh apps/nettest build/agon/NETTEST.APP
+	mkdir -p $(@D)
+	cp build/agon/NETTEST.APP $@
+
+$(AGON_ATPROBE): apps/atprobe/main.c lib/gb/gbnet_agon.c lib/gb/agon_uart.c lib/gb/agon_uart.h lib/gb/gbnet_agon.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gblib.s lib/gb/crt0.s
+	APPDEFS='-DGB_AGON -DGB_AGON_PROBE' DATA_LOC=0x7300 NET=1 GBWIN=0 bash tools/build_capp.sh apps/atprobe build/agon/ATPROBE.APP
+	mkdir -p $(@D)
+	cp build/agon/ATPROBE.APP $@
+
+$(AGON_TELNET): apps/telnet/agon_main.c apps/telnet/pico_vt.h apps/telnet/pico_telnet.h apps/telnet/icon.asm lib/gb/gbnet_agon_stub.c lib/gb/agon_uart.c lib/gb/gbnet_agon.h Makefile tools/build_capp.sh
+	APP_ICON=apps/telnet/icon.asm APP_MAIN=apps/telnet/agon_main.c APPDEFS='-DGB_AGON -DGB_AGON_RUNTIME' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' HELPER_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7600 NET=1 AGON_UART=1 GBWIN=0 bash tools/build_capp.sh apps/telnet build/agon/TELNET.APP
+	mkdir -p $(@D)
+	cp build/agon/TELNET.APP $@
+
+$(AGON_NET_PN): apps/netmod/main.c apps/browser/agon_ram.c lib/gb/gbnet_agon_pn.c lib/gb/agon_uart.c tools/build_capp.sh tools/check_agon_net_state.py
+	APP_MAIN=apps/netmod/main.c APP_EXTRA_SRCS=apps/browser/agon_ram.c APPDEFS='-DGB_AGON -DGB_AGON_PN' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' HELPER_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7000 NET=1 GBWIN=0 bash tools/build_capp.sh apps/netmod build/agon/GBNETPN.MOD
+	python3 tools/check_agon_net_state.py build/agon-obj/netmod-pn/app.map
+	mkdir -p $(@D)
+	cp build/agon/GBNETPN.MOD $@
+
+$(AGON_NET_AT): apps/netmod/main.c apps/browser/agon_ram.c lib/gb/gbnet_agon.c lib/gb/agon_uart.c tools/build_capp.sh tools/check_agon_net_state.py
+	APP_MAIN=apps/netmod/main.c APP_EXTRA_SRCS=apps/browser/agon_ram.c APPDEFS='-DGB_AGON' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' HELPER_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7000 NET=1 GBWIN=0 bash tools/build_capp.sh apps/netmod build/agon/GBNETAT.MOD
+	python3 tools/check_agon_net_state.py build/agon-obj/netmod/app.map
+	mkdir -p $(@D)
+	cp build/agon/GBNETAT.MOD $@
+
+build/agon/GBNETT.MOD: tools/agon_net_test/main.c apps/netmod/main.c apps/browser/agon_ram.c tools/agon_browser_test/net.c tools/build_capp.sh
+	APP_MAIN=tools/agon_net_test/main.c APP_EXTRA_SRCS='apps/browser/agon_ram.c tools/agon_browser_test/net.c' APPDEFS='-DGB_AGON -DGB_AGON_PN' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7000 NET=0 GBWIN=0 bash tools/build_capp.sh tools/agon_net_test $@
+
+build/agon/GBNETTA.MOD: tools/agon_net_test/main.c apps/netmod/main.c apps/browser/agon_ram.c tools/agon_browser_test/net.c tools/build_capp.sh
+	APP_MAIN=tools/agon_net_test/main.c APP_EXTRA_SRCS='apps/browser/agon_ram.c tools/agon_browser_test/net.c' APPDEFS='-DGB_AGON' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7000 NET=0 GBWIN=0 bash tools/build_capp.sh tools/agon_net_test $@
+
 $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll.c lib/gb/agon_viewport.h lib/gb/agon_display.h lib/gb/crt0.s lib/gb/gblib.s
 	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6500 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
 	mkdir -p $(@D)
@@ -70,7 +109,7 @@ $(AGON_CARD)/GEOBENCH.BIN: kernel/agon/boot.asm kernel/agon/video.asm kernel/ago
 	mkdir -p $(@D)
 	$(RASM) $< -ob $@
 
-# Keep the trial card separate so the tested normal card remains usable.
+# Keep VGA emulator settings separate from the default emulator card.
 AGON_VGA_SD := build/agon-vga-sd
 AGON_VGA_BIN := QA/AGON/VGA/GBVGA.BIN
 .PHONY: agon-vga run-agon-vga test-agon-vga test-agon-resolution
@@ -124,7 +163,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -135,6 +174,189 @@ test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 test-agon-sound: agon build/agon/test_sndtest
 	build/agon/test_sndtest
 	AGON_SOUND_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-net
+test-agon-net: build/agon/test_net build/agon/test_net_compact build/agon/test_net_pn
+	build/agon/test_net
+	build/agon/test_net_compact
+	build/agon/test_net_pn
+
+.PHONY: test-agon-browser-ram
+test-agon-browser-ram: build/agon/test_browser_ram
+	build/agon/test_browser_ram
+
+build/agon/test_browser_ram: tools/test_agon_browser_ram.c apps/browser/agon_ram.c apps/browser/agon_ram.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -DBROWSER_AGON_RAM_HOST $< apps/browser/agon_ram.c -o $@
+
+.PHONY: test-agon-browser-page
+test-agon-browser-page: build/agon/test_browser_page
+	build/agon/test_browser_page
+
+.PHONY: test-agon-browser-image
+test-agon-browser-image: build/agon/test_browser_image
+	build/agon/test_browser_image
+
+build/agon/test_browser_image: tools/test_agon_browser_image.c apps/browser/agon_image.c apps/browser/agon_image.h apps/browser/agon_ram.c apps/browser/agon_ram.h apps/browser/agon_page.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -DBROWSER_AGON_RAM_HOST -DBROWSER_AGON_PAGE_HOST -Ilib/gb $< apps/browser/agon_image.c apps/browser/agon_ram.c -o $@
+
+.PHONY: test-agon-browser-io
+test-agon-browser-io: build/agon/test_browser_io
+	build/agon/test_browser_io
+
+build/agon/test_browser_io: tools/test_agon_browser_io.c apps/browser/agon_io.c apps/browser/agon_io.h apps/browser/agon_config.c apps/browser/agon_config.h apps/browser/agon_ram.c apps/browser/agon_ram.h apps/browser/agon_page.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -DBROWSER_AGON_RAM_HOST -Ilib/gb $< apps/browser/agon_ram.c -o $@
+
+build/agon/test_browser_page: tools/test_agon_browser_page.c apps/browser/agon_page.c apps/browser/agon_page.h apps/browser/agon_image.c apps/browser/agon_image.h apps/browser/agon_ram.c apps/browser/agon_ram.h lib/gb/gbhtml.h lib/gb/gbform.h lib/gb/gbbrowser.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -DBROWSER_AGON_RAM_HOST -DBROWSER_AGON_PAGE_HOST -Ilib/gb $< apps/browser/agon_page.c apps/browser/agon_image.c apps/browser/agon_ram.c -o $@
+
+build/agon/test_browser_core: tools/test_agon_browser_core.c apps/browser/agon_main.c apps/browser/agon_page.c apps/browser/agon_page.h apps/browser/agon_image.c apps/browser/agon_image.h apps/browser/agon_url.c apps/browser/agon_url.h apps/browser/agon_ram.c apps/browser/agon_ram.h lib/gb/gbhttp.h lib/gb/gburl.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-main -DGB_AGON -DBROWSER_AGON_RAM_HOST -DBROWSER_AGON_PAGE_HOST -Ilib/gb $< apps/browser/agon_page.c apps/browser/agon_image.c apps/browser/agon_url.c apps/browser/agon_ram.c -o $@
+
+build/agon/test_browser_core_pn: tools/test_agon_browser_core.c apps/browser/agon_main.c apps/browser/agon_page.c apps/browser/agon_page.h apps/browser/agon_image.c apps/browser/agon_image.h apps/browser/agon_url.c apps/browser/agon_url.h apps/browser/agon_ram.c apps/browser/agon_ram.h lib/gb/gbhttp.h lib/gb/gburl.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-main -DGB_AGON -DGB_AGON_PN -DBROWSER_AGON_RAM_HOST -DBROWSER_AGON_PAGE_HOST -Ilib/gb $< apps/browser/agon_page.c apps/browser/agon_image.c apps/browser/agon_url.c apps/browser/agon_ram.c -o $@
+
+$(AGON_BROWSER): apps/browser/agon_main.c apps/browser/agon_page.h apps/browser/agon_ram.c apps/browser/agon_ram.h apps/browser/icon.asm lib/gb/gbhttp.h lib/gb/gburl.h lib/gb/gbnet_agon_stub.c lib/gb/gbui_stub.c tools/build_capp.sh
+	APP_ICON=apps/browser/icon.asm APP_MAIN=apps/browser/agon_main.c APP_EXTRA_SRCS=apps/browser/agon_ram.c APPDEFS='-DGB_AGON -DGB_AGON_RUNTIME' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' HELPER_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7700 NET=1 PICKER=1 GBWIN=0 \
+		bash tools/build_capp.sh apps/browser build/agon/BROWSER.APP
+	mkdir -p $(@D)
+	cp build/agon/BROWSER.APP $@
+
+$(AGON_CARD)/GBENCH/GBWEB.MOD: build/agon/GBWEB.MOD
+	cp $< $@
+
+$(AGON_CARD)/GBENCH/GBWIO.MOD: build/agon/GBWIO.MOD
+	cp $< $@
+
+build/agon/BRTEST.APP: apps/browser/agon_main.c apps/browser/agon_page.h apps/browser/agon_ram.c apps/browser/agon_ram.h apps/browser/icon.asm tools/agon_browser_test/net.c lib/gb/gbui_stub.c tools/build_capp.sh
+	APP_ICON=apps/browser/icon.asm APP_MAIN=apps/browser/agon_main.c APP_EXTRA_SRCS='apps/browser/agon_ram.c tools/agon_browser_test/net.c' APPDEFS='-DGB_AGON -DGB_AGON_COMPACT' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7700 NET=0 PICKER=1 GBWIN=0 \
+		bash tools/build_capp.sh apps/browser $@
+
+build/agon/GBWEB.MOD: apps/browser/agon_page.c apps/browser/agon_page.h apps/browser/agon_image.c apps/browser/agon_image.h apps/browser/agon_ram.c apps/browser/agon_ram.h lib/gb/gbhtml.h lib/gb/gbform.h lib/gb/gbbrowser.h tools/build_capp.sh
+	APPDEFS=-DGB_AGON APP_MAIN=apps/browser/agon_page.c APP_EXTRA_SRCS='apps/browser/agon_ram.c apps/browser/agon_image.c' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7700 GBWIN=0 \
+		bash tools/build_capp.sh apps/browser $@
+
+build/agon/GBWIO.MOD: apps/browser/agon_io_main.c apps/browser/agon_io.c apps/browser/agon_io.h apps/browser/agon_config.c apps/browser/agon_config.h apps/browser/agon_url.c apps/browser/agon_url.h apps/browser/agon_page.h apps/browser/agon_ram.c apps/browser/agon_ram.h lib/gb/gburl.h tools/build_capp.sh
+	APPDEFS=-DGB_AGON APP_MAIN=apps/browser/agon_io_main.c APP_EXTRA_SRCS='apps/browser/agon_ram.c apps/browser/agon_io.c apps/browser/agon_config.c apps/browser/agon_url.c' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7600 GBWIN=0 \
+		bash tools/build_capp.sh apps/browser $@
+
+build/agon/MODTEST.APP: tools/agon_module_test/guest/main.c apps/browser/agon_ram.c apps/browser/agon_ram.h apps/browser/agon_page.h lib/gb/gbbrowser.h tools/build_capp.sh
+	APPDEFS=-DGB_AGON APP_EXTRA_SRCS=apps/browser/agon_ram.c DATA_LOC=0x7000 GBWIN=0 \
+		bash tools/build_capp.sh tools/agon_module_test/guest $@
+
+build/agon/GBWEBT.MOD: tools/agon_module_test/helper/main.c apps/browser/agon_ram.c apps/browser/agon_ram.h tools/build_capp.sh
+	APPDEFS=-DGB_AGON APP_EXTRA_SRCS=apps/browser/agon_ram.c DATA_LOC=0x7000 GBWIN=0 \
+		bash tools/build_capp.sh tools/agon_module_test/helper $@
+
+AGON_MODULE_CARD := build/agon-module-test-card
+$(AGON_MODULE_CARD)/.ready: $(AGON_CAT) $(AGON_CARD)/GEOBENCH.BIN build/agon/MODTEST.APP build/agon/GBWEBT.MOD build/agon/GBWEB.MOD
+	mkdir -p $(AGON_MODULE_CARD)/GBENCH
+	cp -a $(AGON_CARD)/. $(AGON_MODULE_CARD)/
+	cp build/agon/MODTEST.APP build/agon/GBWEBT.MOD build/agon/GBWEB.MOD $(AGON_MODULE_CARD)/GBENCH/
+	python3 tools/agon_catalog.py $(AGON_MODULE_CARD)/GBENCH/AGON.CAT $(AGON_GUESTS) \
+		7:$(AGON_MODULE_CARD)/GBENCH/MODTEST.APP 9:$(AGON_MODULE_CARD)/GBENCH/GBWEBT.MOD \
+		9:$(AGON_MODULE_CARD)/GBENCH/GBWEB.MOD
+	touch $@
+
+.PHONY: test-agon-browser-module
+test-agon-browser-module: $(AGON_MODULE_CARD)/.ready
+	AGON_MODULE_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_MODULE_CARD) $(AGON_TEST_HOST)
+
+AGON_BROWSER_CARD := build/agon-browser-step1-card
+$(AGON_BROWSER_CARD)/.ready: $(AGON_CAT) $(AGON_CARD)/GEOBENCH.BIN build/agon/BRTEST.APP build/agon/GBWEB.MOD build/agon/GBWIO.MOD
+	mkdir -p $(AGON_BROWSER_CARD)/GBENCH
+	cp -a $(AGON_CARD)/. $(AGON_BROWSER_CARD)/
+	rm -f $(AGON_BROWSER_CARD)/GBENCH/BROWSER.APP
+	cp build/agon/BRTEST.APP build/agon/GBWEB.MOD build/agon/GBWIO.MOD $(AGON_BROWSER_CARD)/GBENCH/
+	python3 tools/agon_catalog.py $(AGON_BROWSER_CARD)/GBENCH/AGON.CAT $(filter-out 7:$(AGON_BROWSER) 9:$(AGON_CARD)/GBENCH/GBWEB.MOD 9:$(AGON_CARD)/GBENCH/GBWIO.MOD,$(AGON_GUESTS)) \
+		7:$(AGON_BROWSER_CARD)/GBENCH/BRTEST.APP 9:$(AGON_BROWSER_CARD)/GBENCH/GBWEB.MOD \
+		9:$(AGON_BROWSER_CARD)/GBENCH/GBWIO.MOD
+	touch $@
+
+AGON_BROWSER_CARD_COMBINED := build/agon-browser-card
+
+.PHONY: agon-browser-card
+agon-browser-card: $(AGON_BROWSER_CARD_COMBINED)/.ready
+
+$(AGON_BROWSER_CARD_COMBINED)/.ready: $(AGON_CAT) $(AGON_CARD)/GEOBENCH.BIN $(AGON_VGA_BIN)
+	mkdir -p $(AGON_BROWSER_CARD_COMBINED)/GBENCH
+	cp -a $(AGON_CARD)/. $(AGON_BROWSER_CARD_COMBINED)/
+	cp $(AGON_VGA_BIN) $(AGON_BROWSER_CARD_COMBINED)/GBVGA.BIN
+	rm -f $(AGON_BROWSER_CARD_COMBINED)/GBENCH/BROWSPN.APP $(AGON_BROWSER_CARD_COMBINED)/GBENCH/NETTSTPN.APP $(AGON_BROWSER_CARD_COMBINED)/GBENCH/TELNETPN.APP
+	touch $@
+
+.PHONY: test-agon-browser-cards
+test-agon-browser-cards: agon-browser-card
+	AGON_BROWSER_LOCAL_ONLY=1 AGON_BROWSER_REAL=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD_COMBINED) $(AGON_TEST_HOST)
+	AGON_BROWSER_LOCAL_ONLY=1 AGON_BROWSER_REAL=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD_COMBINED) $(AGON_TEST_HOST)
+
+AGON_NETWORK_TEST_CARD := build/agon-network-test-card
+$(AGON_NETWORK_TEST_CARD)/.ready: $(AGON_CAT) $(AGON_VGA_BIN) build/agon/GBNETT.MOD
+	mkdir -p $(AGON_NETWORK_TEST_CARD)/GBENCH
+	cp -a $(AGON_CARD)/. $(AGON_NETWORK_TEST_CARD)/
+	cp $(AGON_VGA_BIN) $(AGON_NETWORK_TEST_CARD)/GBVGA.BIN
+	cp build/agon/GBNETT.MOD $(AGON_NETWORK_TEST_CARD)/GBENCH/GBNETPN.MOD
+	python3 tools/agon_catalog.py $(AGON_NETWORK_TEST_CARD)/GBENCH/AGON.CAT $(subst $(AGON_CARD),$(AGON_NETWORK_TEST_CARD),$(AGON_GUESTS))
+	touch $@
+
+AGON_NETWORK_AT_TEST_CARD := build/agon-network-at-test-card
+$(AGON_NETWORK_AT_TEST_CARD)/.ready: $(AGON_CAT) $(AGON_VGA_BIN) build/agon/GBNETTA.MOD tools/agon_network_fixture.py
+	mkdir -p $(AGON_NETWORK_AT_TEST_CARD)/GBENCH
+	cp -a $(AGON_CARD)/. $(AGON_NETWORK_AT_TEST_CARD)/
+	cp $(AGON_VGA_BIN) $(AGON_NETWORK_AT_TEST_CARD)/GBVGA.BIN
+	cp build/agon/GBNETTA.MOD $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/GBNETAT.MOD
+	python3 tools/agon_network_fixture.py $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/AGON.CFG
+	python3 tools/agon_catalog.py $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/AGON.CAT $(subst $(AGON_CARD),$(AGON_NETWORK_AT_TEST_CARD),$(AGON_GUESTS))
+	touch $@
+
+.PHONY: test-agon-network-runtime
+test-agon-network-runtime: $(AGON_NETWORK_TEST_CARD)/.ready
+	AGON_BROWSER_CORE_ONLY=1 AGON_BROWSER_REAL=1 AGON_BROWSER_NETWORK_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_NETWORK_TEST_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_CORE_ONLY=1 AGON_BROWSER_REAL=1 AGON_BROWSER_NETWORK_ONLY=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_NETWORK_TEST_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_SPOOL_ONLY=1 AGON_BROWSER_REAL=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_NETWORK_TEST_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_PROXY_ONLY=1 AGON_BROWSER_REAL=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_NETWORK_TEST_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-network-runtime-at
+test-agon-network-runtime-at: $(AGON_NETWORK_AT_TEST_CARD)/.ready
+	AGON_BROWSER_CORE_ONLY=1 AGON_BROWSER_REAL=1 AGON_BROWSER_NETWORK_ONLY=1 AGON_BROWSER_AT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_NETWORK_AT_TEST_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-network-settings
+test-agon-network-settings: agon
+	AGON_NETWORK_SETTINGS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-browser-core
+test-agon-browser-core: build/agon/test_browser_core build/agon/test_browser_core_pn $(AGON_BROWSER) $(AGON_VGA_BIN) $(AGON_BROWSER_CARD)/.ready
+	build/agon/test_browser_core
+	build/agon/test_browser_core_pn
+	AGON_BROWSER_CORE_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_LOCAL_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_SPOOL_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_PROXY_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_CORE_ONLY=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_LOCAL_ONLY=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_SPOOL_ONLY=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+	AGON_BROWSER_PROXY_ONLY=1 AGON_BROWSER_VGA=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_BROWSER_CARD) $(AGON_TEST_HOST)
+
+.PHONY: test-agon-telnet
+test-agon-telnet: agon-vga
+	AGON_TELNET_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+
+build/agon/test_net: tools/test_agon_net.c lib/gb/gbnet_agon.c lib/gb/gbnet_agon.h lib/gb/agon_uart.h lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -Wall -Wextra -Werror -DGB_AGON -DGB_AGON_PROBE -Ilib/gb tools/test_agon_net.c lib/gb/gbnet_agon.c -o $@
+
+build/agon/test_net_compact: tools/test_agon_net.c lib/gb/gbnet_agon.c lib/gb/gbnet_agon.h lib/gb/agon_uart.h lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -Wall -Wextra -Werror -DGB_AGON -DGB_AGON_PROBE -DGB_AGON_COMPACT -Ilib/gb tools/test_agon_net.c lib/gb/gbnet_agon.c -o $@
+
+build/agon/test_net_pn: tools/test_agon_net_pn.c lib/gb/gbnet_agon_pn.c lib/gb/gbnet_agon.h lib/gb/agon_uart.h lib/gb/gb.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -Wall -Wextra -Werror -DGB_AGON -DGB_AGON_PN -Ilib/gb tools/test_agon_net_pn.c lib/gb/gbnet_agon_pn.c -o $@
 .PHONY: test-agon-pointer
 test-agon-pointer: agon $(AGON_DEFER_VDP)
 	AGON_POINTER_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -159,7 +381,7 @@ test-agon-guests: agon-vga
 	AGON_GUESTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
 
 # Resident accessories, input and window dispatch; the artwork and savers live on SD.
-build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
+build/agon/system.bin build/agon/drop.bin &: Makefile tools/agon_sections.py kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/system.c kernel/agon/bar.h kernel/agon/guest.c kernel/agon/document.c kernel/agon/storage.c kernel/agon/storage.h kernel/agon/fileops.c kernel/agon/workspace.c kernel/agon/saver_screen.c kernel/agon/system_entry.s apps/clock/main.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/gb.h lib/gb/gbagon.h lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/system_entry.rel kernel/agon/system_entry.s
 	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
@@ -167,10 +389,10 @@ build/agon/system.bin build/agon/drop.bin &: tools/agon_sections.py kernel/agon/
 	sdcc -mz80 --opt-code-size -c kernel/agon/saver_screen.c -o $(@D)/saver_screen.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
-	sdcc -mz80 --opt-code-size -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/guest.c -o $(@D)/guest.rel
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
@@ -313,7 +535,7 @@ build/agon/test_sndtest: tools/test_agon_sndtest.c apps/sndtest/main.c lib/gb/gb
 	mkdir -p $(@D)
 	$(CC) -std=c99 -O2 -Wall -Ilib/gb $< -o $@
 
-test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_guest build/agon/test_sndtest build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
+test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/test_window build/agon/test_gbap build/agon/test_guest build/agon/test_sndtest build/agon/test_net build/agon/test_net_compact build/agon/test_net_pn build/agon/test_browser_ram build/agon/test_browser_page build/agon/test_browser_image build/agon/test_browser_io build/agon/test_browser_core build/agon/test_browser_core_pn build/agon/test_notepad build/agon/test_drop build/agon/test_workspace
 	build/agon/test_gbap $(wildcard QA/AGON/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP QA/CPC/CARD/GBENCH/*.APP)
 	python3 tools/test_agon_catalog.py
 	build/agon/test_guest $(AGON_CARD)/GBENCH/AGON.CAT $(AGON_GUESTS) -- $(wildcard QA/CPC/CARD/GBENCH/*.APP QA/MSX/CARD/GBENCH/*.APP)
@@ -321,6 +543,15 @@ test-agon: agon build/agon/test_glyphs build/agon/test_saver_screen build/agon/t
 	build/agon/test_saver_screen
 	build/agon/test_window
 	build/agon/test_sndtest
+	build/agon/test_net
+	build/agon/test_net_compact
+	build/agon/test_net_pn
+	build/agon/test_browser_ram
+	build/agon/test_browser_page
+	build/agon/test_browser_image
+	build/agon/test_browser_io
+	build/agon/test_browser_core
+	build/agon/test_browser_core_pn
 	build/agon/test_notepad
 	build/agon/test_drop
 	build/agon/test_workspace

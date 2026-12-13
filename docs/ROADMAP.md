@@ -1,6 +1,7 @@
 # Roadmap
 
-GEOBENCH has working CPC, MSX2, and PCW distributions. Completed platform and
+GEOBENCH has four official targets: CPC, MSX2, PCW and
+[AgonLight2](BUILDING.md#agonlight2-target). Completed platform and
 format milestones belong in [Features](FEATURES.md) and the Git history rather
 than in a growing checklist here.
 
@@ -20,12 +21,14 @@ than in a growing checklist here.
    screensaver or application has useful options; keep Settings and the kernel
    independent of feature-specific controls.
 5. **Platform validation.** Keep emulator tests paired with real-hardware checks
-   for CPC storage/network boards, MSX mouse/joystick and UNAPI transports, and
-   PCW floppy/serial hardware.
+   for CPC storage/network boards, MSX mouse/joystick and UNAPI transports,
+   PCW floppy/serial hardware and [AgonLight2 networking](AGON_NETWORK.md).
+   On Agon, recheck DNS after Telnet disconnect and Browser window dragging
+   on the board. Validate ESP-AT separately with passive receive firmware.
 
 ## Longer-term investigations
 
-- Bring the [Agon Settings layout](BUILDING.md#experimental-agonlight2-target)
+- Bring the [Agon Settings layout](BUILDING.md#agonlight2-target)
   to MSX2, CPC, and PCW. Prefer a compact window with everyday settings on
   the first page and related choices grouped on short pages such as
   Appearance, rather than one tall list. Keep each target's supported
