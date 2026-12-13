@@ -45,13 +45,13 @@ tile editor with:
 make titlebar-editor
 ```
 
-Every file in `assets/titlebars/` is packaged for card and MSX distributions.
-The same applies to `assets/gadgets/`.
+The CPC, MSX2 and AgonLight2 cards and the MSX2 boot floppy include every
+motif in `assets/titlebars/` and button pair in `assets/gadgets/`.
 The space-constrained CPC and PCW boot floppies carry the default
 `ORIGINAL.TBR` plus `ORIGINAL.GDT`; their `EXTRAS.DSK` carries the remaining
 themes. Available assets appear in Settings > Title bar and Settings > Gadgets.
-`TITLEBAR=ORIGINAL` and `GADGETS=ORIGINAL` are the defaults on every platform.
-Legacy 106-byte combined `.TBR` files remain loadable.
+`ORIGINAL` is the default for both. The CPC, MSX2 and PCW loaders also
+accept legacy 106-byte combined `.TBR` files.
 
 The About dialog reads the release version from the root `VERSION` file and bakes
 that value plus the current 12-character Git commit into `GBUI.MOD`; installed
@@ -257,6 +257,36 @@ The default Philips NMS 8250 definition exposes one drive, so swap
 `EXTRAS.DSK` into drive A after boot. With a two-drive machine definition, set
 `MSX_MACHINE` appropriately and pass
 `MSX_DISKB=QA/MSX/Floppies/EXTRAS.DSK`.
+
+## TWM window style
+
+In **System > Settings**, set **Title bar** and **Gadgets** to **TWM**.
+On AgonLight2 these are under **Appearance**; choose **Save** when done.
+The two parts are independent: keep either one set to **ORIGINAL** to mix
+the styles. Button positions and actions stay the same.
+
+For the [pictured desktop](FEATURES.md#desktop-screenshots), set **Wallpaper**
+to **NONE**, then choose **DARKER** for a fine checkerboard or **SOLID** for a
+plain background. The title trim and grip use the desktop accent pen. For a
+magenta variant, set **Accent** to **Magenta** under Agon's **Appearance >
+More... > Colours**. This changes other accents, including icons, too.
+
+On CPC and PCW floppies, first copy `TWM.TBR` and `TWM.GDT` from `EXTRAS.DSK`
+to the root of a working copy of the boot disk. Settings lists title art from
+the boot drive, not drive B. The PCW boot disk is full: set the wallpaper to
+**NONE** and remove the optional `LOGO.PIC` from the working copy to make room.
+The picture is also on `EXTRAS.DSK`.
+
+On CPC, MSX2 and PCW the equivalent `GEOBENCH.CFG` entries are:
+
+```ini
+TITLEBAR=TWM
+GADGETS=TWM
+WALLPAPER=NONE
+BACKDROP=SOLID
+```
+
+AgonLight2 stores these choices in `/GBENCH/AGON.CFG` instead.
 
 ## AgonLight2 target
 

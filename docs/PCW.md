@@ -143,7 +143,9 @@ directory layout. `k_drive_poll` uses a single-sector probe for media presence.
   engine), the BASIC examples, and the other verified portable PCW savers:
   `ANT`, `DECO`, `XMATRIX` with `XMATRIX.MOD`, and `MOUNTAIN` with
   `MOUNTAIN.MOD`. Use it in drive B to browse pictures, run the applications and
-  savers, and save edited pictures or programs.
+  savers, and save edited pictures or programs. It also carries the optional
+  title motifs and gadgets. See [installing TWM](BUILDING.md#twm-window-style)
+  for making room on a copy of the boot disk.
 
 ## PCW Time Sync With PerryFi / PerryNet
 
