@@ -902,6 +902,10 @@ def smoke(card, host):
                 free_space(image,launch,key,run,screen,wait_for,label_matches,font,
                            double_click,move_keys)
                 return
+            if os.environ.get("AGON_SHORTCUTS_ONLY"):
+                from agon_dnd_smoke import shortcuts
+                shortcuts(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
             if os.environ.get("AGON_DND_ONLY"):
                 from agon_dnd_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,

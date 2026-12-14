@@ -51,6 +51,18 @@ backdrop, dragging icons, opening apps and menus:
   Refresh Media / Tidy Icons / Settings / Activate screensaver / About GEOBENCH /
   Exit to DOS).
   Settings opens from the System menu — it no longer needs its own desktop icon.
+- **Desktop shortcuts** (all four targets). Drag an app or a supported document
+  from Files onto empty desktop space, then double-click the shortcut to open
+  it. Drag it to reposition it, or onto Trash to remove just the shortcut.
+  Dragging the **original file** from Files to Trash still deletes the file.
+  The desktop remembers up to six shortcuts and the positions of the drive,
+  Clock and Trash icons. Changes save immediately to `GBLINKS.DAT` in the
+  root of the boot drive (`/GBENCH/GBLINKS.DAT` on AgonLight2). Leave space
+  for the file and keep the boot medium writable. Shortcuts refer to the
+  original path: after moving or renaming a file, replace its shortcut.
+  CPC application shortcuts read their embedded portable artwork when pinned
+  and at startup, then keep it in RAM so dragging and repainting need no disk
+  access. Apps without valid embedded artwork retain their standard icon.
 - **File manager** — double-click the Disk icon to open a window listing the
   drive; a type icon + name per file (**list** or **icon** view), entries **sorted
   by type then alphabetically**, a **scrolling** list, click to select, double-click

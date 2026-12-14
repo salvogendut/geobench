@@ -23,6 +23,7 @@ extern void ag_worker_stop(void);
 extern void ag_maximize_reset(void);
 extern u8 ag_text_ok(const char *);
 extern void sys_saver_file(const char *);
+extern void sys_open(u8);
 Guest guests[MAX_GUESTS];
 u8 order[MAX_GUESTS], count;
 static u8 dirty, closing, pending_key, want;
@@ -191,16 +192,16 @@ static void open_requested(void)
         guests[id].path[0]=0;
         memset(guests[id].raw,' ',11);
     }
-    store_active();
+    if(count) store_active();
     kind=ag_load(app);
     /* 255: not in AGON.CAT (another target's build, cut short or changed) */
     if ((kind>7 && kind<10) || kind>11 || (expected!=1 && kind!=(expected==5?1:expected)) ||
-        (expected==1 && kind==2)) { ws_fetch(old); ws_error(); return; }
+        (expected==1 && kind==2)) { if(count) ws_fetch(old); ws_error(); return; }
     guests[id].kind=kind; guests[id].base=guests[id].hhi=0;
     if(kind==1) strcpy(guests[id].path,"/");
     bind(id);
     ws_entry();
-    if (!guests[id].desc) { slot=NONE; activate(old); ws_error(); return; }
+    if (!guests[id].desc) { slot=NONE; if(count) activate(old); ws_error(); return; }
     order[count++]=id; used=count;
     if(kind!=1) ++FX.video_blockers;
     ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
@@ -264,13 +265,20 @@ void ws_run(void)
     static const u8 net_clear[3]={0xfc,0xf3,0xcf};
     u8 k, i, hit, x;
     memset(guests,0,sizeof guests);
-    order[0]=0; slot=0; used=count=1; ag_bar_owner=BAR_GUEST;
-    guests[0].kind=mode; memset(guests[0].raw,' ',11);
-    if(mode==1) strcpy(guests[0].path,"/");
-    bind(0); dirty=closing=want=pending_key=ag_modal=refresh=0;
-    ws_footer(); ws_entry();
-    if (!guests[0].desc) { used=0; ag_focus(BAR_SYSTEM); return; }
-    FX.video_blockers=mode!=1;
+    dirty=closing=want=pending_key=ag_modal=refresh=0;
+    if (mode & 128) { /* Launch from the bare desktop through Files' loader. */
+        want=mode & 127; launch=DESK_PATH;
+        used=count=FX.video_blockers=0;
+        open_requested();
+    } else {
+        order[0]=0; slot=0; used=count=1; ag_bar_owner=BAR_GUEST;
+        guests[0].kind=mode; memset(guests[0].raw,' ',11);
+        if(mode==1) strcpy(guests[0].path,"/");
+        bind(0);
+        ws_footer(); ws_entry();
+        if (!guests[0].desc) { used=0; ag_focus(BAR_SYSTEM); return; }
+        FX.video_blockers=mode!=1;
+    }
     while (count) {
         if(!FX.video_blockers && requested_vga!=ag_vga) rebuild(1);
         else if(FX.repaint==2) rebuild(0);
@@ -318,7 +326,13 @@ void ws_run(void)
                         raise_at(i-1); break;
                     }
                 }
-                if(!i) ag_focus(BAR_SYSTEM);
+                if(!i) {
+                    ag_focus(BAR_SYSTEM);
+                    hit=effects(FX_PRESS);
+                    if(hit==DESK_CLOCK) sys_open('T');
+                    else if(hit==DESK_CHANGED) FX.repaint=2;
+                    else if(hit) { want=hit; launch=DESK_PATH; }
+                }
                 continue;
             }
             ag_focus(BAR_GUEST);

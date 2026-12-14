@@ -51,7 +51,7 @@ PICEDIT_ENTRY   equ   PICEDIT_BASE
                 ifdef PLATFORM_PCW
                 jp    k_settime              ; PCW software-clock setter in the GB_RUN slot
                 else
-                jp    k_noop                 ; GB_RUN     #802D reserved legacy modal-run slot
+                jp    k_browse_state         ; GB_RUN     #802D CPC desktop directory guard
                 endif
                 endif
                 jp    k_icon                 ; GB_ICON    #8030

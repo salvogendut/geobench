@@ -35,6 +35,7 @@ void ag_worker_stop(void) {}
 void ag_maximize_reset(void) {}
 u8 ag_text_ok(const char *p) { (void)p; return 1; }
 void sys_saver_file(const char *p) { (void)p; }
+void sys_open(u8 key) { (void)key; }
 u8 ag_within(const char *path, const char *ancestor)
 {
     size_t n = strlen(ancestor);

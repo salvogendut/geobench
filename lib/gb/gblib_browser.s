@@ -77,9 +77,10 @@ _gb_fill:
         pop     hl
         ld      d, l
         ld      e, h
-        pop     hl
-        dec     sp
-        ld      a, l
+        ld      hl, #0
+        add     hl, sp
+        ld      a, (hl)
+        inc     sp
         call    0x8033
         ld      hl, (sv_ret)
         jp      (hl)
@@ -92,9 +93,10 @@ _gb_frame:
         pop     hl
         ld      d, l
         ld      e, h
-        pop     hl
-        dec     sp
-        ld      a, l
+        ld      hl, #0
+        add     hl, sp
+        ld      a, (hl)
+        inc     sp
         call    0x8021
         ld      hl, (sv_ret)
         jp      (hl)

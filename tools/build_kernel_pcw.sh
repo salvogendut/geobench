@@ -83,7 +83,7 @@ PCW_BRSAVE_ADDS=(--add build/pcw/BRSAVE.RAW=BRSAVE.APP)
 PCW_SPARE_THEME_ADDS=()
 if [ "$PREEMPTIVE" = "1" ]; then
     TASK_ROOT=1 TASK_RUNTIME_RAW=build/pcw/GBSCHED.RAW \
-        TASK_STACK_RESERVE=256 APPDEFS="-DGB_PCW" DATA_LOC=0x7300 DOC=1 TITLEBAR=1 \
+        TASK_STACK_RESERVE=256 APPDEFS="-DGB_PCW" DATA_LOC=0x7300 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
         tools/build_capp.sh apps/desktop build/pcw/DESKTOP.RAW
     if [ "$PREEMPTIVE_DIAGNOSTIC" = "1" ]; then
         TASK=1 TASK_STACK_RESERVE=256 APPDEFS="-DGB_PCW" DATA_LOC=0x6200 \
@@ -93,7 +93,7 @@ if [ "$PREEMPTIVE" = "1" ]; then
     fi
     PCW_BRSAVE_ADDS=()                # the CF2 boot disc needs room for the scheduler
 else
-    APPDEFS="-DGB_PCW" DATA_LOC=0x7100 DOC=1 TITLEBAR=1 tools/build_capp.sh apps/desktop build/pcw/DESKTOP.RAW
+    APPDEFS="-DGB_PCW" DATA_LOC=0x7300 GBWIN=0 DIALOGS=1 TITLEBAR=1 tools/build_capp.sh apps/desktop build/pcw/DESKTOP.RAW
 fi
 APPDEFS="-DGB_PCW" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x79F0 DOC=1 SCROLL=1 REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/pcw/FILEMGR.RAW
 APP_ICON=apps/notepad/icon.asm GBLIB_SRC="$NOTEPAD_GBLIB" APPDEFS="-DGB_PCW $NOTEPAD_APPDEFS" APP_CFLAGS="$NOTEPAD_CFLAGS" DATA_LOC="$NOTEPAD_DATA_LOC" DOC=1 REPAINTTOP="$NOTEPAD_SCROLL" tools/build_capp.sh apps/notepad build/pcw/NOTEPAD.RAW

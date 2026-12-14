@@ -67,7 +67,7 @@ class Session:
         self.Image = Image
         self.W, self.H = (640, 480) if vga else (320, 240)
         self.mode = f"{self.W}x{self.H}"
-        self.trash = ((148 if vga else 68) * 4, 62)
+        self.trash = ((148 if vga else 68) * 4, self.H - 52)
         self.popup = ((132 if vga else 52) * 4 + 4, 106)
         self.launch, self.key, self.run, self.screen, self.wait = launch, key, run, screen, wait
         self.matches, self.font, self.double_click, self.move = matches, font, double_click, move
@@ -84,8 +84,8 @@ class Session:
         return self.wait(lambda s: self.has(s, x, y, text, selected, blue),
                          f"{self.mode}: missing {text!r} at {x},{y}", timeout)
 
-    def gone(self, x, y, text, blue=True):
-        return self.wait(lambda s: not self.has(s, x, y, text, blue=blue),
+    def gone(self, x, y, text, blue=True, selected=False):
+        return self.wait(lambda s: not self.has(s, x, y, text, selected, blue),
                          f"{self.mode}: {text!r} still shown at {x},{y}", 30)
 
     def steps(self, dx, dy):
@@ -170,6 +170,76 @@ class Session:
 
 
 TARGET = (4, 120)                                # DNDB's uncovered strip
+
+
+def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, move):
+    """Re-enter from MOS so the shortcuts must come back from disk."""
+    from agon_effects_smoke import exit_to_mos
+    folder = sd / "AA"
+    folder.mkdir()
+    app = (sd / "GBENCH/FORMREF.APP").read_bytes()
+    (folder / "TRY.APP").write_bytes(app)
+    (folder / "NOTE.TXT").write_bytes(TEXT)
+    for vga in (False, True):
+        (sd / "GBENCH/AGON.CFG").write_bytes(config(vga))
+        t = Session(vga, launch, key, run, screen, wait, matches, font, double_click, move)
+        edge, bottom = t.trash
+        launch()
+        t.word(40, 0, "System")
+        t.word(edge, bottom + 34, "Trash", blue=True)
+        key("f")
+        t.word(36, 19, "SD:", True)
+        t.go(edge + 24, 32)                   # Clock with a guest still open
+        key("space")
+        t.word(100, 23, "Clock", True)
+        key("Escape")
+        t.gone(100, 23, "Clock", blue=False, selected=True)
+        t.go(64, 40)
+        double_click()
+        t.word(36, 19, "SD:/AA", True)
+        for x, name, dest in ((124, "TRY.APP", 160), (200, "NOTE.TXT", 72)):
+            t.word(x, 64, name, blue=True)
+            t.drag(x + 16, 40, dest, bottom + 16)
+            t.word(dest - 16, bottom + 34, name.split(".")[0], blue=True)
+        key("Escape")
+        t.word(40, 0, "System")
+        t.drag(72, bottom + 16, 80, 120)
+        t.word(64, 138, "NOTE", blue=True)
+        t.drag(edge + 16, 32, 176, 32)
+        t.word(160, 50, "Clock", blue=True)
+        exit_to_mos(key, wait)
+
+        launch()
+        t.word(160, 50, "Clock", blue=True)
+        t.word(64, 138, "NOTE", blue=True)
+        t.word(144, bottom + 34, "TRY", blue=True)
+        t.go(176, 32)
+        key("space")
+        t.word(100, 23, "Clock", True)
+        key("Escape")
+        t.gone(100, 23, "Clock", blue=False, selected=True)
+        t.go(80, 120)
+        double_click()
+        t.word(12, 17, "NOTE.TXT", True)
+        t.word(16, 30, "GEOBENCH", blue=True)
+        key("Escape")
+        t.word(40, 0, "System")
+        t.go(160, bottom + 16)
+        double_click()
+        t.word(88, 63, "GEOBENCH")
+        key("Escape")
+        t.word(40, 0, "System")
+        t.drag(80, 120, edge + 16, bottom + 16)
+        t.gone(64, 138, "NOTE")
+        exit_to_mos(key, wait)
+        launch()
+        t.word(144, bottom + 34, "TRY", blue=True)
+        assert not t.has(screen(), 64, 138, "NOTE", blue=True)
+        assert (folder / "NOTE.TXT").read_bytes() == TEXT
+        assert (folder / "TRY.APP").read_bytes() == app
+        exit_to_mos(key, wait)
+        (sd / "GBENCH/GBLINKS.DAT").unlink()
+        print(f"Agon shortcuts {t.mode}: restart, launch, move, Clock and Trash OK", flush=True)
 
 
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):

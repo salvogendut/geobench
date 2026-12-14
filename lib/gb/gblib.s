@@ -218,7 +218,8 @@ _gb_net:
 ;; void gb_fill(u8 col, u8 line, u8 w, u8 h, u8 pen);    -> GB_FILL
 ;; void gb_frame(u8 col, u8 line, u8 w, u8 h, u8 pen);   -> GB_FRAME
 ;;   A=col, L=line; stack [ret][w(lone byte)][h,pen(word)]. w is an odd pushed
-;;   byte, so the pen sits 1 byte deep: read it with an extra pop + dec sp.
+;;   byte. Read the final byte without popping past it: an IRQ after an
+;;   overshooting POP would overwrite a live byte of the caller's stack.
 _gb_fill:
         ld      b, a
         ld      c, l
@@ -227,9 +228,10 @@ _gb_fill:
         pop     hl              ; L=w, H=h
         ld      d, l
         ld      e, h
-        pop     hl              ; L=pen, H=overshoot
-        dec     sp
-        ld      a, l
+        ld      hl, #0
+        add     hl, sp
+        ld      a, (hl)
+        inc     sp
         call    0x8033          ; GB_FILL
         ld      hl, (sv_ret)
         jp      (hl)
@@ -241,9 +243,10 @@ _gb_frame:
         pop     hl
         ld      d, l
         ld      e, h
-        pop     hl
-        dec     sp
-        ld      a, l
+        ld      hl, #0
+        add     hl, sp
+        ld      a, (hl)
+        inc     sp
         call    0x8021          ; GB_FRAME
         ld      hl, (sv_ret)
         jp      (hl)
@@ -272,9 +275,10 @@ _gb_icon:
         ld      b, l            ; B = col (A still holds slot)
         pop     hl
         ld      (sv_ret), hl
-        pop     hl              ; L=line, H=overshoot
-        dec     sp
-        ld      c, l
+        ld      hl, #0
+        add     hl, sp
+        ld      c, (hl)
+        inc     sp
         call    0x8030          ; GB_ICON
         ld      hl, (sv_ret)
         jp      (hl)
@@ -285,9 +289,10 @@ _gb_icon_half:
         ld      b, l            ; B = col (A still holds slot)
         pop     hl
         ld      (sv_ret), hl
-        pop     hl              ; L=line, H=overshoot
-        dec     sp
-        ld      c, l
+        ld      hl, #0
+        add     hl, sp
+        ld      c, (hl)
+        inc     sp
         call    0x809F          ; GB_ICONHALF
         ld      hl, (sv_ret)
         jp      (hl)

@@ -116,7 +116,7 @@ GB_REPAINTTOP   equ   GB_KERNEL+39 ; #8027  repaint only the opaque z-top; retir
 GB_LAUNCH       equ   GB_REPAINTTOP ; legacy source alias; no longer launches
 GB_GETARG       equ   GB_KERNEL+42 ; #802A  -> HL = launch arg (11-byte 8.3 name
                                    ;        of the file the app was opened with)
-GB_RUN          equ   GB_KERNEL+45 ; #802D  reserved legacy modal-run slot.
+GB_RUN          equ   GB_KERNEL+45 ; #802D  CPC Disk C path (DE=64-byte buffer or 0); MSX/PCW clock setter.
                                    ;        PCW/MSX reuse it to set the software
                                    ;        clock: B=hour C=min D=sec.
 GB_ICON         equ   GB_KERNEL+48 ; #8030  full icon blit: A=slot B=x C=y

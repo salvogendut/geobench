@@ -25,7 +25,7 @@ configure_video ld a,(AG_WANT_VGA)
                 jr z,video_setup
                 ld hl,profile_640
 video_setup     ld de,last_col
-                ld bc,5              ; inclusive pointer bounds and desktop clock column
+                ld bc,4              ; inclusive pointer bounds
                 ldir
                 ld a,(hl)
                 ld (status_line+6),a
@@ -85,14 +85,13 @@ video_fallback  xor a
                 jp vdu
 
 profile_320     dw 319,239
-                db 68,29,9
+                db 29,9
                 dw (320-LOGO_W)/2,(240-LOGO_H)/2
 profile_640     dw 639,479
-                db 148,59,0
+                db 59,0
                 dw (640-LOGO_W)/2,(480-LOGO_H)/2
 last_col        dw 0
 last_line       dw 0
-clock_col       db 0
 video_warning   db 31,0,29," VGA unavailable; using 320x240.       "
 video_warning_end
 logo_error      db 31,0,29," Cannot switch: missing/invalid logo.  "

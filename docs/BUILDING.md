@@ -365,7 +365,7 @@ You can also drag a file. Hold the mouse button or **Space** on it, move
 with the mouse or the arrow keys, and release. An outline follows the
 pointer. Drop the file on another Files window to copy it into that window's
 folder, with the same progress, Cancel and no-overwrite rules as Paste. Drop
-it on the desktop **Trash**, under the Clock, to delete it: a menu names the
+it on the desktop **Trash** (bottom right by default) to delete it: a menu names the
 file, **Delete** (D) removes it and **Cancel** (C or Esc) keeps it. A file
 open in another app is not deleted. Only the listing whose folder changed is
 read again. A press that moves less than 4 pixels is still a click or
@@ -377,6 +377,15 @@ without its listing being read again. `make test-agon-dnd` runs the click,
 drag, copy, refusal, cancel and Trash checks at both resolutions on two
 folders. On FAT16 and FAT32 card images it reads free space, follows it
 through a copy and a delete, and checks the card with fsck.fat.
+
+Drop an app, text file, picture, icon set or cursor on empty desktop space
+to create a shortcut instead. Double-click to open it. Dropping a shortcut on
+Trash removes only the shortcut. **SD:**, **Clock** and **Trash** can also
+be repositioned. Click Clock once to open it, including with Files open.
+The card stores up to six shortcuts (absolute paths of at most 95 characters)
+and separate icon positions for each resolution in `/GBENCH/GBLINKS.DAT`.
+`make test-agon-shortcuts` checks both resolutions, including leaving and
+restarting GEOBENCH, opening the restored shortcuts and removing one.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left

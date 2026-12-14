@@ -160,6 +160,8 @@ else
 fi
 # Files and ICONED must ship the same APP reader.
 if grep -Rqs '"gbap.h"' "$APP"; then deps+=("$GB/gbap.h"); fi
+if grep -Rqs '"gblinks.h"' "$APP"; then deps+=("$GB/gblinks.h"); fi
+if [ -f "$APP/shortcuts.h" ]; then deps+=("$APP/shortcuts.h"); fi
 case " $ALL_APPDEFS " in
     *" -DGB_AGON "*)
         deps+=("$GB/gbagon.h")

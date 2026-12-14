@@ -18,6 +18,8 @@
 #include "agon_viewport.h"
 #include "gbagon.h"
 #include "gbap.h"
+#else
+#include "gblinks.h"
 #endif
 #include <string.h>
 
@@ -424,15 +426,16 @@ static char fm_path[40];
 static char title_buf[TITLE_MAX + 1];
 static char free_suffix[15];             /* " 178KiB free", " 32MiB free", or " >63MiB free" */
 
-static void path_push(const char *name)         /* append "/name" (bounds-checked) */
+static unsigned char path_push(const char *name)
 {
     unsigned char i = 0, n = 0;
     while (fm_path[i]) i++;
     while (name[n]) n++;
-    if ((unsigned char)(i + n + 2) >= sizeof(fm_path)) return;   /* too deep -> leave */
+    if ((unsigned char)(i + n + 2) >= sizeof(fm_path)) return 0;
     fm_path[i++] = '/';
     while (*name) fm_path[i++] = *name++;
     fm_path[i] = 0;
+    return 1;
 }
 
 static void path_pop(void)                       /* drop the last "/component" */
@@ -1403,15 +1406,16 @@ static unsigned char ext_is(const char *e, char a, char b, char c)
 static void open_entry(const char *name)
 {
     char *e;
+#ifndef GB_AGON
+    const char *app;
+#endif
     if (!seek_entry(name)) return;
     if (gb_isdir()) {
-#ifdef GB_AGON
-        if (strlen(fm_path) + strlen(fullname()) + 2 >= sizeof(fm_path)) {
+        if (!path_push(fullname())) {
             gb_alert("Path too long", "Cannot open this folder.");
             return;
         }
-#endif
-        path_push(fullname()); gb_chdir(); relist(); return;
+        gb_chdir(); relist(); return;
     }
 #ifdef GB_AGON
     if(ext_is(gb_entname(),'S','A','V')) { gb_wm_open(gb_entname()); return; }
@@ -1430,18 +1434,11 @@ static void open_entry(const char *name)
     else if (ext_is(e,'P','I','C')) gb_wm_launch_as("VIEWER  APP");
     else if (ext_is(e,'I','S','T') || ext_is(e,'S','P','R')) gb_wm_launch_as("ICONED  APP");
 #else
-    if (ext_is(e, 'A', 'P', 'P') || ext_is(e, 'S', 'A', 'V'))
-        gb_wm_open(e);                          /* #234: run the app/screensaver image itself */
-    else if (ext_is(e, 'I', 'S', 'T') || ext_is(e, 'S', 'P', 'R'))
-        gb_wm_launch_as("ICONED  APP");
-    else if (ext_is(e, 'T', 'X', 'T') || ext_is(e, 'C', 'F', 'G'))
-        gb_wm_launch_as("NOTEPAD APP");
-    else if (ext_is(e, 'P', 'I', 'C'))
-        gb_wm_launch_as("VIEWER  APP");
-    else if (ext_is(e, 'H', 'T', 'M'))
-        gb_wm_launch_as("BROWSER APP");
-    else if (ext_is(e, 'B', 'A', 'S'))          /* GB-BASIC programs open in BASIC.APP */
-        gb_wm_launch_as("BASIC   APP");
+    app = link_handler(e);
+    if (app) {
+        if (*app) gb_wm_launch_as(app);
+        else gb_wm_open(e);
+    }
     else if (ext_is(e, 'B', 'I', 'N'))          /* #236: native binaries aren't runnable
                                                    from GEOBENCH (exec unimplemented) - say so */
         gb_alert("Binary programs cannot", "be run from GEOBENCH.");
@@ -1889,6 +1886,9 @@ static void fm_click(void)
         /* press on an entry: a drag (press + move) drags it to another window /
            the Trash (#62); a plain click (no move) falls through to select/open */
         name = NAME_AT(order[idx]);
+#ifndef GB_AGON
+        link_source(my_drive, icons[order[idx]] & APPICON_SLOTMASK, fm_path);
+#endif
         if (gb_drag_start(name)) {           /* takes an explicit name; no disk seek on selection */
 #ifdef GB_AGON
             dc_timer = 0;                     /* the desktop refreshes only the folder that changed */
