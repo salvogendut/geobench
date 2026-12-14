@@ -924,6 +924,10 @@ def smoke(card, host):
                 from agon_iconed_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
+            if os.environ.get("AGON_SYSMENU_ONLY"):
+                from agon_sysmenu_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
             if os.environ.get("AGON_APPICON_ONLY"):
                 from agon_appicon_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
@@ -966,13 +970,13 @@ def smoke(card, host):
                     word(w-22,0,":"); word(158,126,":",blue=True)
                     point(216,0); key("space"); word(40,0,"System")
                     key("Escape"); word(100,23,"Clock",True)
-                    point(48,0); key("space"); word(44,10,"Settings"); key("s")
+                    point(48,0); key("space"); word(44,46,"Settings"); key("s")
                     word(156,93,"On"); key("Escape"); point(96,0); word(40,0,"System")
                     point(160,80); key("space"); word(40,0,"Options")
                     point(48,0); key("space"); word(44,22,"Toggle Seconds"); key("2")
                     word(w-24,0,":"); word(148,126,":",blue=True)
                     key("Escape"); point(96,0); word(40,0,"System")
-                    point(48,0); key("space"); word(44,10,"Settings"); key("1")
+                    point(48,0); key("space"); word(44,46,"Settings"); key("4")
                     word(68,94,"Show seconds"); point(168,96); key("space"); key("Return")
                     start=w-52
                     word(start+12,0,":"); tick=native(word(start+30,0,":")).crop((start+36,0,start+48,8))
@@ -1030,7 +1034,7 @@ def smoke(card, host):
                     word(40,0,"Game"); word(68,0,"Tiles")
                     point(216,0); key("space"); word(40,0,"System")
                     key("Escape"); word(4,13,"Kana Mahjong",True)
-                    point(48,0); key("space"); word(44,10,"Settings"); key("Escape")
+                    point(48,0); key("space"); word(44,46,"Settings"); key("Escape")
                     point(136,16); key("space"); word(40,0,"Game"); word(68,0,"Tiles")
                     point(272,232); key("space"); word(40,0,"System")
                     point(136,16); key("space"); word(40,0,"Game")
@@ -1062,7 +1066,7 @@ def smoke(card, host):
                     key("s"); point(168,96); key("space"); key("Return")
                     word(w-24,0,":")
                     assert native(screen()).crop((start,0,start+16,8)).getextrema()==((255,255),)*3
-                    point(48,0); key("space"); word(44,58,"Exit to MOS"); key("5"); time.sleep(.7)
+                    point(48,0); key("space"); word(44,82,"Exit to MOS"); key("7"); time.sleep(.7)
                     (sd/"GBENCH/AGON.CFG").unlink()
                     print(f"{command}: focus menus, hover, clock seconds, form, both Kana scripts and exit OK",flush=True)
                 return
@@ -1107,7 +1111,7 @@ def smoke(card, host):
                 move_keys("Right",26); move_keys("Up",1); key("space")
                 vga_word(4,11,"SD:",True)  # maximized second Files window
                 move_keys("Left",34); move_keys("Up",4); key("space")
-                vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
+                vga_word(4,46,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(156,111,"320x240")
                 move_keys("Left",8); move_keys("Down",4); key("space")  # Save
@@ -1120,7 +1124,7 @@ def smoke(card, host):
                 key("Escape"); title("SD:/GBENCH")
                 wait_for(lambda s:s.resize((320,240),Image.Resampling.NEAREST).crop(tile).tobytes()==icon,
                          "the Files window lost its embedded icon in the new mode")
-                move_keys("Left",2); move_keys("Up",2); key("space"); label(4,10,"Settings")
+                move_keys("Left",2); move_keys("Up",2); key("space"); label(4,46,"Settings")
                 key("s"); label(156,111,"320x240")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 label(156,111,"640x480"); key("Return")
@@ -1130,7 +1134,7 @@ def smoke(card, host):
                 move_keys("Right",x//8); move_keys("Down",y//8-5); double_click()
                 vga_word(100,27,"Calculator",True)
                 move_keys("Left",x//8+2); move_keys("Up",y//8-3); key("space")
-                vga_word(4,10,"Settings"); key("s"); vga_word(156,111,"640x480")
+                vga_word(4,46,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(68,177,"Applies when apps close")
                 key("Return"); vga_word(100,27,"Calculator",True)
@@ -1171,7 +1175,7 @@ def smoke(card, host):
                     folder=Path(os.environ["AGON_CAPTURE_DIR"]); folder.mkdir(parents=True,exist_ok=True)
                     shot.save(folder/"agon-vga-files.png")
                 move_keys("Left",50); move_keys("Up",40)
-                key("space"); word(4,10,"Settings")
+                key("space"); word(4,46,"Settings")
                 key("v")
                 wait_for(lambda s:not label_matches(region(s,0,0),font,40,0,"File"),
                          "VGA saver did not start",20)
@@ -1717,15 +1721,19 @@ def smoke(card, host):
                     # desktop and a guest. Clock must not paint to its left.
                     move_keys("Up",2)
                     before=wait_for(lambda s: pointer_at(s,16,0), "pointer not on System")
-                    for dismiss in ("Escape", "t", "Escape"):
-                        key("space")
-                        label(4,34,"Activate screensaver")
-                        key(dismiss)
-                        if dismiss=="t":
+                    for clock in (False, True, False):
+                        if clock:
+                            # Clock isn't a System item (as on the other
+                            # targets): open it from the bar clock instead.
+                            move_keys("Right",35); key("space")
                             label_clock=lambda s: label_matches(s,font,100,23,"Clock",True)
                             left=(0,8*before.height//240,96*before.width//320,142*before.height//240)
                             wait_for(lambda s: label_clock(s) and s.crop(left)==before.crop(left),
                                      "opening Clock damaged pixels to its left")
+                            key("Escape"); move_keys("Left",35)
+                        else:
+                            key("space")
+                            label(4,58,"Activate screensaver")
                             key("Escape")
                         same_screen(before)
                     move_keys("Down",2)
@@ -1752,23 +1760,25 @@ def smoke(card, host):
                 menu_roundtrip()
                 move_keys("Up",2)
                 key("space")
-                label(4,34,"Activate screensaver")
-                move_keys("Down",5)
+                label(4,58,"Activate screensaver")
+                move_keys("Down",8)
                 key("space")
                 wait_for(lambda s: not label_matches(s,font,40,0,"File"),
                          "System menu did not start Squares over Files")
                 time.sleep(.4)
                 key("Escape")  # must not close the underlying File Manager
                 title("SD:")
-                move_keys("Up",3)
+                move_keys("Up",6)
                 same_screen(manager)
                 move_keys("Up",2)
                 key("space")
-                label(4,10,"Settings")
-                move_keys("Down",2)
+                label(4,46,"Settings")
+                move_keys("Down",6)   # y48: the Settings row
                 key("space")
+                wait_for(lambda s: label_matches(s,font,64,40,"Settings",True), "Settings did not open")
+                move_keys("Up",4)     # back to y16
                 settings = wait_for(lambda s: label_matches(s,font,64,40,"Settings",True) and
-                                    label_matches(s,font,196,146,"Cancel"),
+                                    label_matches(s,font,196,146,"Cancel") and pointer_at(s,16,16),
                                     "Settings did not open")
                 if capture: settings.save(Path(capture,"agon-settings.png"))
                 key("p")

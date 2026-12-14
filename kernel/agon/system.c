@@ -26,8 +26,9 @@ extern void agon_clock_draw(u8), agon_clock_tick(u8);
 extern u8 saver_screen_save(u8);
 extern void saver_screen_restore(void);
 extern u8 ag_modal;
-extern void ag_notice(const char *);
-extern u8 ag_choose(u8,u8,const char *,u8,const char *);
+extern void ag_notice(const char *), ag_panel(u8,u8,u8,u8), ag_dismiss(void);
+extern u8 ag_choose(u8,u8,const char *,u8,const char *), ws_input(void);
+extern void ws_path_changed(const char *);
 #define GUESTS (*(volatile u8 *)0x1350)
 
 static const unsigned delays[] = {0, 1500, 6000, 12000, 30000};
@@ -214,14 +215,19 @@ void sys_preferences(u8 initial_vga)
     effects(FX_LOAD); requested_vga=prefs.flags>>1;
 }
 
+/* The whole bar: total RAM, menu titles, clock and, if on, Ram Usage. */
+static void bar(void)
+{
+    gb_fill(0,0,ag_vga ? 160 : 80,8,1);
+    gb_textbw(1,0,"512K"); /* AgonLight2 CPU RAM, not VDP memory */
+    ag_bar(); clock_read(1); effects(FX_RAM_SHOW);
+}
+
 void sys_init(void)
 {
     depth=page=valid_time=rtc_stuck=0;
     ag_modal=0; first_event=1; activity=now=0; moved=motion=0;
-    gb_fill(0,0,ag_vga ? 160 : 80,8,1);
-    gb_textbw(1,0,"512K"); /* AgonLight2 CPU RAM, not VDP memory */
-    ag_bar_owner=BAR_SYSTEM; ag_bar();
-    clock_read(1);
+    ag_bar_owner=BAR_SYSTEM; bar();
 }
 
 /* gb_agon_fullscreen (gbagon.h). The guest's loop holds the input as a
@@ -281,11 +287,21 @@ u8 sys_event(u8 key)
     x=gb_mx(); y=gb_my();
     if (key==' ' && ag_mouse_y<8) {
         if(x<8 || (ag_bar_owner==BAR_SYSTEM && x>=10 && x<19)) {
-            static const char entries[]="Settings\0Clock\0Activate screensaver\0About GEOBENCH\0Exit to MOS";
-            hit=ag_choose(x<8?0:10,8,entries,GUESTS || depth?4:5,"STVA");
-            if(hit<3) sys_open("STV"[hit]);
-            else if(hit==3) ag_notice("GEOBENCH  AgonLight2  512K");
-            else if(hit==4) return 27;
+            effects(FX_MENU);
+            hit=ag_choose(x<8?0:10,8,SYS_LABELS,SYS_ITEMS,SYS_KEYS);
+            if(hit<3) {
+                if(hit==2) {                    /* Tidy Icons: repaint under what's open */
+                    effects(FX_TIDY);
+                    if(GUESTS) FX.repaint=2; else if(depth) FX.repaint=1; else desktop_art();
+                } else if(hit) ws_path_changed(0); /* Refresh Media: every Files window */
+                else effects(FX_RAM);
+                return 253;                     /* ws_run relists or rebuilds now, not at the next key */
+            } else if(hit<5) sys_open("SV"[hit-3]);
+            else if(hit==5) { ag_panel(10,89,60,62); effects(FX_ABOUT); ws_input(); ag_dismiss(); }
+            else if(hit==6) {                   /* windows open: Esc would close one */
+                if(!GUESTS && !depth) return 27;
+                effects(FX_BUSY); ag_notice(DESK_PATH);
+            }
         } else if(x>=(ag_vga?160:80)-(prefs.flags&SECONDS?13:9)) sys_open('T');
         else if(ag_bar_owner==BAR_CLOCK && x>=10 && x<21) {
             hit=ag_choose(10,8,"Set time\0Toggle Seconds",2,"ST");
@@ -318,7 +334,7 @@ u8 sys_event(u8 key)
     if(page==DESK && FX.repaint==1) {
         u8 base=ag_ybase; ag_ybase=0;
         effects(FX_ASSETS);
-        gb_fill(0,0,ag_vga?160:80,8,1); gb_textbw(1,0,"512K"); ag_bar(); clock_read(1);
+        bar();
         if(!GUESTS) desktop_art();
         ag_ybase=base; FX.repaint=GUESTS?2:0;
         return 253;

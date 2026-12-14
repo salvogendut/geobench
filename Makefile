@@ -166,7 +166,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-sysmenu test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -261,7 +261,7 @@ $(AGON_MODULE_CARD)/.ready: $(AGON_CAT) $(AGON_CARD)/GEOBENCH.BIN build/agon/MOD
 	mkdir -p $(AGON_MODULE_CARD)/GBENCH
 	cp -a $(AGON_CARD)/. $(AGON_MODULE_CARD)/
 	cp build/agon/MODTEST.APP build/agon/GBWEBT.MOD build/agon/GBWEB.MOD $(AGON_MODULE_CARD)/GBENCH/
-	python3 tools/agon_catalog.py $(AGON_MODULE_CARD)/GBENCH/AGON.CAT $(AGON_GUESTS) \
+	python3 tools/agon_catalog.py $(AGON_MODULE_CARD)/GBENCH/AGON.CAT $(filter-out 9:$(AGON_CARD)/GBENCH/GBWEB.MOD,$(AGON_GUESTS)) \
 		7:$(AGON_MODULE_CARD)/GBENCH/MODTEST.APP 9:$(AGON_MODULE_CARD)/GBENCH/GBWEBT.MOD \
 		9:$(AGON_MODULE_CARD)/GBENCH/GBWEB.MOD
 	touch $@
@@ -374,6 +374,10 @@ test-agon-shell: agon-vga
 .PHONY: test-agon-iconed
 test-agon-iconed: agon-vga
 	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-sysmenu
+test-agon-sysmenu: agon-vga
+	AGON_SYSMENU_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+
 .PHONY: test-agon-appicon
 test-agon-appicon: agon-vga
 	AGON_APPICON_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)

@@ -24,8 +24,8 @@ def closed(t, x, y, title):
 
 
 def deepest(t, key, screen, wait):
-    """Seven layers: three Files windows; Settings, Clock and Set time; then
-    the System menu. Closing them all restores every pixel."""
+    """Seven layers: three Files windows; Settings, Clock (from the bar clock)
+    and Set time; then the System menu. Closing them all restores every pixel."""
     def system(entry, y):
         t.go(12, 0)
         key("space")
@@ -44,18 +44,18 @@ def deepest(t, key, screen, wait):
     t.word(60, 35, "SD:", True)
     t.go(0, t.H - 8)
     before = bar_free(screen())
-    system("Settings", 10)
+    system("Settings", 46)
     key("s")
     t.word(64, 40, "Settings", True)
-    system("Clock", 22)
-    key("t")
+    t.go(300, 0)                              # the bar clock, seconds off
+    key("space")
     t.word(100, 23, "Clock", True)
     t.go(48, 0)
     key("space")
     t.word(44, 22, "Toggle Seconds")
     key("s")
     t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
-    system("Clock", 22)                       # the seventh layer
+    system("Settings", 46)                    # the seventh layer
     key("Escape")
     t.word((SET_X + 1) * 4, SET_Y + 3, "Set time", True)
     for x, y, title in (((SET_X + 1) * 4, SET_Y + 3, "Set time"), (100, 23, "Clock"),
@@ -184,15 +184,13 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.go(0, t.H - 8)
         time.sleep(2)
         assert near(screen(), h2, m2), f"{mode}: Cancel changed the time"
-        # Settings, then Clock from the System menu, then Set time: three
+        # Settings, then Clock from the bar clock, then Set time: three
         # accessories deep. Cancelling back down leaves Settings' draft as it was.
         key("Escape")                         # the Clock
         t.word(40, 0, "System")
         settings("Squares")
         click(240, 64); t.word(*rows[0], "Blank")
-        click(12, 0)
-        t.word(4, 22, "Clock")
-        key("t")
+        click(*bar)
         t.word(100, 23, "Clock", True)
         click(48, 0)
         t.word(44, 22, "Toggle Seconds")

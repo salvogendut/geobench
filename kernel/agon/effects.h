@@ -23,8 +23,16 @@ typedef char saver_flag_layout[(2*sizeof(Appearance)+2==0x30)?1:-1];
 enum { FX_LOAD=1, FX_SAVE, FX_SETTINGS, FX_CLICK, FX_CHROME, FX_BACKGROUND,
        FX_SAVER_PATH, FX_ASSETS, FX_CLEAN, FX_SWAP_ART,
        FX_TIME_OPEN, FX_TIME, FX_TIME_CLICK, FX_TIME_SAVE,
-       FX_ICONS, FX_PRESS, FX_DROP_TARGET, FX_PIN, FX_DRAG };
+       FX_ICONS, FX_PRESS, FX_DROP_TARGET, FX_PIN, FX_DRAG,
+       FX_MENU, FX_RAM, FX_RAM_SHOW, FX_TIDY, FX_ABOUT, FX_BUSY };
 #define DESK_PATH ((char *)0x3a20)
+/* The System menu, as on CPC, MSX2 and PCW. FX_MENU writes its shortcut
+ * letters, then the labels, into DESK_PATH: drops and saves use that buffer,
+ * and neither can run while the menu is modal. FX_BUSY leaves the message
+ * for a refused Exit there. */
+#define SYS_KEYS DESK_PATH
+#define SYS_LABELS (DESK_PATH+7)
+#define SYS_ITEMS 7
 #define DESK_RAW ((char *)0xf001)
 #define DESK_CLOCK 12
 #define DESK_CHANGED 13

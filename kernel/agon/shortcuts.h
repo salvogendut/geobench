@@ -185,6 +185,15 @@ static u8 desk_pin(void)
     return desk_save()?0:2;
 }
 
+/* System > Tidy Icons: SD:, Clock and Trash return to where they start, in
+ * both resolutions (desk_draw places an icon whose y is 0); shortcuts stay. */
+static void desk_tidy(void)
+{
+    u8 i;
+    for(i=0;i<3;i++) desk.pos[0][i].y=desk.pos[1][i].y=0;
+    desk_save();
+}
+
 static void desk_message(const char *text)
 {
     u8 base=ag_ybase;

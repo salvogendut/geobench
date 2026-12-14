@@ -87,7 +87,8 @@ u8 ws_path_busy(const char *path)
         if(ag_within(guests[order[i]].path,path)) return 1;
     return 0;
 }
-/* Files windows showing dir relist. After Files' own copy or delete the
+/* Files windows showing dir relist (every one for a null dir: System >
+ * Refresh Media). After Files' own copy or delete the
  * others retitle, without reading their folders. Free space is read once,
  * and only when a Files title will be redrawn. */
 static void changed(const char *dir,u8 others)
@@ -96,7 +97,7 @@ static void changed(const char *dir,u8 others)
     for(i=0;i<count;i++) {
         id=order[i];
         if(guests[id].kind!=1) continue;
-        if(!strcmp(guests[id].path,dir)) refresh|=1<<id;
+        if(!dir || !strcmp(guests[id].path,dir)) refresh|=1<<id;
         else if(others) refresh|=16<<id;
         else continue;
         any=1;

@@ -14,14 +14,58 @@ fx = source == "desktop"
 asm = "fx_entry" if fx else "saver_entry"
 cmd("sdasz80", "-o", work/"entry.rel", f"kernel/agon/{asm}.s")
 flags = ["-DGB_AGON"] if fx else ["-DGB_AGON_SAVER", f'-DSAVER_SOURCE="../../apps/{source}/main.c"']
+if fx:
+    # System > About and Ram Usage, as the shared GBUI module shows them
+    # (tools/build_uimod.sh): VERSION, the commit, and GEOBENCH.BIN's size.
+    kernel = Path(sys.argv[3])
+    version = Path("VERSION").read_text().strip()
+    commit = run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                 text=True).stdout.strip() or "unknown"
+    for value in (version, commit):
+        if not re.fullmatch(r"[A-Za-z0-9._+-]{1,13}", value):
+            raise ValueError(f"bad version or commit: {value!r}")
+    flags += [f"-DAG_KSIZE_K={(kernel.stat().st_size + 512) // 1024}",
+              f'-DGB_VERSION="{version}"', f'-DGB_GIT="{commit}"']
 # The desktop page is near its 16 KiB limit: a deeper register search keeps
 # it there. Savers keep the faster build.
 search = ["--max-allocs-per-node","100000"] if fx else []
 cmd("sdcc","-mz80","--opt-code-size",*search,"-Ilib/gb","-Ibuild/agon",*flags,"-c",
     "kernel/agon/effects.c" if fx else "kernel/agon/saver_guest.c","-o",work/"body.rel")
 objs = [work/"entry.rel",work/"body.rel"]
+
+def stub_subset(lib, rel, out):
+    """The gblib.s stubs the page calls, not all of them: sdld can't drop
+    unused code from one module, and the desktop page has no room for it.
+    A stub runs from its label to the next; one that doesn't end in ret or an
+    unconditional jump falls into the next stub, which comes along too."""
+    lines = lib.read_text().splitlines()
+    starts = [i for i, l in enumerate(lines) if re.match(r"_\w+:", l)]
+    blocks = {re.match(r"(_\w+):", lines[a]).group(1): (a, b)
+              for a, b in zip(starts, starts[1:] + [len(lines)])}
+    order = [re.match(r"(_\w+):", lines[a]).group(1) for a in starts]
+    labels = {m.group(1) for l in lines for m in [re.match(r"(\w+):", l)] if m}
+    refs = set(re.findall(r"^S (_\w+) Ref", rel.read_text(), re.M)) & set(blocks)
+    keep = set()
+    for name in refs:
+        while name not in keep:
+            keep.add(name)
+            a, b = blocks[name]
+            code = [l.split(";")[0].strip() for l in lines[a+1:b]]
+            code = [c for c in code if c]
+            if code and re.fullmatch(r"(ret|jp\s+\(hl\)|jp\s+0x[0-9a-fA-F]+|jr\s+\w+)", code[-1]):
+                break
+            name = order[order.index(name) + 1]
+    body = [l for name in order if name in keep for l in lines[slice(*blocks[name])]]
+    words = {w for l in body for w in re.findall(r"\b[A-Za-z_]\w*\b", l.split(";")[0])}
+    stray = (words & labels) - keep - {"sv_ret"} - {l.split(":")[0] for l in body if ":" in l.split(";")[0]}
+    if stray:
+        raise ValueError(f"{lib}: kept stubs reach {sorted(stray)}")
+    out.write_text("\n".join([".module fxlib"] + [f".globl {n}" for n in sorted(keep)] +
+                             [".area _BSS", "sv_ret: .ds 2", ".area _CODE"] + body) + "\n")
+
 if fx:
-    cmd("sdasz80","-o",work/"lib.rel","lib/gb/gblib.s")
+    stub_subset(Path("lib/gb/gblib.s"), work/"body.rel", work/"lib.s")
+    cmd("sdasz80","-o",work/"lib.rel",work/"lib.s")
     objs.append(work/"lib.rel")
 # Size code first; BSS placement follows the actual image (CATCLK carries a
 # large bitmap, whereas ANT and FRACTALI need much more uninitialized data).
