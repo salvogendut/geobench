@@ -56,6 +56,7 @@ static int gb_fs_save(const char *p, unsigned n)
     return 1;
 }
 
+#define GB_LINKS_TEST
 #include "../apps/desktop/shortcuts.h"
 
 static void reboot(void)

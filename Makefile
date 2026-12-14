@@ -653,6 +653,7 @@ test: check
 .PHONY: test-desktop-links
 test-desktop-links: build/test_desktop_links
 	$<
+	python3 tools/test_desktop_icons.py
 
 build/test_desktop_links: tools/test_desktop_links.c apps/desktop/shortcuts.h lib/gb/gblinks.h
 	mkdir -p build
