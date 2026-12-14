@@ -155,25 +155,24 @@ wait_key        call video_pending
                 jp z,leave
                 cp ' '
                 jr nz,desktop_key
-                ld a,(POLL_MY)
-                cp 16
-                jr c,wait_key
-                cp 58
-                jr nc,wait_key
-                ld a,(clock_col)
-                ld b,a
-                ld a,(POLL_MX)        ; icon and caption share a hit area
-                sub b
-                jr c,disk_hit
-                cp 8
-                jr nc,wait_key
+                ld a,16              ; FX_PRESS: same hit test as the workspace
+                call fx_call
+                or a
+                jr z,wait_key
+                cp 5
+                jp z,open_manager
+                cp 13                ; moved or removed
+                jr z,restore_desktop
+                cp 12
+                jr nz,open_shortcut
                 ld a,'T'
                 jr accessory
-disk_hit        ld a,(POLL_MX)
-                sub 2
-                cp 8
-                jp c,open_manager
-                jr wait_key
+open_shortcut   or #80               ; start ws_run with a pending open
+                ld (AG_FILEMODE),a
+                ld a,3
+                ld (APP_NPAGES),a
+                call GB_INIT
+                jr restore_desktop
 desktop_key     and #df
                 cp 'S'
                 jr z,accessory
@@ -238,38 +237,8 @@ themed_desktop  ld a,(visible)
                 ld hl,plot_logo
                 ld bc,plot_end-plot_logo
                 call vdu
-desktop_disk    ld a,(icons_loaded)
-                or a
-                jr z,disk_caption
-                ld a,13              ; portable .IST SD card slot
-                ld bc,#0210
-                call GB_ICON
-                ld a,(clock_col)
-                ld b,a
-                ld c,16
-                ld a,1               ; portable analog clock slot
-                call GB_ICON
-                ld hl,clock_text
-                ld de,#0100
-                ld a,(clock_col)
-                ld b,a
-                ld c,50
-                call GB_TEXT
-                ld a,(clock_col)      ; Trash: a drop target for Files (drop.c)
-                ld b,a
-                ld c,62
-                ld a,2                ; portable Trash slot
-                call GB_ICON
-                ld hl,trash_text
-                ld de,#0100
-                ld a,(clock_col)
-                ld b,a
-                ld c,96
-                call GB_TEXT
-disk_caption    ld hl,disk_text
-                ld de,#0100
-                ld bc,#0432
-                jp GB_TEXT
+desktop_disk    ld a,15              ; FX_ICONS, always after the logo
+                jp fx_call
 load_icons      ld a,(icons_loaded)
                 or a
                 ret nz
@@ -479,7 +448,6 @@ ist_path        db "/GBENCH/DEFAULT.IST",0
 logo_header     db "GBPC",2,1
                 dw LOGO_W,LOGO_H
                 db 1,26,0,6
-trash_text      db "Trash",0
 screen_setup    db 22,9
                 db 23,1,0             ; hide text cursor
                 db 17,132,12          ; blue paper, CLS
@@ -531,8 +499,6 @@ icons_loaded    db 0
                 defs AG_WM-$
                 incbin "../../build/agon/window.bin"
                 include "video.asm"
-disk_text       db "SD:",0
-clock_text      db "Clock",0
 logo_path       db "/PICS/LOGO.PIC",0
 fx_path         db "/GBENCH/DESKFX.MOD",0
 error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10

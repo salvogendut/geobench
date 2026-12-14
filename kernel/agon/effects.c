@@ -13,8 +13,8 @@ typedef unsigned char u8;
 #define MODE (*(volatile u8 *)0x17ef)
 #define A FX.edit
 #define B FX.saved
-static u8 handle, buf[5300], palette[16], tiles[106], tile[64];
-/* Palette/bitmap conversions never need a full IST and an output row together. */
+static u8 handle, buf[896], palette[16], tiles[106], tile[64];
+/* The widest wallpaper needs 256 input bytes and 640 output pixels. */
 #define row (buf+sizeof(buf)-640)
 static unsigned wallw,wallh;
 static const u8 rgba16[]={0xc0,0xc2,0xc8,0xca,0xe0,0xe2,0xe8,0xea,
@@ -283,6 +283,25 @@ static void attach_pointer(u8 custom) {
     u8 cmd[]={23,27,0x26,custom?9:0x44,custom?0x4b:0x47,23,27,7,1,23,27,11};
     send(cmd,sizeof cmd); ((void(*)(void))0x0015)();
 }
+/* Read only the IST directory into scratch. Check size and all extents
+   before streaming the bitmap data into its final place in low RAM. */
+static void icon_set(void) {
+    u8 i;
+    path("/GBENCH/",choice(4,B.icons),".IST");
+    if(((u8(*)(void *,const char *))0xa060)(buf,FX.path) ||
+       word(buf)!=5284 || word(buf+2)) return;
+    handle=open_read(FX.path);
+    if(!handle) return;
+    if(read_file(buf,144)==144 && !memcmp(buf,"GBIS",4) && buf[5]<=32) {
+        for(i=0;i<buf[5];i++) {
+            const u8 *e=buf+16+i*4; unsigned off=word(e),n=e[2]*e[3];
+            if(e[2]>8 || e[3]>32 || off>5284 || n>5284-off) break;
+        }
+        if(i==buf[5] && read_file((void *)0x2090,5284-144)==5284-144)
+            memcpy((void *)0x2000,buf,144);
+    }
+    close_file();
+}
 static void upload(void) {
     u8 i;
     for(i=0;i<4;i++) { AG_INKS[i]=B.pens[i]; AG_RGBA[i]=rgba16[B.pens[i]]; }
@@ -292,14 +311,7 @@ static void upload(void) {
     bitmap(7,tile,4,16,ag_vga?640:320,1);
     wallpaper();
     ((void(*)(void))0x8821)(); /* release old glyph and icon variants */
-    if(asset(choice(4,B.icons),".IST",5284) && !memcmp(buf,"GBIS",4) && buf[5]<=32) {
-        /* Validate every directory extent before publishing to GB_ICON. */
-        for(i=0;i<buf[5];i++) {
-            const u8 *e=buf+16+i*4; unsigned off=word(e),n=e[2]*e[3];
-            if(e[2]>8 || e[3]>32 || off>5284 || n>5284-off) break;
-        }
-        if(i==buf[5]) memcpy((void *)0x2000,buf,5284);
-    }
+    icon_set();
     path("/GBENCH/",choice(7,B.font),".FNT");
     unsigned bytes=load(FX.path,817);
     if((bytes!=784 && bytes!=816) || memcmp(buf,"GBFN\1\40",6) ||
@@ -459,12 +471,19 @@ static u8 click(void) {
     }
     return 0;
 }
+#include "shortcuts.h"
+
 u8 fx_dispatch(u8 op) {
     unsigned y,h=ag_vga?480:240,w=ag_vga?640:320;
     switch(op) {
     case FX_LOAD:
         memcpy(counts,limits,sizeof counts); nextra=0;
-        scan_art(0); scan_art(1); read_cfg(); break;
+        scan_art(0); scan_art(1); read_cfg(); desk_load(); break;
+    case FX_ICONS: desk_draw(); break;
+    case FX_PRESS: return desk_press();
+    case FX_DRAG: return icon_drag();
+    case FX_DROP_TARGET: return desk_target();
+    case FX_PIN: return desk_pin();
     case FX_SAVE: return save_cfg();
     case FX_SETTINGS: settings(); break;
     case FX_CLICK: return click();

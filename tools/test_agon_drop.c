@@ -23,9 +23,12 @@ static char *first(void), *next(void), *raw_name(void);
 #define POINTER_PX  pointer_px
 #define POLL_HELD   poll
 #define WIN_GESTURE gesture
+#include "../kernel/agon/icon_drag.h"
 #define fm_first    first
 #define fm_next     next
 #define fm_raw      raw_name
+static u8 desk_call(u8 op);
+#define DESK_CALL desk_call
 #ifndef DROP_SRC
 #define DROP_SRC "../kernel/agon/drop.c"
 #endif
@@ -33,6 +36,12 @@ static char *first(void), *next(void), *raw_name(void);
 
 Guest guests[MAX_GUESTS];
 u8 order[MAX_GUESTS], count, ag_info[288];
+u8 gb_mx(void) { return gesture_x; }
+static u8 desk_call(u8 op) {
+    if(op==FX_DRAG) return icon_drag();
+    assert(op==FX_DROP_TARGET);
+    return gesture_x==69 && ag_mouse_y==200;
+}
 
 /* One poll: the pointer moves to the next sample, then reports the button. */
 static u8 poll(void)
@@ -119,7 +128,7 @@ int main(void)
     }
     {   /* Moved and released in one poll on the Trash: the menu names the
          * file; Cancel keeps it, Delete removes it. */
-        static const Sample s[] = {{276, 74, 0}};
+        static const Sample s[] = {{276, 200, 0}};
         answer = 1;
         assert(press(100, 100, s) == 1 && choices == 1 && !deletes && !changed[0]);
         answer = 0;

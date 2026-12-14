@@ -144,7 +144,10 @@ $(AGON_RTCRO_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 	AGON_VIEWER_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
-.PHONY: test-agon-dnd
+.PHONY: test-agon-shortcuts test-agon-dnd
+test-agon-shortcuts: agon
+	AGON_SHORTCUTS_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
+
 test-agon-dnd: agon build/agon/test_drop build/agon/test_workspace
 	build/agon/test_drop
 	build/agon/test_workspace
@@ -163,7 +166,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -385,13 +388,13 @@ build/agon/system.bin build/agon/drop.bin &: Makefile tools/agon_sections.py ker
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/system_entry.rel kernel/agon/system_entry.s
 	sdasz80 -o $(@D)/syslib.rel lib/gb/gblib.s
-	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
 	sdcc -mz80 --opt-code-size -c kernel/agon/saver_screen.c -o $(@D)/saver_screen.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/document.c -o $(@D)/document.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -Ilib/gb -c kernel/agon/storage.c -o $(@D)/storage.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c kernel/agon/fileops.c -o $(@D)/fileops.rel
-	sdcc -mz80 --opt-code-size -c kernel/agon/guest.c -o $(@D)/guest.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 -c kernel/agon/guest.c -o $(@D)/guest.rel
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -Ilib/gb -c apps/clock/main.c -o $(@D)/clock.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/maximize.c -o $(@D)/maximize.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -DGBWIN_GRIP_ONLY -Ilib/gb -c lib/gb/gbwin.c -o $(@D)/syswin.rel
@@ -515,7 +518,7 @@ build/agon/test_window: tools/test_agon_window.c kernel/agon/gesture.c kernel/ag
 	$(CC) -std=c99 -O2 -fsanitize=bounds -fsanitize-trap=bounds -Ilib/gb $< -o $@
 
 # The Files drag handler and the workspace's refresh rules, from their sources.
-build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
+build/agon/test_drop: tools/test_agon_drop.c kernel/agon/drop.c kernel/agon/icon_drag.h kernel/agon/effects.h kernel/agon/workspace.h kernel/agon/geometry.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
 	mkdir -p $(@D)
 	$(CC) -std=c11 -O2 -Ilib/gb -Ikernel/agon $< -o $@
 build/agon/test_workspace: tools/test_agon_workspace.c kernel/agon/workspace.c kernel/agon/workspace.h kernel/agon/storage.h lib/gb/gb.h lib/gb/agon_display.h
@@ -626,6 +629,7 @@ titlebar-editor:
 
 check:
 	git diff --check
+	$(MAKE) test-desktop-links
 	$(MAKE) test-pcw-net
 	$(MAKE) test-msx-net
 	python3 tools/gen_pic_luts.py --check
@@ -645,6 +649,14 @@ check:
 	lib/gb/run_tests.sh
 
 test: check
+
+.PHONY: test-desktop-links
+test-desktop-links: build/test_desktop_links
+	$<
+
+build/test_desktop_links: tools/test_desktop_links.c apps/desktop/shortcuts.h lib/gb/gblinks.h
+	mkdir -p build
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I lib/gb $< -o $@
 
 .PHONY: test-msx-net
 build/msx/test_gbnet: tools/test_msx_gbnet.c lib/gb/gbnet_unapi_stub.c lib/gb/gb.h

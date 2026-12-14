@@ -1900,6 +1900,22 @@ kdp_done
                 endif                               ; (PLATFORM_PCW drive poll)
                 endif                               ; (PLATFORM_MSX drive poll)
 
+; CPC has one global Disk C directory. Let the desktop preserve it around
+; root-level shortcut I/O. DE = path[64] on both shipping card backends.
+                ifndef PLATFORM_MSX
+                ifndef PLATFORM_PCW
+k_browse_state
+                if STORAGE_ALBIREO
+                ld    de,alb_path
+                else
+                if STORAGE_M4
+                ld    de,m4_path
+                else
+                ld    de,0
+                endif
+                endif
+                endif
+                endif
 ; k_get_drive (GB_GETDRIVE, #65): A = the current active drive (0=IDE/C, 1=A, 2=B).
 ; A window reads this at startup to learn which drive it was opened on. (GB_SETDRIVE
 ; jumps straight to fs_set_drive.)

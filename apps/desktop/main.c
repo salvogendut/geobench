@@ -15,11 +15,12 @@
  * backdrop pen - no save-under needed. */
 #include "gb.h"
 #include "gbtitle.h"
+#include "gblinks.h"
 
 #define IC_W    8             /* icon width  (byte cols) = 32 px */
 #define IC_H    32            /* icon height (lines)             */
 #define BOX_H   44            /* icon + label box (hit-test/lift) */
-#define XMAX    (GB_COLS - IC_W)   /* drag clamps */
+#define XMAX    (GB_COLS - 10)     /* leave room for drive labels too */
 #define YMIN    9
 #define YMAX    (GB_LINES - BOX_H)
 #define DCLICK  75            /* double-click window, frames (gamepad-friendly, #153) */
@@ -30,7 +31,8 @@
 /* The desktop icons: three storage slots + Clock + Trash (#65). CPC/PCW retain
    the historical C/A/B slots; MSX resolves each slot to the letter and media
    type DOS assigned at boot. Positions are mutable (drag updates them). */
-#define N_ICONS  5
+#define FIRST_LINK 5
+#define N_ICONS  (FIRST_LINK + LINK_COUNT)
 #define IDX_C    0            /* Disk C = IDE */
 #define IDX_A    1            /* Disk A = floppy A */
 #define IDX_B    2            /* Disk B = floppy B */
@@ -50,8 +52,8 @@ static const char *ic_lbl[N_ICONS] = { "Disk C","Disk A","Disk B","Clock","Trash
 #ifdef GB_MSX2
 static char drive_lbl[3][7] = { "Disk A", "Disk B", "Disk C" };
 #endif
-static const unsigned char ic_drive[N_ICONS] = { 1, 1, 1, 0, 0 };      /* opens the file mgr */
 static unsigned char ic_present[N_ICONS] = { 1, 0, 0, 1, 1 };          /* drives set by poll */
+static unsigned char positioned;
 
 static unsigned char drag_active, drag_idx, out_x, out_y, grab_dx, grab_dy;
 static unsigned char drag_armed, arm_mx, arm_my;   /* pressed on an icon, not yet lifted (#153) */
@@ -59,7 +61,7 @@ static unsigned char sel_idx = NONE;               /* selected icon (red frame),
 static unsigned char desk_active;                  /* set by on_frame -> the desktop is focused (#153) */
 static unsigned char dc_timer, dc_idx, held_prev;
 static unsigned char show_ram;               /* System menu footprint toggle (#74) */
-static unsigned char menu_inited;            /* gb_doc/System registered on the 1st frame (#142) */
+static unsigned char menu_inited, want_menu;
 static unsigned char menu_refresh;           /* refocus after a child window closes -> rebuild System */
 static unsigned char want_settings;          /* System>Settings: open AFTER the menu repaint (#129) */
 static unsigned char want_saver;             /* System>Activate screensaver: open after repaint (#219) */
@@ -107,18 +109,21 @@ static void drive_poll(void)
 #endif
     for (i = 0; i < 3; i++)               /* the three drive icons are indices 0..2 */
         if (ic_present[i]) {
-            ic_x[i] = 0;
-            ic_y[i] = DRIVE_TOP + n * DRIVE_STEP;
+            if (!(positioned & (1 << i))) {
+                ic_x[i] = 0;
+                ic_y[i] = DRIVE_TOP + n * DRIVE_STEP;
+            }
             n++;
         }
 }
 
+static unsigned char draw_link_icon(unsigned char i);
 static void draw_icon(unsigned char i)
 {
     const char *l = ic_lbl[i];
     unsigned char n = 0;
     while (l[n]) n++;                            /* label length, in chars */
-    gb_icon(ic_slot[i], ic_x[i], ic_y[i]);      /* pen-0 transparent: backdrop shows through (#128) */
+    if (!draw_link_icon(i)) gb_icon(ic_slot[i], ic_x[i], ic_y[i]);
     gb_fill(ic_x[i], (unsigned char)(ic_y[i] + 34),  /* a solid plate so the name stays readable */
             (unsigned char)((n * 3 + 1) / 2), 8, 0); /* over any backdrop pattern (n chars * 1.5 cols) */
     gb_text(ic_x[i], (unsigned char)(ic_y[i] + 34), l);
@@ -883,12 +888,14 @@ static void repaint_stack(void)
     bar_init = 0;
 }
 
+#include "shortcuts.h"
+
 static unsigned char hit_icon(unsigned char mx, unsigned char my)
 {
     unsigned char i;
     for (i = 0; i < N_ICONS; i++)
         if (ic_present[i] &&
-            mx >= ic_x[i] && mx < ic_x[i] + IC_W &&
+            mx >= ic_x[i] && mx < ic_x[i] + (i >= FIRST_LINK ? LINK_W : IC_W) &&
             my >= ic_y[i] && my < ic_y[i] + BOX_H)
             return i;
     return NONE;
@@ -905,7 +912,7 @@ static void dragstart(unsigned char idx, unsigned char mx, unsigned char my)
     grab_dy = my - out_y;
     drag_active = 1;
     gb_curhide();
-    wp_backdrop(out_x, out_y, IC_W + 2, BOX_H); /* erase icon + label to the backdrop (#128) */
+    wp_backdrop(out_x, out_y, idx >= FIRST_LINK ? LINK_W : IC_W + 2, BOX_H);
     gb_frame(out_x, out_y, IC_W, IC_H, 3);     /* red outline */
     gb_curshow();
 }
@@ -915,6 +922,7 @@ static void dragmove(unsigned char mx, unsigned char my)
     unsigned char nx, ny;
     nx = (mx >= grab_dx) ? (unsigned char)(mx - grab_dx) : 0;
     if (nx > XMAX) nx = XMAX;
+    if (drag_idx >= FIRST_LINK && nx > GB_COLS - LINK_W) nx = GB_COLS - LINK_W;
     ny = (my >= grab_dy) ? (unsigned char)(my - grab_dy) : 0;
     if (ny < YMIN) ny = YMIN;
     if (ny > YMAX) ny = YMAX;
@@ -929,21 +937,25 @@ static void dragmove(unsigned char mx, unsigned char my)
 
 static void drop(void)
 {
-    ic_x[drag_idx] = out_x;                     /* commit the new position */
-    ic_y[drag_idx] = out_y;
     drag_active = 0;
-    gb_curhide();
-    gb_restore_parent();                        /* repaint desktop + restack any windows
-                                                   on top, so they stay (one layer up) and
-                                                   aren't erased by our backdrop fill (#65) */
+    dc_timer = 0;
+    if (drag_idx >= FIRST_LINK) {
+        gb_link *s = &links[drag_idx - FIRST_LINK];
+        sel_idx = NONE;
+        if (hit_icon(gb_mx(), gb_my()) == IDX_TRASH) s->name[0] = 0;
+        else place_link(s, out_x, out_y);
+        save_links();
+        return;
+    }
+    ic_x[drag_idx] = out_x;
+    ic_y[drag_idx] = out_y;
+    positioned |= 1 << drag_idx;
+    save_links();
 }
 
-/* The "System" menu now rides the shared gb_doc menu system (#142): the desktop
-   registers an empty document (no File/Edit/View) and adds one "System" title with
-   gb_menu_add, so its dropdown renders with the same framed/reverse-video hover look
-   as every app's menus - one menu path for the whole UI. */
+/* One static title: use the same popup as gb_doc without linking document I/O. */
 #define FP_COL    (GB_COLS - 26) /* Ram-Usage footprint column - left of the clock */
-static const gb_doc_t deskdoc = { 0 };        /* no document -> gb_doc adds no titles */
+static const unsigned char system_menu[] = {1,10,'S','y','s','t','e','m',0,0};
 
 /* draw_footprint: the resident kernel size on the top bar, left of the clock, as
    "<n>K used", black-on-white like the bar. */
@@ -970,11 +982,11 @@ static void tidy_icons(void)
         if (ic_present[i]) { ic_x[i] = 0; ic_y[i] = DRIVE_TOP + n * DRIVE_STEP; n++; }
     ic_x[IDX_CLOCK] = IC_RCOL; ic_y[IDX_CLOCK] = 35; /* the boot positions (see ic_x/ic_y) */
     ic_x[IDX_TRASH] = IC_RCOL; ic_y[IDX_TRASH] = IC_BOTY;
-    gb_curhide();
-    gb_restore_parent();
+    positioned = 0;
+    save_links();
 }
 
-/* sys_action: the System menu handler, dispatched by the gb_doc framework (#142). */
+/* System menu actions. */
 static const char *const sys_items[7] = {
     "Ram Usage", "Refresh Media", "Tidy Icons", "Settings", "Activate screensaver",
     "About GEOBENCH", "Exit to DOS"
@@ -998,12 +1010,12 @@ static void sys_action(unsigned char sel)
     } else if (sel == 2) {                     /* Tidy Icons */
         tidy_icons();
     } else if (sel == 3) {                     /* Settings (#129): the control panel. Defer the
-                                                  open until AFTER gb_doc_frame's desktop repaint
+                                                  open until AFTER the desktop repaint
                                                   below, else paint() covers the new window. */
         want_settings = 1;
     } else if (sel == 4) {                     /* Activate screensaver (#219): run it on demand,
                                                   whatever the SAVER= idle timeout - defer the open
-                                                  past gb_doc_frame's repaint, like Settings. */
+                                                  past the repaint, like Settings. */
         want_saver = 1;
     } else if (sel == 5) {                     /* About GEOBENCH (#409): defer until the System
                                                   popup has released the click and repainted. */
@@ -1031,7 +1043,8 @@ static char *trash_label(void)
 static void on_event(void)
 {
     if (gb_msg.type == GB_MSG_DROP) {                  /* a file dropped on the desktop (#62) */
-        if (hit_icon(gb_mx(), gb_my()) == IDX_TRASH) { /* on Trash -> delete the file */
+        unsigned char hit = hit_icon(gb_mx(), gb_my());
+        if (hit == IDX_TRASH) { /* only a real file dropped on Trash deletes a file */
             unsigned char ok;
             gb_copy_begin();                           /* delete from the drag source drive/dir */
             ok = gb_file_delete(gb_dragname);
@@ -1040,10 +1053,13 @@ static void on_event(void)
             if (ok) gb_text(1, 10, trash_label());     /* source window re-lists after the drop */
             else    gb_alert("Delete failed", "file was not removed");
             gb_curshow();
-        }
+        } else if (hit == NONE && gb_my() >= YMIN) pin_link();
         return;
     }
-    gb_doc_event();                                    /* a top-bar title click -> the framework */
+    if (gb_msg.type == GB_MSG_MENU) {
+        if (gb_modal()) gb_popup_close();
+        else if (gb_msg.p0 >= 10 && gb_msg.p0 < 19) want_menu = 1;
+    }
 }
 
 /* on_frame: one frame of the desktop, called by the kernel's window-manager loop
@@ -1059,8 +1075,7 @@ static void on_frame(void)
                                                     rebuild the desktop menu state so stale focus/menu
                                                     pointers cannot leave System unclickable. */
         menu_inited = 1;
-        gb_doc(&deskdoc);                        /* empty doc: no File/Edit/View */
-        gb_menu_add("System", sys_items, 7, sys_action);
+        gb_menu(system_menu);
     }
 #if !defined(GB_MSX2) && !defined(GB_PCW)
     if (first_paint) {
@@ -1083,9 +1098,7 @@ static void on_frame(void)
     if (menu_refresh && background_changed()) { /* backdrop/wallpaper changed while a child was up:
                                                     reload outside wm_repaint_all, then repaint once. */
         background_init();
-        gb_doc(&deskdoc);                        /* keep the desktop menu definition fresh after the
-                                                    reload before we repaint the desktop. */
-        gb_menu_add("System", sys_items, 7, sys_action);
+        gb_menu(system_menu);
         repaint_stack();
         menu_refresh = 0;
         return;
@@ -1119,7 +1132,12 @@ static void on_frame(void)
         return;
     }
 
-    if (gb_doc_frame()) {                  /* a System menu opened/ran (#142) */
+    gb_getkey();
+    if (want_menu) {
+        want_menu = 0;
+        icon = gb_popup(10, 8, sys_items, 7);
+        if (icon == NONE) return;
+        sys_action(icon);
         if (want_about) {                  /* Return to the kernel before re-entering GBUI. The menu
                                               restored its save-under, so no interim repaint is needed. */
             want_about = 2;
@@ -1156,7 +1174,7 @@ static void on_frame(void)
     if (drag_armed) {                      /* pressed on an icon: lift only once it really moves (#153) */
         unsigned char dx = (mx > arm_mx) ? (unsigned char)(mx - arm_mx) : (unsigned char)(arm_mx - mx);
         unsigned char dy = (my > arm_my) ? (unsigned char)(my - arm_my) : (unsigned char)(arm_my - my);
-        if (dx >= DRAGTH || dy >= DRAGTH) { drag_armed = 0; dragstart(dc_idx, mx, my); }
+        if (dx >= DRAGTH || dy >= DRAGTH) { drag_armed = 0; dragstart(dc_idx, arm_mx, arm_my); dragmove(mx, my); }
         return;
     }
 
@@ -1165,15 +1183,15 @@ static void on_frame(void)
     if (icon == NONE) { select_icon(NONE); return; }   /* click empty space -> deselect (#153) */
 
     if (dc_timer && dc_idx == icon) {      /* second click -> open */
-        unsigned char opens = ic_drive[icon] || icon == IDX_CLOCK;
-        if (opens && gb_wm_full())                           /* no free bank -> say so (#153) */
+        if (icon != IDX_TRASH && gb_wm_full())
             gb_alert("Sorry, not enough RAM", "to run more apps.");
-        else if (ic_drive[icon]) {                           /* browse that drive (#65): */
+        else if (icon < IDX_CLOCK) {                         /* browse that drive (#65): */
             select_icon(NONE);                               /* opening clears the selection (#153) */
             gb_set_drive(icon);                              /* icon idx 0/1/2 = drive slot */
             gb_wm_open("FILEMGR APP");
         }
         else if (icon == IDX_CLOCK) { select_icon(NONE); gb_wm_open("CLOCK   APP"); } /* clock (#72) */
+        else if (icon >= FIRST_LINK) { select_icon(NONE); open_link(&links[icon - FIRST_LINK]); }
         dc_timer = 0;
         held_prev = 0;
     } else {                               /* first click: select + arm; the lift waits for movement (#153) */
@@ -1188,7 +1206,7 @@ static void on_frame(void)
 
 /* the desktop is the root window: full screen below the top bar, on_repaint = the
    full paint() (restacked behind any window), on_event = file-drop + the System menu.
-   menu = 0: the gb_doc framework installs the "System" title dynamically (#142). Its
+   menu = 0: the first frame installs the "System" title dynamically (#142). Its
    rect spans the screen so it is the bottom catch-all for click-to-focus. */
 static const gb_win_t deskwin = { 0, 8, GB_COLS, GB_LINES - 8, on_frame, paint, on_event, 0 };
 
@@ -1202,6 +1220,8 @@ void main(void)
     WM_OPEN_STRICT = 0;
     chrome_init();                              /* install configured .TBR/.GDT before windows */
     drive_poll();                               /* drives present at boot -> icons (#65) */
+    load_links();
+    load_link_icons();
 #ifdef GB_PCW
     p = cfg_val("TIMESYNC=", 9);
     want_timesync = (unsigned char)(p < KCFG_LEN && KCFG_TEXT[p] == 't');

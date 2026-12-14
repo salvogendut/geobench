@@ -168,10 +168,10 @@ APP_ICON=apps/mahjong/icon.asm DATA_LOC=0x7900 DIALOGS=1 tools/build_capp.sh app
 DATA_LOC=0x6800 BUTTON=1 tools/build_capp.sh apps/calculator build/CALC.RAW # CALC (#437): compact fixed-point desktop calculator
 if [ "$PREEMPTIVE" = "1" ]; then
     TASK_ROOT=1 TASK_RUNTIME_RAW=build/GBSCHED.RAW \
-        TASK_STACK_RESERVE=256 DATA_LOC=0x7300 DOC=1 TITLEBAR=1 \
+        TASK_STACK_RESERVE=256 DATA_LOC=0x7400 APP_PROBE=1 APP_CFLAGS="--max-allocs-per-node 100000" GBWIN=0 DIALOGS=1 TITLEBAR=1 \
         tools/build_capp.sh apps/desktop build/DESKTOP.RAW
 else
-    DATA_LOC=0x7100 DOC=1 TITLEBAR=1 tools/build_capp.sh apps/desktop build/DESKTOP.RAW
+    DATA_LOC=0x7400 APP_PROBE=1 APP_CFLAGS="--max-allocs-per-node 100000" GBWIN=0 DIALOGS=1 TITLEBAR=1 tools/build_capp.sh apps/desktop build/DESKTOP.RAW
 fi
                                    # DESKTOP (C/SDCC): System
                                    # menu via the shared gb_doc menu system (#142). Higher data-loc
