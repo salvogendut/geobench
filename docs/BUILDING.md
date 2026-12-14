@@ -507,8 +507,11 @@ it. On the desktop, **System** has the same items as on the other targets:
   hide it.
 - **Refresh Media** reads the card's free space again and relists every
   Files window.
-- **Tidy Icons** puts SD:, Clock and Trash back where they start, at both
-  resolutions; shortcuts keep their places.
+- **Tidy Icons** puts SD:, Clock and Trash back where they start and lines
+  up the shortcuts under them: each one joins the column on its side of the
+  screen (SD:'s on the left, Clock's on the right), in their top-to-bottom
+  order, evenly spaced. When a column is full the rest go to the other one.
+  Both resolutions are tidied.
 - **Settings** and **Activate screensaver**.
 - **About GEOBENCH** shows the version, commit and RAM; any key or click
   closes it.
