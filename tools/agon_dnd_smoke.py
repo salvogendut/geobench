@@ -175,6 +175,8 @@ TARGET = (4, 120)                                # DNDB's uncovered strip
 def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, move):
     """Re-enter from MOS so the shortcuts must come back from disk."""
     from agon_effects_smoke import exit_to_mos
+    from agon_pen16 import pens16, codec7_pen
+    from agon_appicon_smoke import portable_pen, PENS
     folder = sd / "AA"
     folder.mkdir()
     app = (sd / "GBENCH/FORMREF.APP").read_bytes()
@@ -184,6 +186,16 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         (sd / "GBENCH/AGON.CFG").write_bytes(config(vga))
         t = Session(vga, launch, key, run, screen, wait, matches, font, double_click, move)
         edge, bottom = t.trash
+        def artwork():
+            t.go(0, t.H - 8)
+            off = int.from_bytes(app[30:32], "little")
+            palette = pens16()
+            def same(s):
+                im = t.native(s)
+                return all(im.getpixel((144 + x, bottom + y)) ==
+                           palette[codec7_pen(app[off:off + 512], x, y)]
+                           for y in range(32) for x in range(32))
+            wait(same, f"{t.mode}: desktop shortcut lost its 16-colour artwork", 30)
         launch()
         t.word(40, 0, "System")
         t.word(edge, bottom + 34, "Trash", blue=True)
@@ -203,6 +215,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
             t.word(dest - 16, bottom + 34, name.split(".")[0], blue=True)
         key("Escape")
         t.word(40, 0, "System")
+        artwork()
         t.drag(72, bottom + 16, 80, 120)
         t.word(64, 138, "NOTE", blue=True)
         t.drag(edge + 16, 32, 176, 32)
@@ -213,6 +226,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         t.word(160, 50, "Clock", blue=True)
         t.word(64, 138, "NOTE", blue=True)
         t.word(144, bottom + 34, "TRY", blue=True)
+        artwork()
         t.go(176, 32)
         key("space")
         t.word(100, 23, "Clock", True)
@@ -234,12 +248,35 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         exit_to_mos(key, wait)
         launch()
         t.word(144, bottom + 34, "TRY", blue=True)
+        artwork()
         assert not t.has(screen(), 64, 138, "NOTE", blue=True)
         assert (folder / "NOTE.TXT").read_bytes() == TEXT
         assert (folder / "TRY.APP").read_bytes() == app
         exit_to_mos(key, wait)
-        (sd / "GBENCH/GBLINKS.DAT").unlink()
-        print(f"Agon shortcuts {t.mode}: restart, launch, move, Clock and Trash OK", flush=True)
+        # A saved built-in shortcut must use the same themed slot as Files,
+        # even though CALC has no GBAP header. Keep the saved position intact.
+        layout = sd / "GBENCH/GBLINKS.DAT"
+        saved = bytearray(layout.read_bytes())
+        assert len(saved) == 701 and saved[:4] == b"AGL1"
+        at = next(at for at in range(58, 700, 107) if saved[at:at+11] == b"TRY     APP")
+        saved[at:at+11] = b"CALC    APP"
+        saved[at+11:at+107] = b"/GBENCH/CALC.APP".ljust(96, b"\0")
+        saved[-1] = sum(saved[:-1]) & 255
+        layout.write_bytes(saved)
+        launch()
+        t.word(144, bottom + 34, "CALC", blue=True)
+        t.go(0, t.H - 8)
+        ist = (sd / "GBENCH/DEFAULT.IST").read_bytes()
+        off, wb, height = struct.unpack_from("<HBB", ist, 16 + 4 * 20)
+        def calculator(s):
+            im = t.native(s)
+            return all(im.getpixel((144+x, bottom+y)) ==
+                       PENS[portable_pen(ist[off+y*wb:], x, 0)]
+                       for y in range(height) for x in range(wb*4))
+        wait(calculator, f"{t.mode}: CALC shortcut lost its themed icon", 30)
+        exit_to_mos(key, wait)
+        layout.unlink()
+        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, Clock and Trash OK", flush=True)
 
 
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):

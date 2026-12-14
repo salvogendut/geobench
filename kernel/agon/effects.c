@@ -496,7 +496,10 @@ u8 fx_dispatch(u8 op) {
         break;
     case FX_SAVER_PATH: path("/GBENCH/",savfiles[FX.current],".SAV"); break;
     case FX_ASSETS: upload(); break;
-    case FX_CLEAN: release_pointer(); for(y=1;y<=18;y++) clear(y); break;
+    case FX_CLEAN:
+        release_pointer(); for(y=1;y<=18;y++) clear(y);
+        for(y=32;y<38;y++) clear(y);
+        memset(art,0,sizeof art); break;
     case FX_TIME_OPEN:
         time_err=0;
         if(!rtc_now(rtc)) rtc[3]=rtc[4]=0;

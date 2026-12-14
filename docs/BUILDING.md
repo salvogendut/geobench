@@ -385,7 +385,13 @@ be repositioned. Click Clock once to open it, including with Files open.
 The card stores up to six shortcuts (absolute paths of at most 95 characters)
 and separate icon positions for each resolution in `/GBENCH/GBLINKS.DAT`.
 `make test-agon-shortcuts` checks both resolutions, including leaving and
-restarting GEOBENCH, opening the restored shortcuts and removing one.
+restarting GEOBENCH, opening the restored shortcuts and removing one. It also
+compares the restored app icon's pixels with its embedded 16-colour artwork
+and checks Calculator's themed icon without an embedded header.
+`make test-desktop-links` tests layout persistence on the host and runs the
+shared shortcut icon cache as compiled Z80 code for CPC, MSX and PCW (requires
+SDCC and `ucsim_z80`). It checks all six cache slots, native pixel conversion,
+movement without disk reads, invalid artwork and MSX mapper exhaustion.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left

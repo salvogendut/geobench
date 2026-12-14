@@ -187,40 +187,8 @@ missing:
     repaint_stack();
 }
 
-#if !defined(GB_MSX2) && !defined(GB_PCW)
-#include "gbap.h"
-extern unsigned char gb_app_probe(char *);
-static unsigned char link_pixels[LINK_COUNT][256], link_art[LINK_COUNT];
-
-/* Read once, outside repaint callbacks. Drawing or dragging never does disk I/O. */
-static void load_link_icons(void)
-{
-    unsigned char i, drive = gb_get_drive();
-    unsigned int off;
-    char name[11];
-    gb_get_name(name);
-    guard_dir(0);
-    for (i = 0; i < LINK_COUNT; i++) {
-        link_art[i] = 0;
-        if (!links[i].name[0] || links[i].slot != 9 || !locate_link(&links[i])) continue;
-        gb_set_name(links[i].name);
-        if (!gb_app_probe(gb_copybuf)) continue;
-        off = gbap_bitmap((unsigned char *)gb_copybuf, 1024, 0);
-        if (!off) continue;
-        memcpy(link_pixels[i], gb_copybuf + off, 256);
-        link_art[i] = 1;
-    }
-    guard_dir(1);
-    gb_set_drive(drive);
-    gb_set_name(name);
-}
-
-static unsigned char draw_link_icon(unsigned char i)
-{
-    if (i < FIRST_LINK || !link_art[i - FIRST_LINK]) return 0;
-    gb_restorerect(ic_x[i], ic_y[i], 8, 32, link_pixels[i - FIRST_LINK]);
-    return 1;
-}
+#ifndef GB_LINKS_TEST
+#include "link_icons.h"
 #else
 static void load_link_icons(void) {}
 static unsigned char draw_link_icon(unsigned char i) { (void)i; return 0; }

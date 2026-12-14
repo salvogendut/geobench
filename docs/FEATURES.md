@@ -60,9 +60,13 @@ backdrop, dragging icons, opening apps and menus:
   root of the boot drive (`/GBENCH/GBLINKS.DAT` on AgonLight2). Leave space
   for the file and keep the boot medium writable. Shortcuts refer to the
   original path: after moving or renaming a file, replace its shortcut.
-  CPC application shortcuts read their embedded portable artwork when pinned
-  and at startup, then keep it in RAM so dragging and repainting need no disk
-  access. Apps without valid embedded artwork retain their standard icon.
+  Application shortcuts on all four targets use embedded artwork: portable
+  four-pen icons on CPC, monochrome conversion on PCW, and the optional
+  16-colour variant on MSX Screen 7 and AgonLight2. The desktop caches artwork
+  in RAM (VDP buffers on Agon), including after restarting from the saved
+  layout. Moving icons needs no disk access. Missing or invalid artwork uses
+  the standard icon; MSX also falls back if no mapper segment is free. Built-in
+  apps such as Calculator and Clock keep the same themed icons as Files.
 - **File manager** — double-click the Disk icon to open a window listing the
   drive; a type icon + name per file (**list** or **icon** view), entries **sorted
   by type then alphabetically**, a **scrolling** list, click to select, double-click

@@ -2,6 +2,8 @@
    physical coordinates, independent of the current guest's viewport. */
 #include "geometry.h"
 #include "icon_drag.h"
+#include "gbap.h"
+#include "gbagon.h"
 #define DESK_LINKS 6
 #define DESK_N (3 + DESK_LINKS)
 #define PRESS_TIME (*(volatile unsigned long *)0x17f4)
@@ -17,8 +19,41 @@ static struct {
 static const char desk_file[]="/GBENCH/GBLINKS.DAT";
 static u8 last_icon;
 static unsigned long last_press;
+static u8 art[DESK_LINKS], art_pens[4];
+static const u8 art_colours[]={0,0,0,0,GB_AGON_PEN16_RGBA};
+/* Files uses themed slots for these names, even without a GBAP header. */
+static const char named_art[]="CLOCK   \1DESKTOP \13FILEMGR \14DISKUTIL\0CALC    \24";
 #define POS desk.pos[ag_vga]
 #define LINK(i) desk.link[(i)-3]
+
+/* Dedicated 4b20..4b25 VDP buffers survive guest launches and window moves.
+   Read the preamble once per shortcut/palette, not on every desktop repaint. */
+static void desk_art(u8 i)
+{
+    unsigned got,off,colour;
+    u8 y,x,b,codec=1,id=32+i;
+    art[i]=1;
+    if(memcmp(desk.link[i].raw+8,"APP",3)) return;
+    for(x=0;x<5;x++) if(!memcmp(desk.link[i].raw,named_art+x*9,8)) {
+        art[i]=named_art[x*9+8]+3; return;
+    }
+    got=load(desk.link[i].path,sizeof buf);
+    off=gbap_bitmap(buf,got,0);
+    if(!off) return;
+    colour=gbap_bitmap(buf,got,1);
+    if(colour && gbap_codec(buf,1)==7) { off=colour; codec=7; }
+    clear(id);
+    for(y=0;y<32;y++) {
+        for(x=0;x<32;x++) {
+            b=buf[off+(unsigned)y*(codec==7?16:8)+x/(codec==7?2:4)];
+            b=codec==7 ? ((x&1)?b&15:b>>4) : pen(b,x);
+            tile[x]=b<4?AG_RGBA[b]:art_colours[b];
+        }
+        append(id,tile,32);
+    }
+    define(id,32,32);
+    art[i]=2;
+}
 
 static u8 association(const char *raw)
 {
@@ -77,6 +112,10 @@ static void desk_draw(void)
     static const u8 slots[]={13,1,2};
     u8 i,n,slot,base=ag_ybase;
     const char *caption;
+    if(memcmp(art_pens,AG_RGBA,4)) {
+        memcpy(art_pens,AG_RGBA,4);
+        memset(art,0,sizeof art);
+    }
     for(i=0;i<DESK_N;i++) {
         Position *p=&POS[i];
         if(i<3) {
@@ -85,6 +124,7 @@ static void desk_draw(void)
         } else {
             Shortcut *s=&LINK(i);
             if(!s->path[0]) continue;
+            if(!art[i-3]) desk_art(i-3);
             if(!p->y) {
                 Position *other=&desk.pos[!ag_vga][i];
                 if(ag_vga) position(p,other->x*2,other->y*2);
@@ -94,10 +134,12 @@ static void desk_draw(void)
             buf[n]=0; caption=(char *)buf;
             slot=association(s->raw);
             slot=slot==1?9:slot==3?7:slot==6?6:5;
+            if(art[i-3]>2) slot=art[i-3]-3;
         }
         position(p,p->x,p->y);
         ag_ybase=p->y>210?210:0;
-        gb_icon(slot,p->x,p->y-ag_ybase);
+        if(i>=3 && art[i-3]==2) plot(32+i-3,(unsigned)p->x*4,p->y);
+        else gb_icon(slot,p->x,p->y-ag_ybase);
         gb_text(p->x+(i==0?2:0),p->y-ag_ybase+34,caption);
     }
     ag_ybase=base;
@@ -136,6 +178,7 @@ static u8 desk_pin(void)
     if(id==255) return 1;
     memcpy(LINK(id).raw,DESK_RAW,11);
     strcpy(LINK(id).path,DESK_PATH);
+    art[id-3]=0;
     position(&POS[id],gb_mx()-4,ag_mouse_y-16);
     desk.pos[!ag_vga][id].y=0;
     FX.repaint=2;
