@@ -68,6 +68,11 @@ backdrop, dragging icons, opening apps and menus:
   layout. Moving icons needs no disk access. Missing or invalid artwork uses
   the standard icon; MSX also falls back if no mapper segment is free. Built-in
   apps such as Calculator and Clock keep the same themed icons as Files.
+  System > **Tidy Icons** puts the drive (SD: on AgonLight2), Clock and Trash
+  icons back where they start and lines the shortcuts up in columns: under the
+  drives on the left and under Clock on the right, each on its own side of the
+  screen, evenly spaced. On CPC, MSX2 and PCW a full column goes on in a second
+  one further in; when a side is full the rest go to the other.
 - **File manager** — double-click the Disk icon to open a window listing the
   drive; a type icon + name per file (**list** or **icon** view), entries **sorted
   by type then alphabetically**, a **scrolling** list, click to select, double-click

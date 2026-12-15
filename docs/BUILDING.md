@@ -391,7 +391,10 @@ and checks Calculator's themed icon without an embedded header.
 `make test-desktop-links` tests layout persistence on the host and runs the
 shared shortcut icon cache as compiled Z80 code for CPC, MSX and PCW (requires
 SDCC and `ucsim_z80`). It checks all six cache slots, native pixel conversion,
-movement without disk reads, invalid artwork and MSX mapper exhaustion.
+movement without disk reads, invalid artwork and MSX mapper exhaustion. It also
+runs Tidy Icons' shortcut columns as Z80 code at each target's screen size, with
+one to three drives: their places, top-to-bottom order, overflow to the other
+side, no overlaps, and that tidying twice changes nothing.
 
 As a keyboard alternative, select a `.PIC` in Files and press **I** to open Viewer.
 A picture opens at normal size in a window that fits it, moved up or left

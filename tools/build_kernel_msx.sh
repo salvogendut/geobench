@@ -98,14 +98,14 @@ python3 tools/gblib_subset.py \
 python3 tools/png2mahjong.py assets/katakana.png assets/hiragana.png apps/mahjong/kana.h
 if [ "$PREEMPTIVE" = "1" ]; then
     TASK_ROOT=1 TASK_RUNTIME_RAW=build/msx/GBSCHED.RAW \
-        TASK_STACK_RESERVE=256 APPDEFS="-DGB_MSX2" DATA_LOC=0x7300 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
+        TASK_STACK_RESERVE=256 APPDEFS="-DGB_MSX2" DATA_LOC=0x7400 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
         tools/build_capp.sh apps/desktop build/msx/DESKTOP.RAW
     if [ "$PREEMPTIVE_DIAGNOSTIC" = "1" ]; then
         TASK=1 TASK_STACK_RESERVE=256 APPDEFS="-DGB_MSX2" DATA_LOC=0x6200 \
             tools/build_capp.sh apps/taskdemo build/msx/TASKDEMO.RAW
     fi
 else
-    APPDEFS="-DGB_MSX2" DATA_LOC=0x7300 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
+    APPDEFS="-DGB_MSX2" DATA_LOC=0x7400 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
         tools/build_capp.sh apps/desktop build/msx/DESKTOP.RAW
 fi
 APPDEFS="-DGB_MSX2" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7960 DOC=1 SCROLL=1 REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/msx/FILEMGR.RAW
