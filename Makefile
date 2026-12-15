@@ -658,6 +658,7 @@ test: check
 test-desktop-links: build/test_desktop_links
 	$<
 	python3 tools/test_desktop_icons.py
+	python3 tools/test_desktop_tidy.py
 
 build/test_desktop_links: tools/test_desktop_links.c apps/desktop/shortcuts.h lib/gb/gblinks.h
 	mkdir -p build

@@ -45,8 +45,9 @@
 #define ICON_IDE    17
 #define IC_RCOL (GB_COLS - 14)  /* right icon column: 66 on the CPC, 114 on the MSX (#287) */
 #define IC_BOTY (GB_LINES - 50) /* bottom row: label clears the border (150 CPC / 162 MSX) */
+#define CLOCK_Y 35
 static unsigned char ic_x[N_ICONS]     = {  0,  0,  0, IC_RCOL, IC_RCOL };
-static unsigned char ic_y[N_ICONS]     = { 35, 80, 125, 35, IC_BOTY };
+static unsigned char ic_y[N_ICONS]     = { 35, 80, 125, CLOCK_Y, IC_BOTY };
 static unsigned char ic_slot[N_ICONS] = { ICON_DISK_C, 0, 0, 1, 2 };  /* C, flp, flp, clock, trash */
 static const char *ic_lbl[N_ICONS] = { "Disk C","Disk A","Disk B","Clock","Trash" };
 #ifdef GB_MSX2
@@ -889,6 +890,7 @@ static void repaint_stack(void)
 }
 
 #include "shortcuts.h"
+#include "tidy.h"
 
 static unsigned char hit_icon(unsigned char mx, unsigned char my)
 {
@@ -974,15 +976,17 @@ static void draw_footprint(void)
 }
 
 /* tidy_icons: snap every icon back to its boot position - drives packed down the
-   left column (detection order), Clock/Trash on the right - then repaint (#74). */
+   left column (detection order), Clock/Trash on the right - line the shortcuts up
+   in columns beside them (#528), then save and repaint (#74). */
 static void tidy_icons(void)
 {
     unsigned char i, n = 0;
     for (i = 0; i < 3; i++)
         if (ic_present[i]) { ic_x[i] = 0; ic_y[i] = DRIVE_TOP + n * DRIVE_STEP; n++; }
-    ic_x[IDX_CLOCK] = IC_RCOL; ic_y[IDX_CLOCK] = 35; /* the boot positions (see ic_x/ic_y) */
+    ic_x[IDX_CLOCK] = IC_RCOL; ic_y[IDX_CLOCK] = CLOCK_Y; /* the boot positions (see ic_x/ic_y) */
     ic_x[IDX_TRASH] = IC_RCOL; ic_y[IDX_TRASH] = IC_BOTY;
     positioned = 0;
+    tidy_links(n);
     save_links();
 }
 
