@@ -13,8 +13,9 @@ AGON_EFFECT_GUESTS := 9:$(AGON_FX) $(foreach pair,$(AGON_SAVERS),8:$(AGON_FX_DIR
 build/agon/themes.h: tools/agon_themes.py $(wildcard assets/titlebars/*.TBR assets/gadgets/*.GDT assets/backdrops/*.BDP assets/pictures/*.PIC)
 	mkdir -p $(@D)
 	python3 $< $@
-$(AGON_FX): build/agon/themes.h kernel/agon/effects.c kernel/agon/shortcuts.h kernel/agon/geometry.h kernel/agon/icon_drag.h kernel/agon/fx_entry.s lib/gb/agon_pic.h lib/gb/gbagon.h lib/gb/gblib.s $(FX_DEPS)
-	python3 tools/agon_effect.py $@ desktop
+# System > About shows VERSION and the commit; Ram Usage, GEOBENCH.BIN's size.
+$(AGON_FX): build/agon/themes.h kernel/agon/effects.c kernel/agon/shortcuts.h kernel/agon/geometry.h kernel/agon/icon_drag.h kernel/agon/fx_entry.s lib/gb/agon_pic.h lib/gb/gbagon.h lib/gb/gblib.s VERSION $(AGON_CARD)/GEOBENCH.BIN $(FX_DEPS)
+	python3 tools/agon_effect.py $@ desktop $(AGON_CARD)/GEOBENCH.BIN
 
 # The packed theme formats are portable, unlike the saver executables.
 AGON_ART := $(wildcard assets/titlebars/*.TBR assets/gadgets/*.GDT assets/backdrops/*.BDP assets/iconsets/*.IST) assets/pointer.SPR assets/thinner.SPR QA/CPC/CARD/GBENCH/DEFAULT.FNT QA/CPC/CARD/GBENCH/CLASSIC.FNT

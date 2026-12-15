@@ -502,11 +502,25 @@ Double-click the exported `.PIC` in Files to view it.
 On the desktop **C** is a Calculator shortcut, **W** toggles the wallpaper,
 and **Esc** returns to MOS.
 The top bar shows RAM on the left and the focused app's menu titles beside
-it. On the desktop, **System** offers **Settings**, **Clock**, **Activate
-screensaver**, **About GEOBENCH** and **Exit to MOS**. Click a blank part
-of the bar or desktop to restore **System** without closing the window;
-click the window to get its menus back. Clicking the RAM label opens the
-System dropdown directly. Exit is available after all windows close.
+it. On the desktop, **System** has the same items as on the other targets:
+- **Ram Usage** shows GEOBENCH's size left of the clock; choose it again to
+  hide it.
+- **Refresh Media** reads the card's free space again and relists every
+  Files window.
+- **Tidy Icons** puts SD:, Clock and Trash back where they start and lines
+  up the shortcuts under them: each one joins the column on its side of the
+  screen (SD:'s on the left, Clock's on the right), in their top-to-bottom
+  order, evenly spaced. When a column is full the rest go to the other one.
+  Both resolutions are tidied.
+- **Settings** and **Activate screensaver**.
+- **About GEOBENCH** shows the version, commit and RAM; any key or click
+  closes it.
+- **Exit to MOS**. While windows are open it says to close them first.
+
+Click a blank part of the bar or desktop to restore **System** without
+closing the window; click the window to get its menus back. Clicking the RAM
+label opens the System dropdown directly. In the dropdown, 1-7 pick an item,
+and so do **R**, **M**, **I**, **S**, **V** and **A**.
 Click the top-right time or desktop Clock icon to open the analog face.
 Its **Options > Set time** steps the hour and minute with **-** and **+**
 from the current RTC time. **Save** (or Enter) reads the date again and

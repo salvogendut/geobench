@@ -13,9 +13,14 @@ typedef unsigned char u8;
 #define MODE (*(volatile u8 *)0x17ef)
 #define A FX.edit
 #define B FX.saved
-static u8 handle, buf[896], palette[16], tiles[106], tile[64];
+static u8 handle, buf[896], palette[16], tile[64];
 /* The widest wallpaper needs 256 input bytes and 640 output pixels. */
 #define row (buf+sizeof(buf)-640)
+/* title_assets' tiles sit between its .TBR/.GDT loads (57 bytes at most) and
+ * the rows it converts them through, so the page needn't hold them as well. */
+#define TILES 106
+#define tiles (buf+128)
+typedef char tiles_fit[(128+TILES<=sizeof(buf)-640 && sizeof(original)==TILES)?1:-1];
 static unsigned wallw,wallh;
 static const u8 rgba16[]={0xc0,0xc2,0xc8,0xca,0xe0,0xe2,0xe8,0xea,
                           0xd5,0xc3,0xcc,0xcf,0xf0,0xf3,0xfc,0xff};
@@ -267,7 +272,7 @@ done: close_file(); if(!wallw) clear(8);
 }
 static void title_assets(const Appearance *theme,u8 base) {
     u8 i;
-    memcpy(tiles,original,sizeof tiles);
+    memcpy(tiles,original,TILES);
     if(asset(choice(0,theme->motif),".TBR",56)) memcpy(tiles,buf,56);
     if(asset(choice(1,theme->gadgets),".GDT",50)) memcpy(tiles+56,buf,50);
     for(i=1;i<=4;i++) bitmap(base+i,tiles,4,14,i*4,0);
@@ -473,6 +478,40 @@ static u8 click(void) {
 }
 #include "shortcuts.h"
 
+/* ---- System menu (system.c shows it; these are its items' work) ---------- */
+/* Shortcut letters, then the labels of apps/desktop/main.c's sys_items. The
+ * Agon has MOS where the others have DOS. */
+static const char sys_menu[]="RMISVA\0Ram Usage\0Refresh Media\0Tidy Icons\0Settings\0"
+                             "Activate screensaver\0About GEOBENCH\0Exit to MOS";
+#define STR(x) #x
+#define XSTR(x) STR(x)
+static u8 show_ram;
+/* Ram Usage: GEOBENCH's resident size, left of the clock, as gb_ksize is on
+ * the other targets. The build passes GEOBENCH.BIN's size in KiB. */
+static void footprint(void)
+{
+    u8 base=ag_ybase,col=(ag_vga?160:80)-26;
+    ag_ybase=0;
+    if(show_ram) gb_textbw(col,0,XSTR(AG_KSIZE_K) "K used");
+    else gb_fill(col,0,13,8,1);
+    ag_ybase=base;
+}
+/* kernel/kc/gbui_mod.c's About box, inside system.c's 60x62 panel at 10,89:
+ * column and line, then the text. The OK button is drawn as ag_choose draws
+ * a one-item menu, which is what the other targets show there. */
+static const char about_text[]=
+    "\x0d\x5e" "GEOBENCH (C) salvogendut 2026\0"
+    "\x0d\x6a" "Version : " GB_VERSION " Git: " GB_GIT "\0"
+    "\x0d\x76" "RAM:\0"
+    "\x14\x76" "512K\0"
+    "\x22\x85" "  OK  \0";
+static void about(void)
+{
+    const char *s=about_text;
+    gb_fill(33,131,14,14,1); gb_frame(33,131,14,14,2);
+    do { gb_textbw(s[0],s[1],s+2); s+=strlen(s+2)+3; } while(*s);
+}
+
 u8 fx_dispatch(u8 op) {
     unsigned y,h=ag_vga?480:240,w=ag_vga?640:320;
     switch(op) {
@@ -507,6 +546,12 @@ u8 fx_dispatch(u8 op) {
     case FX_TIME: time_page(); break;
     case FX_TIME_CLICK: return time_click();
     case FX_TIME_SAVE: return time_save();
+    case FX_MENU: memcpy(SYS_KEYS,sys_menu,sizeof sys_menu); break;
+    case FX_RAM: show_ram^=1; /* fall through */
+    case FX_RAM_SHOW: if(op==FX_RAM || show_ram) footprint(); break;
+    case FX_TIDY: desk_tidy(); break;
+    case FX_ABOUT: about(); break;
+    case FX_BUSY: strcpy(DESK_PATH,"Close all windows first"); break;
     case FX_SWAP_ART:
         for(y=0;y<ART_BYTES;y++) {
             u8 tmp=(&B.motif)[y]; (&B.motif)[y]=(&A.motif)[y]; (&A.motif)[y]=tmp;

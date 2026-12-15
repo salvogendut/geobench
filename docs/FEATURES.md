@@ -4,7 +4,8 @@
 and Amstrad PCW. The [Agon SD card](../QA/AGON/CARD) runs under MOS and
 includes Files, Shell, Notepad, Viewer, ICONED, Calculator, Clock, Mahjong,
 XAOS and screensavers. The desktop supports 320x240 and 640x480, with up to
-three open guest windows. See [AgonLight2 controls](BUILDING.md#agonlight2-target).
+three open guest windows, and has the same System menu as the other targets
+(with Exit to MOS). See [AgonLight2 controls](BUILDING.md#agonlight2-target).
 
 Agon networking is experimental. [Browser](AGON_BROWSER_PORT.md) runs in a
 window and supports local HTML, HTTP, links, GET forms, tables and GBPC

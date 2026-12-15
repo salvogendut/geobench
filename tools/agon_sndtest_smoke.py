@@ -272,7 +272,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         start = audio.mark()
         key("t")
         key("space")
-        word(4, 46, "About GEOBENCH")      # the pointer covers the first row
+        word(4, 70, "About GEOBENCH")      # the pointer covers the first row
         spans = heard(start, 2.5)
         tones = [f for s in spans for _, _, f in s["tones"]]
         assert len(spans) == 1 and len(tones) <= 2 and spans[0]["end"] <= LEASE + .3, \
@@ -287,7 +287,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         start = audio.mark()
         key("n")
         key("space")
-        word(4, 46, "About GEOBENCH")
+        word(4, 70, "About GEOBENCH")
         spans = heard(start, 2.5)
         held = spans[0]["end"] - spans[0]["start"] if spans else 0
         assert len(spans) == 1 and spans[0]["tonal"] < .2 and \

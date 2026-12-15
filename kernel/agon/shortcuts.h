@@ -24,7 +24,25 @@ static const u8 art_colours[]={0,0,0,0,GB_AGON_PEN16_RGBA};
 /* Files uses themed slots for these names, even without a GBAP header. */
 static const char named_art[]="CLOCK   \1DESKTOP \13FILEMGR \14DISKUTIL\0CALC    \24";
 #define POS desk.pos[ag_vga]
-#define LINK(i) desk.link[(i)-3]
+/* desk.link[i-3] for icon i. One copy of the multiply by 107 saves page
+ * space over SDCC expanding it at every use. A is i; SDCC expects the
+ * pointer back in DE. */
+static Shortcut *link_of(u8 i) __naked { (void)i;
+__asm
+    ld hl,#_desk+58-3*107
+    ld de,#107
+    inc a
+09700$:
+    dec a
+    jr z,09701$
+    add hl,de
+    jr 09700$
+09701$:
+    ex de,hl
+    ret
+__endasm;
+}
+#define LINK(i) (*link_of(i))
 
 /* Dedicated 4b20..4b25 VDP buffers survive guest launches and window moves.
    Read the preamble once per shortcut/palette, not on every desktop repaint. */
@@ -99,11 +117,69 @@ static u8 desk_save(void)
     return n==sizeof desk;
 }
 
-static void position(Position *p,int x,int y)
-{
-    int right=ag_vga?148:68, bottom=ag_vga?428:188;
-    p->x=x<0?0:x>right?right:x;
-    p->y=y<8?8:y>bottom?bottom:y;
+/* Keep an icon on screen: 0 <= x <= 68 (148 at 640x480) and
+ * 8 <= y <= 188 (428). Hand-written to save page space; y is on the stack
+ * and, as SDCC expects here, removed by the callee. */
+static void position(Position *p,int x,int y) __naked { (void)p;(void)x;(void)y;
+__asm
+    ld a,(_ag_vga)
+    or a
+    ld bc,#68
+    jr z,09601$
+    ld c,#148
+09601$:
+    bit 7,d
+    jr z,09602$
+    ld e,b                           ; x < 0
+    jr 09603$
+09602$:
+    ld a,d
+    or a
+    jr nz,09604$
+    ld a,c
+    cp e
+    jr nc,09603$
+09604$:
+    ld e,c                           ; x > right
+09603$:
+    ld (hl),e
+    inc hl
+    pop bc
+    pop de                           ; y
+    push bc
+    ld a,(_ag_vga)
+    or a
+    ld bc,#188
+    jr z,09605$
+    ld bc,#428
+09605$:
+    bit 7,d
+    jr nz,09606$
+    ld a,d
+    or a
+    jr nz,09607$
+    ld a,e
+    cp #8
+    jr nc,09607$
+09606$:
+    ld de,#8                         ; y < 8
+    jr 09608$
+09607$:
+    push hl
+    ld h,b
+    ld l,c
+    or a
+    sbc hl,de
+    pop hl
+    jr nc,09608$
+    ld e,c                           ; y > bottom
+    ld d,b
+09608$:
+    ld (hl),e
+    inc hl
+    ld (hl),d
+    ret
+__endasm;
 }
 
 static void desk_draw(void)
@@ -183,6 +259,232 @@ static u8 desk_pin(void)
     desk.pos[!ag_vga][id].y=0;
     FX.repaint=2;
     return desk_save()?0:2;
+}
+
+/* System > Tidy Icons, at both resolutions. SD: heads the left column, and
+ * Clock and Trash head and end the right one (desk_draw restores an icon whose
+ * y is 0). Shortcuts, topmost first, then pack down the column on their side
+ * of the screen, 43 px apart at 320x240 and 46 px at 640x480, moving to the
+ * other column once theirs is full (5 rows, or 10 at 640x480; Trash has the
+ * right column's last). A shortcut not yet placed at one resolution starts
+ * from its scaled position at the other, as desk_draw would place it.
+ * Hand-written: SDCC's version did not fit the page.
+ *
+ * Scratch, from the geometry table at 09590$: 0 half width and 1 right column
+ * (units of 4 px), 2 rows, 3 first shortcut row, 4 row spacing; then 5 the
+ * resolution, 6-7 icons per column, 8-9 the y being scanned, 10-13 each
+ * column's next row, 14-15 the links' positions. A scanned link is marked
+ * with bit 15 of its y until the scan ends, so it never moves twice. */
+u8 desk_tidy_v[16];
+static void desk_tidy(void) __naked {
+__asm
+    xor a
+09500$:
+    ld (_desk_tidy_v+5),a
+    ld hl,#09590$
+    or a
+    jr z,09501$
+    ld hl,#09590$+5
+09501$:
+    ld de,#_desk_tidy_v
+    ld bc,#5
+    ldir
+    ld hl,#_desk+13                  ; desk.pos[0][3]
+    ld de,#_desk+40                  ; desk.pos[1][3]
+    ld a,(_desk_tidy_v+5)
+    or a
+    jr z,09502$
+    ex de,hl
+09502$:
+    ld (_desk_tidy_v+14),hl
+    ld b,#6                          ; HL: this resolution, DE: the other
+09503$:
+    push hl
+    push de
+    inc hl
+    ld a,(hl)
+    inc hl
+    or (hl)
+    jr nz,09506$
+    ex de,hl
+    ld c,(hl)
+    inc hl
+    ld a,(hl)
+    inc hl
+    ld h,(hl)
+    ld l,a
+    ld a,(_desk_tidy_v+5)
+    or a
+    jr z,09504$
+    add hl,hl
+    sla c
+    jr 09505$
+09504$:
+    srl h
+    rr l
+    srl c
+09505$:
+    ex de,hl
+    ld (hl),d
+    dec hl
+    ld (hl),e
+    dec hl
+    ld (hl),c
+09506$:
+    pop de
+    pop hl
+    inc hl
+    inc hl
+    inc hl
+    inc de
+    inc de
+    inc de
+    djnz 09503$
+    ld a,#1
+    ld (_desk_tidy_v+6),a
+    ld (_desk_tidy_v+7),a
+    ld a,(_desk_tidy_v+3)
+    ld l,a
+    ld h,#0
+    ld (_desk_tidy_v+10),hl
+    ld (_desk_tidy_v+12),hl
+    ld l,h
+    ld (_desk_tidy_v+8),hl
+09510$:
+    ld hl,(_desk_tidy_v+14)
+    ld de,#_desk+69                  ; desk.link[0].path
+    ld b,#6
+09511$:
+    ld a,(de)
+    or a
+    jr z,09519$
+    push hl
+    inc hl
+    ld a,(_desk_tidy_v+8)
+    cp (hl)
+    jr nz,09518$
+    inc hl
+    ld a,(_desk_tidy_v+9)
+    cp (hl)
+    jr nz,09518$
+    pop hl
+    push hl
+    push de
+    push bc
+    call 09530$
+    pop bc
+    pop de
+09518$:
+    pop hl
+09519$:
+    inc hl
+    inc hl
+    inc hl
+    push hl
+    ld hl,#107
+    add hl,de
+    ex de,hl
+    pop hl
+    djnz 09511$
+    ld hl,(_desk_tidy_v+8)
+    inc hl
+    ld (_desk_tidy_v+8),hl
+    ld de,#432
+    or a
+    sbc hl,de
+    jr c,09510$
+    ld hl,(_desk_tidy_v+14)
+    inc hl
+    inc hl
+    ld b,#6
+09520$:
+    res 7,(hl)
+    inc hl
+    inc hl
+    inc hl
+    djnz 09520$
+    ld a,(_desk_tidy_v+5)
+    inc a
+    cp #2
+    jp c,09500$
+    xor a
+    ld hl,#_desk+5                   ; desk.pos[0][0].y
+    ld de,#27
+    ld c,#2
+09521$:
+    push hl
+    ld b,#3
+09522$:
+    ld (hl),a
+    inc hl
+    ld (hl),a
+    inc hl
+    inc hl
+    djnz 09522$
+    pop hl
+    add hl,de
+    dec c
+    jr nz,09521$
+    jp _desk_save
+09530$:                              ; place the link at HL
+    ld a,(hl)
+    add a,#4
+    push hl
+    ld hl,#_desk_tidy_v
+    sub (hl)
+    ccf
+    ld a,#0
+    rla                              ; column: 1 = right
+    ld e,a
+    ld d,#0
+    ld hl,#_desk_tidy_v+6
+    add hl,de
+    ld a,(_desk_tidy_v+2)
+    sub e
+    dec a
+    cp (hl)
+    jr nc,09532$                     ; room in this column
+    ld a,e
+    xor #1
+    ld e,a
+    ld hl,#_desk_tidy_v+6
+    add hl,de
+09532$:
+    inc (hl)
+    ld c,#2
+    ld a,e
+    or a
+    jr z,09533$
+    ld a,(_desk_tidy_v+1)
+    ld c,a
+09533$:
+    ld hl,#_desk_tidy_v+10
+    add hl,de
+    add hl,de
+    ld e,(hl)
+    inc hl
+    ld d,(hl)
+    dec hl
+    ld a,(_desk_tidy_v+4)
+    add a,(hl)
+    ld (hl),a
+    inc hl
+    ld a,(hl)
+    adc a,#0
+    ld (hl),a
+    pop hl
+    ld (hl),c
+    inc hl
+    ld (hl),e
+    inc hl
+    ld a,d
+    or #0x80
+    ld (hl),a
+    ret
+09590$:
+    .db 40,68,5,59,43
+    .db 80,148,10,62,46
+__endasm;
 }
 
 static void desk_message(const char *text)
