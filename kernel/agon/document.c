@@ -203,11 +203,12 @@ char *ag_doc_path(u8 save)
 
 u8 ag_doc_save(const void *buf,unsigned n)
 {
-    char *path;
+    char *path,*ext;
     if(mode!=3 && mode!=5) return 0;
     save_buf=buf; save_len=n;
     path=ag_doc_path(1);
-    if (path && !memcmp(ag_name()+8,"TXT",3) && n<=4096 && replace()) {
+    ext=ag_name()+8;
+    if (path && (!memcmp(ext,"TXT",3) || !memcmp(ext,"CFG",3)) && n<=4096 && replace()) {
         strcpy(ag_path(),pathbuf);
         if(mode==5) ws_path_changed(folder);
         return 1;

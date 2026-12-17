@@ -169,9 +169,11 @@ void ws_request_app(const char *name)
 
 void ws_request_doc(const char *name)
 {
+    /* ws_document accepts only the pairs in files.c's doc_types, so the first
+     * letter names the app; PICVIEW is the rest. */
+    u8 c=*name;
     launch=ws_document(name);
-    want=!memcmp(name,"NOTEPAD APP",11) ? 3 : !memcmp(name,"VIEWER  APP",11) ? 6 :
-         !memcmp(name,"ICONED  APP",11) ? 11 : 2;
+    want=c=='N' ? 3 : c=='V' ? 6 : c=='I' ? 11 : c=='B' ? 7 : 2;
 }
 
 static void open_requested(void)
@@ -179,7 +181,8 @@ static void open_requested(void)
     u8 id, old=slot, kind, expected=want;
     const char *app=expected==5 ? "/GBENCH/FILEMGR.APP" : expected==3 ? "/GBENCH/NOTEPAD.APP" :
                     expected==2 ? "/GBENCH/PICVIEW.APP" : expected==6 ? "/GBENCH/VIEWER.APP" :
-                    expected==11 ? "/GBENCH/ICONED.APP" : launch;
+                    expected==11 ? "/GBENCH/ICONED.APP" : expected==7 ? "/GBENCH/BROWSER.APP" :
+                    launch;
     want=0;
     if(expected==8) { if(launch) sys_saver_file(launch); else ws_error(); return; }
     if (count>=MAX_GUESTS) { gb_textbw(1,232,"Close a window first (3 open)"); return; }

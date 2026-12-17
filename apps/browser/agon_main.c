@@ -909,6 +909,16 @@ static unsigned char save_source_to(const char *dest)
 }
 
 #ifndef BROWSER_AGON_HOST
+/* A local page: picked with File > Open HTML, or the file Browser was
+   started on from Files or a desktop shortcut. */
+static void open_local(const char *picked)
+{
+    if (picked && strlen(picked) + 5U <= URL_MAX) {
+        strcpy(url, "file:"); strcat(url, picked);
+        start_page();
+    } else set_status("Local path too long");
+}
+
 static void browser_menu_action(unsigned char col)
 {
     static const char *const files[] = {"Open HTML", "Save Source"};
@@ -926,13 +936,8 @@ static void browser_menu_action(unsigned char col)
         }
     } else {
         choice = gb_popup(10, 8, files, 2);
-        if (choice == 0 && gb_pickfile(name, html_exts)) {
-            picked = gb_agon_doc_path(0);
-            if (picked && strlen(picked) + 5U <= URL_MAX) {
-                strcpy(url, "file:"); strcat(url, picked);
-                start_page();
-            } else set_status("Local path too long");
-        } else if (choice == 1) {
+        if (choice == 0 && gb_pickfile(name, html_exts)) open_local(gb_agon_doc_path(0));
+        else if (choice == 1) {
             if (!have_page || state != ST_IDLE) set_status("No complete page");
             else if (gb_pickdir(html_exts) && gb_prompt("Save HTML as:", name, 0x40 | 12)) {
                 picked = gb_agon_doc_path(1);
@@ -1044,7 +1049,16 @@ static void browser_proc(void)
     switch (gb_msg.type) {
     case GB_MSG_DRAW: dirty = 1; draw_page(); break;
     case GB_MSG_FRAME:
-        if (!armed) { armed = 1; break; }
+        if (!armed) {
+            armed = 1;
+#ifndef BROWSER_AGON_HOST
+            {   /* started on an .HTM: the window's document, if any */
+                const char *doc = gb_agon_doc_path(0);
+                if (doc) open_local(doc);
+            }
+#endif
+            break;
+        }
         handle_keys();
         {
             unsigned char before = (unsigned char)(bytes_done >> 8);

@@ -18,9 +18,8 @@
 #include "agon_viewport.h"
 #include "gbagon.h"
 #include "gbap.h"
-#else
-#include "gblinks.h"
 #endif
+#include "gblinks.h"                     /* link_handler: what opens each file type */
 #include <string.h>
 
 #ifdef GB_AGON
@@ -1406,9 +1405,7 @@ static unsigned char ext_is(const char *e, char a, char b, char c)
 static void open_entry(const char *name)
 {
     char *e;
-#ifndef GB_AGON
     const char *app;
-#endif
     if (!seek_entry(name)) return;
     if (gb_isdir()) {
         if (!path_push(fullname())) {
@@ -1428,17 +1425,12 @@ static void open_entry(const char *name)
     nsel = 0;
 #endif
     e = gb_entname();              /* the positioned entry's 11-byte 8.3 name */
-#ifdef GB_AGON
-    if (ext_is(e,'A','P','P')) gb_wm_open(e);
-    else if (ext_is(e,'T','X','T')) gb_wm_launch_as("NOTEPAD APP");
-    else if (ext_is(e,'P','I','C')) gb_wm_launch_as("VIEWER  APP");
-    else if (ext_is(e,'I','S','T') || ext_is(e,'S','P','R')) gb_wm_launch_as("ICONED  APP");
-#else
     app = link_handler(e);
     if (app) {
         if (*app) gb_wm_launch_as(app);
         else gb_wm_open(e);
     }
+#ifndef GB_AGON
     else if (ext_is(e, 'B', 'I', 'N'))          /* #236: native binaries aren't runnable
                                                    from GEOBENCH (exec unimplemented) - say so */
         gb_alert("Binary programs cannot", "be run from GEOBENCH.");

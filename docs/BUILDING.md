@@ -286,7 +286,9 @@ WALLPAPER=NONE
 BACKDROP=SOLID
 ```
 
-AgonLight2 stores these choices in `/GBENCH/AGON.CFG` instead.
+AgonLight2 stores these choices in `/GBENCH/AGON.CFG` instead. That file is
+binary: Files opens every `.CFG` in Notepad, but saving `AGON.CFG` from there can
+make GEOBENCH ignore it and start with default settings.
 
 ## AgonLight2 target
 
@@ -310,7 +312,7 @@ program, then launches **Fab Agon Emulator** (Flatpak
 `build/agon-sd/`. Settings can persist between runs without changing the
 distribution in `QA/AGON/CARD/`. At the MOS prompt enter `geobench`.
 The desktop defaults to 320x240; **System > Settings > Resolution** also
-offers native 640x480. Click the SD card icon or its **SD:**
+offers native 640x480. Double-click the SD card icon or its **SD:**
 caption to open the card at its root. With no mouse, use the four
 **cursor keys** to move the pointer and **Space** to left-click. Tap an arrow
 to move one pixel, hold it for continuous motion, or hold two arrows to move
@@ -378,8 +380,9 @@ drag, copy, refusal, cancel and Trash checks at both resolutions on two
 folders. On FAT16 and FAT32 card images it reads free space, follows it
 through a copy and a delete, and checks the card with fsck.fat.
 
-Drop an app, text file, picture, icon set or cursor on empty desktop space
-to create a shortcut instead. Double-click to open it. Dropping a shortcut on
+Drop an app, screensaver, text or `.CFG` file, picture, icon set, cursor or
+`.HTM` page on empty desktop space to create a shortcut instead. Its label
+is the full name, such as `TEST.CFG`. Double-click it to open it as Files would. Dropping a shortcut on
 Trash removes only the shortcut. **SD:**, **Clock** and **Trash** can also
 be repositioned. Click Clock once to open it, including with Files open.
 The card stores up to six shortcuts (absolute paths of at most 95 characters)
@@ -387,7 +390,10 @@ and separate icon positions for each resolution in `/GBENCH/GBLINKS.DAT`.
 `make test-agon-shortcuts` checks both resolutions, including leaving and
 restarting GEOBENCH, opening the restored shortcuts and removing one. It also
 compares the restored app icon's pixels with its embedded 16-colour artwork
-and checks Calculator's themed icon without an embedded header.
+and checks Calculator's themed icon without an embedded header. Then one
+shortcut becomes a screensaver, a `.CFG` file and an `.HTM` page in turn:
+each shows Files' icon for its type, the saver runs, Notepad saves the edited
+`.CFG`, and Browser shows the page. Files opens the same two documents.
 `make test-desktop-links` tests layout persistence on the host and runs the
 shared shortcut icon cache as compiled Z80 code for CPC, MSX and PCW (requires
 SDCC and `ucsim_z80`). It checks all six cache slots, native pixel conversion,
@@ -631,7 +637,8 @@ The optional read-only `PICVIEW.APP` is the Quick preview action:
 it accepts GBPC v2 modes 1, 6 and 7 up to 512x512, maps their pens to the
 active Agon palette, and fits the image to the window (initially 240x144).
 Moving the preview reuses its bitmap; resizing refits the source. It has no zoom or
-editing controls. The other supported document association is `.TXT`.
+editing controls. Files opens `.PIC` in Viewer, `.TXT` and `.CFG` in
+Notepad, `.IST` and `.SPR` in ICONED, and `.HTM` in Browser.
 The resident jump table at `0x8000` handles window registration, drawing with
 GEOBENCH's 6x8 font, keyboard input, pointer clicks and close. Closing the window restores
 the previous desktop from the cached VDP bitmap; quitting restores the MOS mode.

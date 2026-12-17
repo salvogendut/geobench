@@ -17,7 +17,7 @@ static struct {
     u8 checksum;
 } desk;
 static const char desk_file[]="/GBENCH/GBLINKS.DAT";
-static u8 last_icon;
+static u8 last_icon;                  /* the icon clicked once, plus 1; 0 for none */
 static unsigned long last_press;
 static u8 art[DESK_LINKS], art_pens[4];
 static const u8 art_colours[]={0,0,0,0,GB_AGON_PEN16_RGBA};
@@ -73,13 +73,19 @@ static void desk_art(u8 i)
     art[i]=2;
 }
 
+/* The types Files opens, as link_handler (lib/gb/gblinks.h) lists them for
+ * CPC, MSX2 and PCW, less BASIC, which the Agon lacks. Each gives the open
+ * request (1 app, 3 Notepad, 6 Viewer, 7 Browser, 8 saver, 11 ICONED), and
+ * want_icon turns that into the DEFAULT.IST slot Files shows the type with. */
+static const char assoc_ext[]="APPSAVTXTCFGHTMPICISTSPR";
+static const u8 assoc_want[]={1,8,3,3,7,6,11,11};
+static const u8 want_icon[12]={5,9,5,7,5,5,6,7,15,5,5,5};
+
 static u8 association(const char *raw)
 {
-    const char *e=raw+8;
-    if(!memcmp(e,"APP",3)) return 1;
-    if(!memcmp(e,"TXT",3)) return 3;
-    if(!memcmp(e,"PIC",3)) return 6;
-    if(!memcmp(e,"SPR",3) || !memcmp(e,"IST",3)) return 11;
+    const char *e=assoc_ext;
+    u8 i;
+    for(i=0;i<sizeof assoc_want;i++,e+=3) if(!memcmp(raw+8,e,3)) return assoc_want[i];
     return 0;
 }
 
@@ -182,11 +188,61 @@ __asm
 __endasm;
 }
 
+/* NAME.EXT into buf, as Files lists it. Returns the column the label may
+ * start at, at most, to end on screen: a long name moves left of its icon.
+ * Hand-written: SDCC's version took 120 bytes. HL = the 8.3 name. */
+static u8 caption83(const char *raw) __naked { (void)raw;
+__asm
+    ld de,#_buf
+    ld b,#11
+09701$:
+    ld a,b
+    cp #3                            ; before the type
+    jr nz,09702$
+    ld a,#0x2e
+    ld (de),a
+    inc de
+09702$:
+    ld a,(hl)
+    inc hl
+    cp #0x20                         ; padding
+    jr z,09703$
+    ld (de),a
+    inc de
+09703$:
+    djnz 09701$
+    dec de
+    ld a,(de)
+    cp #0x2e                         ; no type: drop the dot
+    jr z,09704$
+    inc de
+09704$:
+    xor a
+    ld (de),a
+    ld a,e
+    sub #<_buf                       ; length, at most 12
+    ld b,a
+    add a,a
+    add a,b
+    inc a
+    srl a                            ; columns: 1.5 per 6-px character
+    ld b,a
+    ld a,(_ag_vga)
+    or a
+    ld a,#80
+    jr z,09705$
+    ld a,#160
+09705$:
+    sub b
+    ret
+__endasm;
+}
+
 static void desk_draw(void)
 {
     static const char *const names[]={"SD:","Clock","Trash"};
     static const u8 slots[]={13,1,2};
-    u8 i,n,slot,base=ag_ybase;
+    u8 i,n,lim,slot,base=ag_ybase;
     const char *caption;
     if(memcmp(art_pens,AG_RGBA,4)) {
         memcpy(art_pens,AG_RGBA,4);
@@ -194,6 +250,7 @@ static void desk_draw(void)
     }
     for(i=0;i<DESK_N;i++) {
         Position *p=&POS[i];
+        lim=255;
         if(i<3) {
             caption=names[i]; slot=slots[i];
             if(!p->y) position(p,i?148:2,i==2?428:16);
@@ -206,17 +263,16 @@ static void desk_draw(void)
                 if(ag_vga) position(p,other->x*2,other->y*2);
                 else position(p,other->x/2,other->y/2);
             }
-            for(n=0;n<8 && s->raw[n]!=' ';n++) buf[n]=s->raw[n];
-            buf[n]=0; caption=(char *)buf;
-            slot=association(s->raw);
-            slot=slot==1?9:slot==3?7:slot==6?6:5;
+            lim=caption83(s->raw); caption=(char *)buf;
+            slot=want_icon[association(s->raw)];
             if(art[i-3]>2) slot=art[i-3]-3;
         }
         position(p,p->x,p->y);
         ag_ybase=p->y>210?210:0;
         if(i>=3 && art[i-3]==2) plot(32+i-3,(unsigned)p->x*4,p->y);
         else gb_icon(slot,p->x,p->y-ag_ybase);
-        gb_text(p->x+(i==0?2:0),p->y-ag_ybase+34,caption);
+        n=p->x+(i==0?2:0);
+        gb_text(n>lim?lim:n,p->y-ag_ybase+34,caption);
     }
     ag_ybase=base;
 }
@@ -515,10 +571,11 @@ static u8 desk_press(void)
         }
         return DESK_CHANGED;
     }
-    if(i<3) { last_icon=0; return i==0?5:i==1?DESK_CLOCK:0; }
-    if(i==last_icon && PRESS_TIME-last_press<=100) {
+    if(i==1 || i==2) { last_icon=0; return i==1?DESK_CLOCK:0; }
+    if(i+1==last_icon && PRESS_TIME-last_press<=100) {   /* SD: and shortcuts: a double click */
         Shortcut *s=&LINK(i);
         last_icon=0;
+        if(!i) return 5;
         if(((u8(*)(void *,const char *))0xa060)(buf,s->path) || (buf[8]&16)) {
             desk_message("Shortcut not found"); return 0;
         }
@@ -526,7 +583,7 @@ static u8 desk_press(void)
         memcpy(DESK_RAW,s->raw,11);
         return association(s->raw);
     }
-    last_icon=i;
+    last_icon=i+1;
     last_press=PRESS_TIME;
     return 0;
 }

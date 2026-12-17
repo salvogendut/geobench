@@ -168,11 +168,14 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                 return None
             return find
 
+        def label_x(name, x):                    # a long label moves left to end on screen
+            return min(x, (640 if vga else 320) - (len(name) * 3 + 1) // 2 * 4)
+
         def desktop(name, x, y):
-            word(x, y + 34, name, blue=True)
+            word(label_x(name, x), y + 34, name, blue=True)
 
         def gone(name, x, y):
-            wait(lambda s: not has(s, x, y + 34, name, blue=True),
+            wait(lambda s: not has(s, label_x(name, x), y + 34, name, blue=True),
                  f"{command}: {name} still drawn at {x},{y}")
 
         launch(command)
@@ -180,7 +183,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         right = (148 if vga else 68) * 4         # shortcuts.h position(), clamped
         defaults = {"SD:": (16, 16), "Clock": (right, 16), "Trash": (right, 428 if vga else 188)}
         res = 1 if vga else 0
-        names = [raw[:8].decode().strip() for raw, *_ in LINKS]
+        names = [raw[:8].decode().strip() + "." + raw[8:].decode() for raw, *_ in LINKS]
         preset = [SCALED.get((res, i), link[2 + res]) for i, link in enumerate(LINKS)]
         desktop("Clock", moved[(res, 1)][0] * 4, moved[(res, 1)][1])
         desktop("Trash", moved[(res, 2)][0] * 4, moved[(res, 2)][1])

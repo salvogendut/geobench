@@ -1,5 +1,5 @@
 /* Which Files windows a card change refreshes (kernel/agon/workspace.c), on
- * the host. A Files window showing the changed folder relists. After Files'
+ * the host, and which app a document request loads. A Files window showing the changed folder relists. After Files'
  * own copy or delete the other Files windows only retitle. Free space is
  * read once, and only when some Files title will be redrawn: a document
  * save with no Files window on that folder costs no filesystem call. */
@@ -29,7 +29,8 @@ void ws_fetch(u8 s) { (void)s; }
 void layer_open(const u8 *m) { (void)m; }
 void layer_close(void) {}
 char *ws_target(const char *n) { (void)n; return 0; }
-char *ws_document(const char *n) { (void)n; return 0; }
+static char *document;                  /* what Files' fm_document accepted */
+char *ws_document(const char *n) { (void)n; return document; }
 void ag_doc_reset(void) {}
 void ag_worker_stop(void) {}
 void ag_maximize_reset(void) {}
@@ -99,7 +100,26 @@ int main(void)
     ws_files_changed("/DNDA");
     assert(refresh == 1 << 0 && queries == 1);
 
+    /* Files and shortcuts open a document in its app, Browser included
+     * (files.c doc_types). With no accepted file there is nothing to open. */
+    {
+        static char path[] = "/AA/PAGE.HTM";
+        static const struct { const char *app; u8 want; } apps[] = {
+            {"NOTEPAD APP", 3}, {"VIEWER  APP", 6}, {"ICONED  APP", 11},
+            {"BROWSER APP", 7}, {"PICVIEW APP", 2}};
+        unsigned i;
+        for (i = 0; i < sizeof apps / sizeof apps[0]; i++) {
+            document = path; want = 0;
+            ws_request_doc(apps[i].app);
+            assert(want == apps[i].want && launch == path);
+            document = 0;
+            ws_request_doc(apps[i].app);
+            assert(!launch);
+        }
+    }
+
     puts("Agon workspace: card changes relist or retitle only Files windows, "
-         "with one free-space query and none when no title is redrawn OK");
+         "with one free-space query and none when no title is redrawn; documents "
+         "open in Notepad, Viewer, ICONED, Browser or PICVIEW OK");
     return 0;
 }
