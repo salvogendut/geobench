@@ -25,21 +25,25 @@ static inline void link_source(unsigned char drive, unsigned char slot, const ch
     GB_DRAG_LINK->slot = slot;
     memcpy(GB_DRAG_LINK->dir, dir, sizeof GB_DRAG_LINK->dir);
 }
+#endif
 
 /* Share the association table with Files. Empty handler runs the file itself;
-   NULL means there is no way to open the file. */
+   NULL means there is no way to open the file. The Agon has no BASIC; its
+   desktop and kernel keep the same list (kernel/agon/shortcuts.h, files.c). */
 static const char *link_handler(const char *raw)
 {
     static const char types[] = "APPSAVISTSPRTXTCFGPICHTMBAS";
     static const char *const apps[] = {
         "", "", "ICONED  APP", "ICONED  APP", "NOTEPAD APP", "NOTEPAD APP",
-        "VIEWER  APP", "BROWSER APP", "BASIC   APP"
+        "VIEWER  APP", "BROWSER APP"
+#ifndef GB_AGON
+        , "BASIC   APP"
+#endif
     };
     unsigned char i;
     for (i = 0; i < sizeof(apps)/sizeof(apps[0]); ++i)
         if (!memcmp(raw + 8, types + i*3, 3)) return apps[i];
     return 0;
 }
-#endif
 
 #endif

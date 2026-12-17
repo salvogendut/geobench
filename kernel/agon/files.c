@@ -157,15 +157,19 @@ char *fm_target(const char *raw)
     return p;
 }
 
+/* Each document app's name and a type it opens, as gblinks.h's link_handler
+ * pairs them on every target. ws_request_doc tells the apps apart by their
+ * first letter, so a new app here must not share one. */
+static const char doc_types[]="VIEWER  PIC" "PICVIEW PIC" "NOTEPAD TXT" "NOTEPAD CFG"
+                              "ICONED  IST" "ICONED  SPR" "BROWSER HTM";
+
 char *fm_document(const char *handler)
 {
     char *p = 0;
-    if (fs.opened && !fm_isdir() &&
-        (((!memcmp(handler,"VIEWER  APP",11) || !memcmp(handler,"PICVIEW APP",11)) &&
-           !memcmp(fs.raw+8,"PIC",3)) ||
-         (!memcmp(handler,"NOTEPAD APP",11) && !memcmp(fs.raw+8,"TXT",3)) ||
-         (!memcmp(handler,"ICONED  APP",11) &&
-          (!memcmp(fs.raw+8,"IST",3) || !memcmp(fs.raw+8,"SPR",3))))) p=current_path();
+    const char *t;
+    if (fs.opened && !fm_isdir())
+        for (t=doc_types; *t; t+=11)
+            if (!memcmp(handler,t,8) && !memcmp(fs.raw+8,t+8,3)) { p=current_path(); break; }
     fm_end();
     return p;
 }

@@ -73,13 +73,19 @@ static void desk_art(u8 i)
     art[i]=2;
 }
 
+/* The types Files opens, as link_handler (lib/gb/gblinks.h) lists them for
+ * CPC, MSX2 and PCW, less BASIC, which the Agon lacks. Each gives the open
+ * request (1 app, 3 Notepad, 6 Viewer, 7 Browser, 8 saver, 11 ICONED), and
+ * want_icon turns that into the DEFAULT.IST slot Files shows the type with. */
+static const char assoc_ext[]="APPSAVTXTCFGHTMPICISTSPR";
+static const u8 assoc_want[]={1,8,3,3,7,6,11,11};
+static const u8 want_icon[12]={5,9,5,7,5,5,6,7,15,5,5,5};
+
 static u8 association(const char *raw)
 {
-    const char *e=raw+8;
-    if(!memcmp(e,"APP",3)) return 1;
-    if(!memcmp(e,"TXT",3)) return 3;
-    if(!memcmp(e,"PIC",3)) return 6;
-    if(!memcmp(e,"SPR",3) || !memcmp(e,"IST",3)) return 11;
+    const char *e=assoc_ext;
+    u8 i;
+    for(i=0;i<sizeof assoc_want;i++,e+=3) if(!memcmp(raw+8,e,3)) return assoc_want[i];
     return 0;
 }
 
@@ -208,8 +214,7 @@ static void desk_draw(void)
             }
             for(n=0;n<8 && s->raw[n]!=' ';n++) buf[n]=s->raw[n];
             buf[n]=0; caption=(char *)buf;
-            slot=association(s->raw);
-            slot=slot==1?9:slot==3?7:slot==6?6:5;
+            slot=want_icon[association(s->raw)];
             if(art[i-3]>2) slot=art[i-3]-3;
         }
         position(p,p->x,p->y);

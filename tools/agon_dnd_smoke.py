@@ -275,8 +275,98 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
                        for y in range(height) for x in range(wb*4))
         wait(calculator, f"{t.mode}: CALC shortcut lost its themed icon", 30)
         exit_to_mos(key, wait)
+        other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         layout.unlink()
-        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, Clock and Trash OK", flush=True)
+        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, Clock, "
+              "Trash, and .SAV/.CFG/.HTM from the desktop and Files OK", flush=True)
+
+
+def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click):
+    """Every type Files opens can be a shortcut, as on CPC, MSX2 and PCW: a
+    saver runs, a .CFG opens in Notepad and saves back, an .HTM opens in
+    Browser. The saved TRY shortcut (at offset at) becomes each in turn."""
+    from agon_effects_smoke import exit_to_mos
+    from agon_appicon_smoke import portable_pen, PENS
+    from agon_notepad_smoke import PROMPT
+    edge, bottom = t.trash
+    cfg, page = folder / "SET.CFG", folder / "PAGE.HTM"
+    cfg.write_bytes(TEXT)
+    page.write_bytes(b"<title>Agon Page</title><p>Opened as a shortcut</p>\r\n")
+
+    def themed(slot):                       # the DEFAULT.IST icon Files shows the type with
+        off, wb, height = struct.unpack_from("<HBB", ist, 16 + 4 * slot)
+        def same(s):
+            im = t.native(s)
+            return all(im.getpixel((144 + x, bottom + y)) ==
+                       PENS[portable_pen(ist[off + y * wb:], x, 0)]
+                       for y in range(height) for x in range(wb * 4))
+        return same
+
+    def browser():
+        t.word(8, 53, "Agon Page", blue=True)
+        t.word(20, 66, "Opened as a shortcut")
+        key("Escape")
+
+    def notepad(typed):
+        t.word(12, 17, "SET.CFG", True)
+        t.word(16, 30, "GEOBENCH", blue=True)
+        if typed:                           # Notepad saves back to a .CFG, not only .TXT
+            key(typed)                      # the caret opens at the end of the text
+            key("Escape")
+            t.word(*PROMPT, "Save")         # offered only for an edited document
+            key("1")
+            def saved(_):
+                data = cfg.read_bytes()
+                return data.startswith(b"GEOBENCH drag-and-drop") and data.endswith(typed.encode())
+            wait(saved, f"{t.mode}: Notepad did not save SET.CFG: ...{cfg.read_bytes()[-12:]!r}", 15)
+        else:
+            key("Escape")
+
+    for raw, path, slot in ((b"SQUARES SAV", b"/GBENCH/SQUARES.SAV", 15),
+                            (b"SET     CFG", b"/AA/SET.CFG", 7),
+                            (b"PAGE    HTM", b"/AA/PAGE.HTM", 7)):
+        saved = bytearray(layout.read_bytes())
+        saved[at:at+11] = raw
+        saved[at+11:at+107] = path.ljust(96, b"\0")
+        saved[-1] = sum(saved[:-1]) & 255
+        layout.write_bytes(saved)
+        label = raw[:8].decode().strip()
+        launch()
+        t.word(144, bottom + 34, label, blue=True)
+        t.go(0, t.H - 8)
+        wait(themed(slot), f"{t.mode}: {label} shortcut lacks Files' icon for its type", 30)
+        t.go(160, bottom + 16)
+        double_click()
+        if slot == 15:
+            wait(lambda s: not t.has(s, 4, 0, "512K"),
+                 f"{t.mode}: the .SAV shortcut did not run the saver", 15)
+            key("z")
+        elif label == "SET":
+            notepad("x")
+        else:
+            browser()
+        t.word(40, 0, "System")
+        exit_to_mos(key, wait)
+
+    # Files opens both documents with the same apps.
+    launch()
+    t.word(40, 0, "System")
+    key("f")
+    t.word(36, 19, "SD:", True)
+    t.go(64, 40)
+    double_click()
+    t.word(36, 19, "SD:/AA", True)
+    cells = [(x, y) for y in (64, 108, 152) for x in (48, 124, 200)]
+    for name, check in (("PAGE.HTM", browser), ("SET.CFG", lambda: notepad(None))):
+        t.go(*Session.icon(t.find(name, cells)))
+        double_click()
+        check()
+        t.word(36, 19, "SD:/AA", True)
+    key("Escape")
+    t.word(40, 0, "System")
+    exit_to_mos(key, wait)
+    cfg.unlink()
+    page.unlink()
 
 
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):

@@ -52,9 +52,11 @@ backdrop, dragging icons, opening apps and menus:
   Refresh Media / Tidy Icons / Settings / Activate screensaver / About GEOBENCH /
   Exit to DOS).
   Settings opens from the System menu — it no longer needs its own desktop icon.
-- **Desktop shortcuts** (all four targets). Drag an app or a supported document
-  from Files onto empty desktop space, then double-click the shortcut to open
-  it. Drag it to reposition it, or onto Trash to remove just the shortcut.
+- **Desktop shortcuts** (all four targets). Drag an app, a screensaver or a
+  document Files opens (`.TXT`, `.CFG`, `.PIC`, `.IST`, `.SPR`, `.HTM`, and
+  `.BAS` except on AgonLight2, which has no BASIC) from Files onto empty desktop
+  space, then double-click the shortcut to open it with the same app as Files.
+  Drag it to reposition it, or onto Trash to remove just the shortcut.
   Dragging the **original file** from Files to Trash still deletes the file.
   The desktop remembers up to six shortcuts and the positions of the drive,
   Clock and Trash icons. Changes save immediately to `GBLINKS.DAT` in the
@@ -80,7 +82,7 @@ backdrop, dragging icons, opening apps and menus:
   up-arrow icon) goes up a directory; a **View** menu toggles list/icons and
   maximises the window. Multi-drive, drag-and-drop, a Trash.
   Offline `.HTM` files use the normal text-file icon and open directly in
-  Browser when double-clicked on CPC, MSX2, or PCW.
+  Browser when double-clicked, on AgonLight2 too.
 - **Notepad** — a text editor: type/edit, word-wrap, click or cursor keys to place
   the caret, **File / Edit / View** menus (New/Load/Save/Save As, copy/paste,
   Fullscreen). Saves `.BAS` with CR+LF so CPC BASIC can load them.
