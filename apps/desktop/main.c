@@ -820,6 +820,7 @@ static void bar_clock(unsigned char h, unsigned char m)
     gb_curhide(); gb_textbw(CLK_COL, 0, t); gb_curshow();
 }
 
+static void draw_footprint(void);           /* System > Ram Usage, below */
 static void bar_draw(void)
 {
     unsigned char msig, i;
@@ -832,6 +833,7 @@ static void bar_draw(void)
         gb_curhide();
         gb_fill(0, 0, GB_COLS, 8, 1);
         gb_textbw(1, 0, KCFG_MEMSTR);
+        if (show_ram) draw_footprint();       /* Ram Usage stays on through redraws (#530) */
         gb_curshow();
         bar_init = 1; bar_hour = 0xFF; bar_min = 0xFF; bar_msig = 0xFF;
     }
@@ -997,16 +999,10 @@ static const char *const sys_items[7] = {
 };
 static void sys_action(unsigned char sel)
 {
-    if (sel == 0) {                            /* Ram Usage: toggle the footprint (it then
-                                                  persists - nothing else touches the bar) */
+    if (sel == 0) {                            /* Ram Usage: just toggle. The repaint_stack()
+                                                  after this redraws the whole bar, which
+                                                  draws the footprint if it is on (#530) */
         show_ram ^= 1;
-        gb_curhide();
-        gb_wm_damage(0, 0, GB_COLS, GB_LINES);           /* the footprint lives in the bar, outside the
-                                                  System dropdown's damage clip - widen first
-                                                  or the draw is clipped away (#153) */
-        if (show_ram) draw_footprint();
-        else gb_fill(FP_COL, 0, 13, 8, 1);
-        gb_curshow();
     } else if (sel == 1) {                     /* Refresh Media (the old "Media") */
         gb_curhide();
         drive_poll();
