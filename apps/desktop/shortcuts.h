@@ -3,7 +3,7 @@
 #define LAYOUT_SIZE 384
 #define LINK_W 12
 static gb_link links[LINK_COUNT];
-static char labels[LINK_COUNT][9];
+static char labels[LINK_COUNT][13];          /* the full 8.3 name, as Files lists it */
 static unsigned char layout_drive;
 static void load_link_icons(void);
 
@@ -50,8 +50,15 @@ static void sync_links(void)
         ic_x[k] = s->x;
         ic_y[k] = s->y;
         ic_slot[k] = s->slot;
-        for (j = 0; j < 8 && s->name[j] != ' '; ++j) labels[i][j] = s->name[j];
-        labels[i][j] = 0;
+        {   /* NAME.EXT: files that differ only by type stay apart */
+            char *d = labels[i];
+            for (j = 0; j < 11; ++j) {
+                if (j == 8) *d++ = '.';
+                if (s->name[j] != ' ') *d++ = s->name[j];
+            }
+            if (d[-1] == '.') --d;
+            *d = 0;
+        }
         ic_lbl[k] = labels[i];
     }
 }

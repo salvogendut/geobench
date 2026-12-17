@@ -312,7 +312,7 @@ program, then launches **Fab Agon Emulator** (Flatpak
 `build/agon-sd/`. Settings can persist between runs without changing the
 distribution in `QA/AGON/CARD/`. At the MOS prompt enter `geobench`.
 The desktop defaults to 320x240; **System > Settings > Resolution** also
-offers native 640x480. Click the SD card icon or its **SD:**
+offers native 640x480. Double-click the SD card icon or its **SD:**
 caption to open the card at its root. With no mouse, use the four
 **cursor keys** to move the pointer and **Space** to left-click. Tap an arrow
 to move one pixel, hold it for continuous motion, or hold two arrows to move
@@ -381,8 +381,8 @@ folders. On FAT16 and FAT32 card images it reads free space, follows it
 through a copy and a delete, and checks the card with fsck.fat.
 
 Drop an app, screensaver, text or `.CFG` file, picture, icon set, cursor or
-`.HTM` page on empty desktop space to create a shortcut instead.
-Double-click it to open it as Files would. Dropping a shortcut on
+`.HTM` page on empty desktop space to create a shortcut instead. Its label
+is the full name, such as `TEST.CFG`. Double-click it to open it as Files would. Dropping a shortcut on
 Trash removes only the shortcut. **SD:**, **Clock** and **Trash** can also
 be repositioned. Click Clock once to open it, including with Files open.
 The card stores up to six shortcuts (absolute paths of at most 95 characters)

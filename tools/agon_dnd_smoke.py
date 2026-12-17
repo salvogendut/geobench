@@ -199,7 +199,11 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         launch()
         t.word(40, 0, "System")
         t.word(edge, bottom + 34, "Trash", blue=True)
-        key("f")
+        t.go(24, 32)                          # SD: opens Files on a double click only
+        key("space")
+        time.sleep(1.5)                       # past the 1 s double-click time
+        t.gone(36, 19, "SD:", blue=False, selected=True)
+        double_click()
         t.word(36, 19, "SD:", True)
         t.go(edge + 24, 32)                   # Clock with a guest still open
         key("space")
@@ -212,20 +216,20 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         for x, name, dest in ((124, "TRY.APP", 160), (200, "NOTE.TXT", 72)):
             t.word(x, 64, name, blue=True)
             t.drag(x + 16, 40, dest, bottom + 16)
-            t.word(dest - 16, bottom + 34, name.split(".")[0], blue=True)
+            t.word(dest - 16, bottom + 34, name, blue=True)
         key("Escape")
         t.word(40, 0, "System")
         artwork()
         t.drag(72, bottom + 16, 80, 120)
-        t.word(64, 138, "NOTE", blue=True)
+        t.word(64, 138, "NOTE.TXT", blue=True)
         t.drag(edge + 16, 32, 176, 32)
         t.word(160, 50, "Clock", blue=True)
         exit_to_mos(key, wait)
 
         launch()
         t.word(160, 50, "Clock", blue=True)
-        t.word(64, 138, "NOTE", blue=True)
-        t.word(144, bottom + 34, "TRY", blue=True)
+        t.word(64, 138, "NOTE.TXT", blue=True)
+        t.word(144, bottom + 34, "TRY.APP", blue=True)
         artwork()
         t.go(176, 32)
         key("space")
@@ -244,12 +248,12 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         key("Escape")
         t.word(40, 0, "System")
         t.drag(80, 120, edge + 16, bottom + 16)
-        t.gone(64, 138, "NOTE")
+        t.gone(64, 138, "NOTE.TXT")
         exit_to_mos(key, wait)
         launch()
-        t.word(144, bottom + 34, "TRY", blue=True)
+        t.word(144, bottom + 34, "TRY.APP", blue=True)
         artwork()
-        assert not t.has(screen(), 64, 138, "NOTE", blue=True)
+        assert not t.has(screen(), 64, 138, "NOTE.TXT", blue=True)
         assert (folder / "NOTE.TXT").read_bytes() == TEXT
         assert (folder / "TRY.APP").read_bytes() == app
         exit_to_mos(key, wait)
@@ -264,7 +268,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         saved[-1] = sum(saved[:-1]) & 255
         layout.write_bytes(saved)
         launch()
-        t.word(144, bottom + 34, "CALC", blue=True)
+        t.word(144, bottom + 34, "CALC.APP", blue=True)
         t.go(0, t.H - 8)
         ist = (sd / "GBENCH/DEFAULT.IST").read_bytes()
         off, wb, height = struct.unpack_from("<HBB", ist, 16 + 4 * 20)
@@ -277,7 +281,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         exit_to_mos(key, wait)
         other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         layout.unlink()
-        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, Clock, "
+        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, SD: double click, full labels, Clock, "
               "Trash, and .SAV/.CFG/.HTM from the desktop and Files OK", flush=True)
 
 
@@ -330,7 +334,7 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         saved[at+11:at+107] = path.ljust(96, b"\0")
         saved[-1] = sum(saved[:-1]) & 255
         layout.write_bytes(saved)
-        label = raw[:8].decode().strip()
+        label = raw[:8].decode().strip() + "." + raw[8:].decode()   # labels show the type
         launch()
         t.word(144, bottom + 34, label, blue=True)
         t.go(0, t.H - 8)
@@ -341,12 +345,27 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
             wait(lambda s: not t.has(s, 4, 0, "512K"),
                  f"{t.mode}: the .SAV shortcut did not run the saver", 15)
             key("z")
-        elif label == "SET":
+        elif label == "SET.CFG":
             notepad("x")
         else:
             browser()
         t.word(40, 0, "System")
         exit_to_mos(key, wait)
+
+    # A long name moves left to stay on screen: at the right column SQUARES.SAV
+    # (11 chars, 17 columns) starts 5 columns, 20 px, left of its icon.
+    vga = t.W == 640
+    right = 148 if vga else 68
+    saved = bytearray(layout.read_bytes())
+    saved[at:at+11] = b"SQUARES SAV"
+    saved[at+11:at+107] = b"/GBENCH/SQUARES.SAV".ljust(96, b"\0")
+    struct.pack_into("<BH", saved, 4 + (vga * 9 + 3 + (at - 58) // 107) * 3, right, 100)
+    saved[-1] = sum(saved[:-1]) & 255
+    layout.write_bytes(saved)
+    launch()
+    t.word((right - 5) * 4, 134, "SQUARES.SAV", blue=True)
+    t.word(40, 0, "System")
+    exit_to_mos(key, wait)
 
     # Files opens both documents with the same apps.
     launch()

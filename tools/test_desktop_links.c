@@ -110,7 +110,7 @@ int main(void)
     reboot();
     assert(positioned == 24 && ic_x[3] == XMAX && ic_y[3] == YMAX);
     assert(ic_x[4] == 60 && ic_y[4] == 88);
-    i = find("NOTE");
+    i = find("NOTE.TXT");
     assert(i < N && ic_x[i] == 42 && ic_y[i] == 160 && ic_slot[i] == 7);
     open_link(&links[i-FIRST_LINK]);
     assert(doc == 1 && !alerts);
@@ -125,27 +125,27 @@ int main(void)
     links[i-FIRST_LINK].name[0] = 0;
     save_links();
     reboot();
-    assert(find("NOTE") == N);
-    i = find("CALC");
+    assert(find("NOTE.TXT") == N);
+    i = find("CALC.APP");
     assert(i < N);
     open_link(&links[i-FIRST_LINK]);
     assert(app == 1);
     readonly = 1;
     pin(1, "", "READONLYTXT");
     reboot();
-    assert(alerts == 2 && find("READONLY") == N && find("CALC") == i);
+    assert(alerts == 2 && find("READONLY.TXT") == N && find("CALC.APP") == i);
     disk[4] ^= 1;
     reboot();
-    assert(!positioned && find("CALC") == N);
+    assert(!positioned && find("CALC.APP") == N);
     disk[4] ^= 1;
     --size;
     reboot();
-    assert(!positioned && find("CALC") == N);
+    assert(!positioned && find("CALC.APP") == N);
     ++size;
     readonly = 0;
     reboot();
     pin(0, "", "UNKNOWN BIN");
-    assert(find("UNKNOWN") == N);
+    assert(find("UNKNOWN.BIN") == N);
     for (i = 1; i < LINK_COUNT; ++i) {
         char name[] = "NOTE0   TXT";
         name[4] += i;
@@ -154,12 +154,12 @@ int main(void)
     }
     pin(0, "", "EXTRA   TXT");
     reboot();
-    assert(alerts == 3 && find("EXTRA") == N && find("CALC") < N);
+    assert(alerts == 3 && find("EXTRA.TXT") == N && find("CALC.APP") < N);
     for (i = FIRST_LINK; i < N; ++i) assert(ic_present[i]);
     x = 127;
     pin(0, "", "CALC    APP"); /* a full desktop can still move a shortcut */
     reboot();
-    i = find("CALC");
+    i = find("CALC.APP");
     assert(alerts == 3 && i < N && ic_x[i] == GB_COLS - LINK_W);
     puts("Desktop shortcuts: persistence, launch, removal and invalid layouts OK");
     return 0;

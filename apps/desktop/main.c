@@ -118,16 +118,25 @@ static void drive_poll(void)
         }
 }
 
+/* A label starts under its icon's left edge, but a long shortcut name
+   (12 chars = 18 cols) moves left as far as it needs to stay on screen. */
+static unsigned char lbl_w, lbl_x;
+static void label_box(unsigned char i)
+{
+    unsigned char n = 0;
+    while (ic_lbl[i][n]) n++;                    /* label length, in chars */
+    lbl_w = (unsigned char)((n * 3 + 1) / 2);    /* n chars * 1.5 cols */
+    lbl_x = ic_x[i] > GB_COLS - lbl_w ? GB_COLS - lbl_w : ic_x[i];
+}
+
 static unsigned char draw_link_icon(unsigned char i);
 static void draw_icon(unsigned char i)
 {
-    const char *l = ic_lbl[i];
-    unsigned char n = 0;
-    while (l[n]) n++;                            /* label length, in chars */
     if (!draw_link_icon(i)) gb_icon(ic_slot[i], ic_x[i], ic_y[i]);
-    gb_fill(ic_x[i], (unsigned char)(ic_y[i] + 34),  /* a solid plate so the name stays readable */
-            (unsigned char)((n * 3 + 1) / 2), 8, 0); /* over any backdrop pattern (n chars * 1.5 cols) */
-    gb_text(ic_x[i], (unsigned char)(ic_y[i] + 34), l);
+    label_box(i);
+    gb_fill(lbl_x, (unsigned char)(ic_y[i] + 34),   /* a solid plate so the name stays readable */
+            lbl_w, 8, 0);                           /* over any backdrop pattern */
+    gb_text(lbl_x, (unsigned char)(ic_y[i] + 34), ic_lbl[i]);
 }
 
 /* ---- centred .PIC wallpaper (#212, experiment) -------------------------------
@@ -917,6 +926,8 @@ static void dragstart(unsigned char idx, unsigned char mx, unsigned char my)
     drag_active = 1;
     gb_curhide();
     wp_backdrop(out_x, out_y, idx >= FIRST_LINK ? LINK_W : IC_W + 2, BOX_H);
+    label_box(idx);                            /* and a label wider than that box */
+    wp_backdrop(lbl_x, (unsigned char)(out_y + 34), lbl_w, 8);
     gb_frame(out_x, out_y, IC_W, IC_H, 3);     /* red outline */
     gb_curshow();
 }
