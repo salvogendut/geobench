@@ -18,14 +18,13 @@ whose path is exactly 255 characters is in it; one a character longer is
 skipped. A quick Right while a large picture loads still steps past it, and
 neither that nor a held Right moves the hidden pointer. Leaving restores
 everything outside the Viewer, whose window keeps its rectangle."""
-from functools import reduce
-from operator import xor
 from struct import pack
 import os
 import shutil
 import time
 from pathlib import Path
 from PIL import Image, ImageChops
+from agon_config import config  # the other Agon tests import it from here
 
 CORNER = (9, 17)                 # the Viewer's registered top-left
 CHROME_W, CHROME_H = 3, 33       # frame and gap columns; title, zoom row lines
@@ -78,12 +77,6 @@ def fitted(w, h, vga, corner=CORNER):
     return min(corner[0], right - ww), min(corner[1], bottom - wh), ww, wh, vsb
 
 
-def config(vga):
-    s = bytes((0, 3, 2 if vga else 0, 0, 0, 0, 0, 0, 0, 0, 0,
-               4, 15, 0, 9, 64, 4, 15, 2, 120, 0, 2, 10))
-    return b"GBA2" + s + bytes([reduce(xor, s, 0xa5)])
-
-
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches):
     from agon_effects_smoke import exit_to_mos
     folder = sd / "VFIT"
@@ -101,7 +94,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     fixture(many / "SUB/E.PIC", 32, 32, 1)
     fixture(many / TOO_LONG, 96, 40, 1)
     assert len(f"/VMANY/{LONG}") == 255 and len(f"/VMANY/{TOO_LONG}") == 256
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
     for vga in (False, True):
         cfg.write_bytes(config(vga))
         W, H = (640, 480) if vga else (320, 240)

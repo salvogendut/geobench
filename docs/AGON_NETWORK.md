@@ -12,7 +12,8 @@ The [SD card](../QA/AGON/CARD) has one
 `BROWSER.APP`, one `TELNET.APP` and one `NETTEST.APP`. In System > Settings,
 Network is on the first page, below Resolution. Click its value to switch
 between PerryNet (the default) and ESP-AT. Save writes the choice to
-`/GBENCH/AGON.CFG`; it is restored on the next launch. An open network session
+`/GEOBENCH.CFG` as `NETWORK=PERRYNET` or `NETWORK=ESPAT`; it is restored on the
+next launch. An open network session
 keeps its current backend until it closes. `GBNETPN.MOD` and `GBNETAT.MOD` are
 the two runtime network drivers, not duplicate apps. Copy the whole card when
 testing; the kernel, Settings renderer, apps, drivers and catalogue must match.

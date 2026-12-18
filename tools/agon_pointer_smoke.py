@@ -7,8 +7,6 @@ compared, so a pointer copy left anywhere fails, whole or partial. Only the
 clock is excluded. Stock Fab draws each VDP primitive at once and can't show
 #511; the make target loads a VDP that queues them for the next frame, as the
 board does. Coordinates are native pixels in either mode."""
-from functools import reduce
-from operator import xor
 from pathlib import Path
 import os
 import time
@@ -21,14 +19,13 @@ DRAG = 3                # drag steps of 8 px
 
 def config(vga, cursor):
     """Launcher defaults, with the resolution and pointer theme to test."""
-    s = bytes((0, 3, 2 if vga else 0, 0, 0, 0, 0, 0, cursor, 0, 0,
-               4, 15, 0, 9, 64, 4, 15, 2, 120, 0, 2, 10))
-    return b"GBA2" + s + bytes([reduce(xor, s, 0xa5)])
+    from agon_config import config
+    return config(vga, CURSOR=("Agon", "Pointer")[cursor])
 
 
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):
     from agon_effects_smoke import exit_to_mos
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
     for vga, cursor, name in ((False, 1, "320x240, Pointer SPR"),
                               (True, 0, "640x480, built-in pointer")):
         cfg.write_bytes(config(vga, cursor))

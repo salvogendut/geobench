@@ -295,7 +295,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Return")
         wait(lambda s: not has(s, 64, 40, "Settings", True), f"{command}: Settings did not close")
         settle("the motif repaint")
-        assert (gb / "AGON.CFG").exists(), f"{command}: Settings did not save the motif"
+        assert (sd / "GEOBENCH.CFG").exists(), f"{command}: Settings did not save the motif"
         word(*foot, f"{kib}K used")
         bare()
 
@@ -312,7 +312,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             return im.crop((0, 40, 320, 240)).getbbox() is None and im.crop((0, 0, 30, 40)).getbbox()
         wait(prompt, f"{command}: Exit to MOS did not reach the MOS console", 15)
         time.sleep(.25)
-        (gb / "AGON.CFG").unlink()
+        (sd / "GEOBENCH.CFG").unlink()
         print(f"Agon System menu {w}x{h}: the seven items from the title and the RAM label, "
               "Ram Usage on/off and kept over Files, About's lines and OK, Refresh Media "
               "relists Files, Exit refused over Files, Tidy Icons "

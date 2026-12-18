@@ -286,9 +286,7 @@ WALLPAPER=NONE
 BACKDROP=SOLID
 ```
 
-AgonLight2 stores these choices in `/GBENCH/AGON.CFG` instead. That file is
-binary: Files opens every `.CFG` in Notepad, but saving `AGON.CFG` from there can
-make GEOBENCH ignore it and start with default settings.
+AgonLight2 uses the same keys, in `/GEOBENCH.CFG` at the root of its card.
 
 ## AgonLight2 target
 
@@ -559,12 +557,49 @@ you choose them. **More...** selects the icon set, pointer, desktop paper
 colour and font. **Colours** sets the window, face, ink and accent colours.
 On these pages **Preview** shows the proposed desktop without saving it;
 press a key or move the pointer to return. **Cancel** discards edits;
-**Save** applies them to open windows and writes `/GBENCH/AGON.CFG`.
+**Save** applies them to open windows and writes them to `/GEOBENCH.CFG`.
 **Defaults** returns every choice except the resolution to its default. It
 is a draft like any other edit: **Save** keeps the defaults, **Cancel**
-keeps the saved preferences.
-Existing Agon settings files remain readable. A read-only card can preview
-changes but cannot save them.
+keeps the saved preferences. A read-only card can preview changes but cannot
+save them.
+
+`/GEOBENCH.CFG` is the text settings file that CPC, MSX2 and PCW use too.
+Settings rewrites only its own keys and keeps every other line, such as the
+Browser's `PROXY=`. You can also edit it in Notepad: a missing key, or a value
+Settings doesn't offer, keeps its default. These are the defaults:
+
+```ini
+TITLEBAR=ORIGINAL
+GADGETS=ORIGINAL
+BACKDROP=SOLID
+WALLPAPER=LOGO
+ICONS=DEFAULT
+CURSOR=Agon
+PAPER=Blue
+FONT=DEFAULT
+SAVER=SQUARES
+SAVERTIME=2
+CLOCKSECS=FALSE
+RESOLUTION=320X240
+NETWORK=PERRYNET
+PENS=4,15,0,9
+STARFLD_STARS=64
+STARFLD_SPEED=4
+MOUNTAIN_PEAKS=15
+MOUNTAIN_SPEED=2
+MOUNTAIN_HOLD=120
+XMATRIX_GLYPHS=0
+XMATRIX_SPEED=2
+XMATRIX_COLOR=10
+```
+
+The keys shared with CPC mean the same there. `SAVERTIME` is in minutes;
+`0` is Off and `15S` is the Agon's 15 seconds. `SAVER=BLANK` selects Blank.
+`CURSOR` and `PAPER` take the names Settings shows. `PENS` lists the Window,
+Face, Ink and Accent colours, and `XMATRIX_COLOR` the XMatrix colour, as Agon
+palette numbers. `NETWORK` is `PERRYNET` or `ESPAT`. Earlier builds kept
+these settings in a binary `/GBENCH/AGON.CFG`. GEOBENCH no longer reads it:
+choose your settings again and Save, then delete the old file.
 
 The general Settings page selects all 16 Agon screensaver executables or the
 built-in Blank. You can also double-click a shipped `.SAV` in Files.
@@ -580,8 +615,8 @@ invalid saver executable falls back to Blank. Do not copy MSX, CPC or PCW
 `make agon` stages `QA/AGON/CARD/GEOBENCH.BIN`, the sample `PICS/` directory,
 and `GBENCH/` with the guest apps, `DESKFX.MOD`, `GBWEB.MOD`, `GBWIO.MOD`,
 `GBNETPN.MOD`, `GBNETAT.MOD`, `AGON.CAT`, the saver
-executables, and the portable theme assets. Copy **all three** to a board;
-leave your own `GBENCH/AGON.CFG` in place when updating. `make test-agon-effects`
+executables, and the portable theme assets. Copy **all three** to a board.
+The card has no `GEOBENCH.CFG`, so updating keeps your settings. `make test-agon-effects`
 exercises the full saver list, display restoration and themed desktop at
 both resolutions in the emulator. `make test-agon-pointer` checks that windows,
 menus, drags and the saver leave no pointer copies behind. It rebuilds Fab's

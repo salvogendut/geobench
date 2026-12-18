@@ -14,7 +14,7 @@ build/agon/themes.h: tools/agon_themes.py $(wildcard assets/titlebars/*.TBR asse
 	mkdir -p $(@D)
 	python3 $< $@
 # System > About shows VERSION and the commit; Ram Usage, GEOBENCH.BIN's size.
-$(AGON_FX): build/agon/themes.h kernel/agon/effects.c kernel/agon/shortcuts.h kernel/agon/geometry.h kernel/agon/icon_drag.h kernel/agon/fx_entry.s lib/gb/agon_pic.h lib/gb/gbagon.h lib/gb/gblib.s VERSION $(AGON_CARD)/GEOBENCH.BIN $(FX_DEPS)
+$(AGON_FX): build/agon/themes.h kernel/agon/effects.c kernel/agon/geocfg.h kernel/agon/shortcuts.h kernel/agon/geometry.h kernel/agon/icon_drag.h kernel/agon/fx_entry.s lib/gb/agon_pic.h lib/gb/gbagon.h lib/gb/gblib.s VERSION $(AGON_CARD)/GEOBENCH.BIN $(FX_DEPS)
 	python3 tools/agon_effect.py $@ desktop $(AGON_CARD)/GEOBENCH.BIN
 
 # The packed theme formats are portable, unlike the saver executables.

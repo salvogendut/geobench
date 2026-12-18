@@ -6,8 +6,8 @@ def names(folder, ext, defaults):
     return defaults + sorted({p.stem.upper() for p in Path(folder).glob("*."+ext)}-set(defaults))
 
 if __name__ == "__main__":
-    # AGON.CFG stores distributed artwork by index. Keep the existing order:
-    # sorting TWM into the old list would change saved WEAVE windows to TWM.
+    # Settings cycles through the choices in this order: the original
+    # artwork first, then the rest sorted. GEOBENCH.CFG stores the names.
     choices = {
         "motifs": names("assets/titlebars", "TBR", [
             "ORIGINAL", "FANCY", "IMPROVED", "INDO", "ROME", "SOLID",
