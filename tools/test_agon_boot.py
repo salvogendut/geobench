@@ -301,6 +301,14 @@ def smoke(card, host):
                 time.sleep(.15)
                 key("space")
 
+            def mouse_double_click():
+                """Two physical presses: the SD card opens on a double click."""
+                for _ in range(2):
+                    run("xdotool", "mousedown", "1")
+                    time.sleep(.12)
+                    run("xdotool", "mouseup", "1")
+                    time.sleep(.12)
+
             def open_file_icon(name, move, matches=None):
                 if matches is None:
                     matches = lambda s, x, y, text: label_matches(s, font, x, y, text, blue=True)
@@ -2139,9 +2147,7 @@ def smoke(card, host):
             logo.write_bytes(pic)
             launch()  # Also proves the prior invocations returned to a functioning MOS.
             wait_wallpaper()
-            run("xdotool", "mousedown", "1")  # first physical input is a click
-            time.sleep(.12)
-            run("xdotool", "mouseup", "1")
+            mouse_double_click()  # the first physical input is a double click
             title("SD:")
             filename(48, 108, "GEOBENCH.BIN")
             move_keys("Right", 6)  # title bar, away from the window gadgets
@@ -2167,9 +2173,7 @@ def smoke(card, host):
             move_keys("Right", 2)
             move_keys("Down", 2)
             same_screen(desktop)
-            run("xdotool", "mousedown", "1")
-            time.sleep(.12)
-            run("xdotool", "mouseup", "1")
+            mouse_double_click()
             title("SD:")
             filename(48, 108, "GEOBENCH.BIN")
             key("Escape")
