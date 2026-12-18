@@ -5,6 +5,7 @@
 #include "effects.h"
 #include "themes.h"
 #include <string.h>
+#include <stddef.h>
 typedef unsigned char u8;
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 #define X (*(volatile u8 *)0x1448)
@@ -29,7 +30,7 @@ static const char *const colours[]={"Black","Red","Green","Yellow","Blue","Magen
 static const char *const roles[]={"Window","Face","Ink","Accent"};
 static const char *const savers[]={"Squares","Blank","Ant","Cat Clock","Deco","Forest","Fractalic",
     "Helix","Lightning","Mountain","Munch","Pyro","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
-static const char *const savfiles[]={"SQUARES","","ANT","CATCLK","DECO","FOREST","FRACTALI",
+static const char *const savfiles[]={"SQUARES","BLANK","ANT","CATCLK","DECO","FOREST","FRACTALI",
     "HELIX","LIGHTN","MOUNTAIN","MUNCH","PYRO","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
 static const char *const icons[]={"DEFAULT","REFINED"}, *const cursors[]={"Agon","Pointer","Thin"};
 static const char *const fonts[]={"DEFAULT","CLASSIC"};
@@ -37,12 +38,18 @@ static const char *const delays[]={"Off","15 seconds","1 minute","2 minutes","5 
 static const char *const papers[]={"Blue","Black","Green","Cyan","Red","White"};
 static const u8 bgbytes[]={0xe0,0xc0,0xc8,0xe8,0xc2,0xff};
 static const char *const fields[]={"Title bar","Gadgets","Backdrop","Wallpaper","Icons","Cursor","Paper","Font"};
-static const char *const *const choices[]={motifs,gadgets,backs,walls,icons,cursors,papers,fonts};
-static const u8 limits[]={COUNT(motifs),COUNT(gadgets),COUNT(backs),COUNT(walls),2,3,COUNT(papers),2};
+/* GEOBENCH.CFG values of the other list keys (geocfg.h): the idle timeout in
+ * minutes, as on CPC, with 15S for the Agon's 15 seconds. */
+static const char *const timeouts[]={"0","15S","1","2","5"}, *const bools[]={"FALSE","TRUE"};
+static const char *const modes[]={"320X240","640X480"}, *const networks[]={"PERRYNET","ESPAT"};
+static const char *const *const choices[]={motifs,gadgets,backs,walls,icons,cursors,papers,fonts,
+    savfiles,timeouts,bools,modes,networks};
+static const u8 limits[]={COUNT(motifs),COUNT(gadgets),COUNT(backs),COUNT(walls),2,3,COUNT(papers),2,
+    NSAVERS,5,2,2,2};
 /* The distributed choices retain stable indices. Discovered art is stored by
  * filename in preferences, not by FAT enumeration order. */
 static struct { u8 field; char name[9]; } extra[48];
-static u8 nextra, counts[8];
+static u8 nextra, counts[COUNT(limits)];
 static const char *const exts[]={"TBR","GDT","BDP","PIC","IST","SPR","","FNT"};
 extern u8 fx_dopen(void *,const char *),fx_dread(void *,void *),fx_dclose(void *);
 static const char *choice(u8 field,u8 index) {
@@ -79,7 +86,6 @@ static void scan_art(u8 pictures) {
     fx_dclose(buf);
 }
 static const Appearance defaults={{0,3,0},0,0,0,0,0,0,0,0,{4,15,0,9},64,4,15,2,120,0,2,10};
-static const char config[]="/GBENCH/AGON.CFG";
 #include "agon_pic.h"
 #include "fx_keys.h"
 static u8 create(const char *p) __naked { (void)p;
@@ -159,62 +165,7 @@ static unsigned load(const char *file,unsigned max) {
     if(handle) { n=read_file(buf,max); close_file(); }
     return n;
 }
-static u8 valid(const Appearance *a) {
-    u8 i; const u8 *v=&a->motif;
-    for(i=0;i<8;i++) if(v[i]>=counts[i]) return 0;
-    for(i=0;i<4;i++) if(a->pens[i]>=16) return 0;
-    return a->basic.saver<NSAVERS && a->basic.timeout<5 && a->basic.flags<4 &&
-        a->stars>=16 && a->stars<=96 && a->velocity && a->velocity<=8 &&
-        a->peaks>=4 && a->peaks<=30 && a->speed && a->speed<=3 && a->hold>=30 &&
-        a->hold<=240 && a->kana<=1 && a->rain && a->rain<=3 && a->colour && a->colour<=15;
-}
-static u8 checksum(u8 n) { u8 sum=0xa5; while(n--) sum^=buf[4+n]; return sum; }
-static void read_cfg(void) {
-    u8 i,initial=B.basic.flags,n=load(config,sizeof(A)+72+6);
-    B=defaults; B.basic.flags=initial;
-    FX.network_saved=0;
-    if(n==8 && !memcmp(buf,"GBA1",4) && buf[4]<2 && buf[5]<5 && buf[6]<4 && buf[7]==checksum(3))
-        memcpy(&B,buf+4,3);
-    else if((n==sizeof(A)+5 && !memcmp(buf,"GBA2",4)) ||
-            (n==sizeof(A)+72+5 && !memcmp(buf,"GBA3",4)) ||
-            (n==sizeof(A)+6 && !memcmp(buf,"GBA4",4)) ||
-            (n==sizeof(A)+72+6 && !memcmp(buf,"GBA5",4))) {
-        u8 newer=buf[3]>='4';
-        if(buf[n-1]==checksum(n-5)) {
-            Appearance *a=(Appearance *)(buf+4);
-            if(buf[3]=='3' || buf[3]=='5') for(i=0;i<8;i++) {
-                char *name=(char *)buf+4+sizeof(A)+9*i;
-                name[8]=0;
-                if(i!=6 && name[0]) {
-                    u8 v=lookup(i,name); (&a->motif)[i]=v==255?0:v;
-                }
-            }
-            if(valid(a) && (!newer || buf[n-2]<=1)) {
-                B=*a;
-                if(newer) FX.network_saved=buf[n-2];
-            }
-        }
-    }
-    A=B; FX.network_edit=FX.network_saved;
-}
-static u8 save_cfg(void) {
-    u8 i,n=sizeof A,named=0;
-    if(A.basic.saver<2 && !FX.network_edit && !memcmp(&A.motif,&defaults.motif,sizeof(A)-3)) n=3;
-    memcpy(buf,n==3?"GBA1":"GBA2",4); memcpy(buf+4,&A,n);
-    for(i=0;i<8;i++) if((&A.motif)[i]>=limits[i]) named=1;
-    if(named) {
-        buf[3]='3'; memset(buf+4+n,0,72);
-        for(i=0;i<8;i++) if((&A.motif)[i]>=limits[i])
-            strcpy((char *)buf+4+n+9*i,choice(i,(&A.motif)[i]));
-        n+=72;
-    }
-    /* Keep the original format for the default (PerryNet) backend. */
-    if(FX.network_edit) { buf[3]+=2; buf[4+n++]=FX.network_edit; }
-    buf[4+n]=checksum(n);
-    handle=create(config);
-    if(!handle) return 0;
-    { unsigned sent=write_file(buf,n+5); close_file(); return sent==n+5; }
-}
+#include "geocfg.h"
 /* 4bxx is reserved for theme bitmaps; the wallpaper is stored as one VDP
  * block per row, consolidated only after all complete rows are received. */
 static void clear(u8 id) { u8 c[]={23,0,0xa0,id,0x4b,2}; send(c,sizeof c); }
@@ -402,7 +353,7 @@ static void settings(void) {
         setting_row(0,"Glyphs",A.kana?"Kana":"Binary"); setting_row(1,"Speed",num(A.rain)); setting_row(2,"Colour",num(A.colour));
     }
     button(X+2,Y+107,14,"Preview"); button(X+19,Y+107,11,"Save"); button(X+33,Y+107,14,"Cancel");
-    if(FX.error==1) gb_textbw(X+2,Y+140,"Cannot write AGON.CFG");
+    if(FX.error==1) gb_textbw(X+2,Y+140,"Cannot write GEOBENCH.CFG");
     else if(FX.error) gb_textbw(X+2,Y+140,"Save keeps the defaults");
     else if((A.basic.flags>>1)!=ag_vga && FX.video_blockers) gb_textbw(X+2,Y+140,"Applies when apps close");
     button(X+2,Y+122,16,FX.tab==0?"Appearance":FX.tab==1?"More...":FX.tab==2?"Colours":"General");

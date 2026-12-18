@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from PIL import Image
+from agon_config import parse
 
 
 def art_matches(im, asset, x, y, width, height):
@@ -25,12 +26,11 @@ def exit_to_mos(key,wait):
 
 def variants(sd, launch, key, move, screen, wait, matches):
     """Boot a non-default card and check all three bitmap consumers independently."""
-    from functools import reduce
-    from operator import xor
+    from agon_config import config
     art=sd/"GBENCH"
-    cfg=art/"AGON.CFG"
-    settings=bytes((0,0,0, 0,0,0,1,1,1,1,1, 2,15,0,10, 64,4,15,2,120,0,2,10))
-    cfg.write_bytes(b"GBA2"+settings+bytes([reduce(xor,settings,0xa5)]))
+    cfg=sd/"GEOBENCH.CFG"
+    cfg.write_bytes(config(SAVERTIME="0",WALLPAPER="NONE",ICONS="REFINED",CURSOR="Pointer",
+                           PAPER="Black",FONT="CLASSIC",PENS="2,15,0,10"))
     font=bytearray((art/"CLASSIC.FNT").read_bytes())
     for i,b in enumerate(font[16:],16):
         # Sample all eight columns into the six-pixel desktop cell.
@@ -138,7 +138,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         click(240,112); word(156,111,"NONE")
         click(240,112); word(156,111,"1984")
         click(240,112); word(156,111,"464")
-        cfg=sd/"GBENCH/AGON.CFG"
+        cfg=sd/"GEOBENCH.CFG"
         # Compare a repeated BDP tile and a nontrivial patch of the selected PIC
         # with their canonical bytes, independently of the Agon implementation.
         pic=(sd/"PICS/464.PIC").read_bytes()
@@ -171,7 +171,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         key("Return"); wait(lambda s:frame(s,176,16,276,True),f"{command}: Files did not inherit theme",20)
         key("Escape"); word(40,0,"System")
         saved=cfg.read_bytes()
-        assert saved.startswith(b"GBA2") and saved[7:9]==bytes((9,2))
+        assert (parse(saved)["TITLEBAR"],parse(saved)["GADGETS"])==("TWM","TWM"),saved
         point(16,16)
         wait(themed,f"{command}: painted desktop differs from BDP/PIC",18)
         exit_to_mos(key,wait)
@@ -194,7 +194,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
             click(152,112); point(240,112); word(156,111,value)
         key("Return"); wait(themed,"custom wallpaper not applied",18)
         saved=cfg.read_bytes()
-        assert saved[:4]==b"GBA3" and b"MYWALL" in saved
+        assert parse(saved)["WALLPAPER"]=="MYWALL",saved
         exit_to_mos(key,wait); launch(command)
         wait(themed,"custom wallpaper not restored by filename",18)
         exit_to_mos(key,wait); cfg.unlink()

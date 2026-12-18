@@ -5,15 +5,13 @@ Stock Fab ignores mos_setrtc, so the test loads a VDP built with
 tools/fab_rtc.patch: its RTC can be set, as on the board. With -DFAB_NO_RTC
 the same VDP has no RTC at all. Set time must then report that nothing changed.
 The time is read back from MOS through GEOBENCH's top bar, also after a
-relaunch. Settings are compared with the AGON.CFG bytes on the card."""
-from functools import reduce
-from operator import xor
+relaunch. Settings are compared with GEOBENCH.CFG on the card."""
 import re
 import subprocess
 import time
 
 from agon_dnd_smoke import Session
-from agon_viewer_smoke import config
+from agon_config import config
 
 SET_X, SET_Y = 25, 60                         # the Set time page (system.c geom)
 
@@ -71,16 +69,15 @@ def deepest(t, key, screen, wait):
     t.word(40, 0, "System")
 
 
-def defaults_record(vga):
-    s = bytes((0, 3, 2 if vga else 0))        # Squares, 2 minutes, seconds off
-    return b"GBA1" + s + bytes([reduce(xor, s, 0xa5)])
-
-
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):
     from agon_effects_smoke import exit_to_mos
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
+    # Save keeps the lines Settings does not own, ending the last one, and
+    # drops its own; values out of range or unknown keep the default.
+    proxy, view = b"PROXY=http://10.0.0.1:5001\r\n", b"VIEW=LIST"
+    keep = proxy + view + b"\r\n"
     for vga in (False, True):
-        cfg.write_bytes(config(vga))
+        cfg.write_bytes(proxy + config(vga) + b"STARFLD_STARS=200\r\nTITLEBAR=NOSUCH\r\n" + view)
         t = Session(vga, launch, key, run, screen, wait, matches, font, double_click, move)
         mode = t.mode
         rows = [(156, 57 + 18 * i) for i in range(4)]
@@ -116,7 +113,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Return")
         closed(t, 64, 40, "Settings")
         saved = cfg.read_bytes()
-        assert saved[:4] == b"GBA2", f"{mode}: the changed theme was not saved: {saved[:4]}"
+        assert saved == keep + config(vga, SAVER="BLANK", SAVERTIME="5", CLOCKSECS="TRUE",
+                                      TITLEBAR="FANCY"), f"{mode}: Save wrote {saved!r}"
         relaunch()
         # Defaults is a draft: Cancel keeps the saved preferences.
         settings("Blank", "5 minutes", "On")
@@ -127,13 +125,13 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         click(96, 164); t.word(*rows[0], "ORIGINAL")
         key("Escape")
         closed(t, 64, 40, "Settings")
-        assert cfg.read_bytes() == saved, f"{mode}: Cancel changed AGON.CFG"
+        assert cfg.read_bytes() == saved, f"{mode}: Cancel changed GEOBENCH.CFG"
         settings("Blank", "5 minutes", "On")
         # Save keeps the defaults, the resolution included, across a relaunch.
         click(216, 164)
         key("Return")
         closed(t, 64, 40, "Settings")
-        assert cfg.read_bytes() == defaults_record(vga), \
+        assert cfg.read_bytes() == keep + config(vga), \
             f"{mode}: Defaults saved {cfg.read_bytes()!r}"
         relaunch()
         settings("Squares", "2 minutes", "Off", "640x480" if vga else "320x240")
@@ -217,7 +215,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         relaunch()
         wait(lambda s: near(s, h2, m2), f"{mode}: MOS did not keep {h2:02d}:{m2:02d}", 10)
         exit_to_mos(key, wait)
-        print(f"Agon Clock and Settings {mode}: Defaults is a draft (Cancel keeps AGON.CFG, "
+        print(f"Agon Clock and Settings {mode}: Defaults is a draft (Cancel keeps GEOBENCH.CFG, "
               f"Save writes the defaults, kept across a relaunch); Set time {h:02d}:{m:02d} -> "
               f"{h2:02d}:{m2:02d} read back from MOS after a relaunch; Cancel keeps the time"
               + ("" if vga else "; seven layers (three Files, Settings, Clock, Set time, "
@@ -295,7 +293,7 @@ def readonly_rtc(sd, launch, key, run, screen, wait, matches, font, double_click
 
 def midnight(image, launch, key, run, screen, wait, matches, font, double_click, move):
     """Set time opened before midnight and saved after it writes the new day.
-    The card is a FAT16 image, so MOS stamps AGON.CFG with its RTC date."""
+    The card is a FAT16 image, so MOS stamps GEOBENCH.CFG with its RTC date."""
     from agon_effects_smoke import exit_to_mos
     t = Session(False, launch, key, run, screen, wait, matches, font, double_click, move)
     run("xdotool", "type", "--delay", "75", "time 2026 12 3 23 59 20")
@@ -332,11 +330,11 @@ def midnight(image, launch, key, run, screen, wait, matches, font, double_click,
     key("Return")
     closed(t, 64, 40, "Settings")
     exit_to_mos(key, wait)
-    listing = subprocess.check_output(["mdir", "-i", str(image), "::/GBENCH/AGON.CFG"]).decode()
+    listing = subprocess.check_output(["mdir", "-i", str(image), "::/GEOBENCH.CFG"]).decode()
     stamp = re.search(r"(\d{4})-(\d\d)-(\d\d)\s+(\d+):(\d\d)", listing)
-    line = next((l.strip() for l in listing.splitlines() if l.startswith("AGON")), listing)
+    line = next((l.strip() for l in listing.splitlines() if l.startswith("GEOBENCH")), listing)
     assert stamp and stamp.groups()[:3] == ("2026", "12", "04"), \
         f"Set time across midnight wrote another date: {line}"
     print(f"Agon Clock: Set time opened at 23:59 on 3 December and saved after midnight "
-          f"keeps 4 December (AGON.CFG stamped {'-'.join(stamp.groups()[:3])} "
+          f"keeps 4 December (GEOBENCH.CFG stamped {'-'.join(stamp.groups()[:3])} "
           f"{stamp.group(4)}:{stamp.group(5)})", flush=True)

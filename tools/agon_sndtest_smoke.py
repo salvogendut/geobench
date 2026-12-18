@@ -106,7 +106,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
     from PIL import Image
     from agon_effects_smoke import exit_to_mos
     audio = Recording(recording)
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
 
     def button(name):
         return (x + 3 + ("Scale", "Noise", "Stop").index(name) * 13) * 4 + 22, y + 55

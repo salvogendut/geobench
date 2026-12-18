@@ -30,7 +30,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     folder = sd / "NPFS"
     folder.mkdir()
     doc = folder / "DRAFT.TXT"
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
     capture = os.environ.get("AGON_CAPTURE_DIR")
     for vga in (False, True):
         doc.write_bytes(b"First line\nSecond line")

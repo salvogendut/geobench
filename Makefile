@@ -308,12 +308,12 @@ $(AGON_NETWORK_TEST_CARD)/.ready: $(AGON_CAT) $(AGON_VGA_BIN) build/agon/GBNETT.
 	touch $@
 
 AGON_NETWORK_AT_TEST_CARD := build/agon-network-at-test-card
-$(AGON_NETWORK_AT_TEST_CARD)/.ready: $(AGON_CAT) $(AGON_VGA_BIN) build/agon/GBNETTA.MOD tools/agon_network_fixture.py
+$(AGON_NETWORK_AT_TEST_CARD)/.ready: $(AGON_CAT) $(AGON_VGA_BIN) build/agon/GBNETTA.MOD tools/agon_network_fixture.py tools/agon_config.py
 	mkdir -p $(AGON_NETWORK_AT_TEST_CARD)/GBENCH
 	cp -a $(AGON_CARD)/. $(AGON_NETWORK_AT_TEST_CARD)/
 	cp $(AGON_VGA_BIN) $(AGON_NETWORK_AT_TEST_CARD)/GBVGA.BIN
 	cp build/agon/GBNETTA.MOD $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/GBNETAT.MOD
-	python3 tools/agon_network_fixture.py $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/AGON.CFG
+	python3 tools/agon_network_fixture.py $(AGON_NETWORK_AT_TEST_CARD)/GEOBENCH.CFG
 	python3 tools/agon_catalog.py $(AGON_NETWORK_AT_TEST_CARD)/GBENCH/AGON.CAT $(subst $(AGON_CARD),$(AGON_NETWORK_AT_TEST_CARD),$(AGON_GUESTS))
 	touch $@
 
@@ -426,15 +426,14 @@ build/agon/runtime.bin: kernel/agon/runtime.asm kernel/agon/draw.asm kernel/agon
 
 # Resident MOS directory/icon services and compact long-name browser.
 build/agon/system.bin: kernel/agon/prefs.h kernel/agon/effects.h kernel/agon/maximize.c
-build/agon/files.bin: kernel/agon/files.c kernel/agon/prefs.c kernel/agon/prefs.h kernel/agon/viewport.c lib/gb/agon_viewport.h kernel/agon/icons.c kernel/agon/files_entry.s lib/gb/gb.h lib/gb/gblib.s lib/gb/agon_display.h
+build/agon/files.bin: kernel/agon/files.c kernel/agon/viewport.c lib/gb/agon_viewport.h kernel/agon/icons.c kernel/agon/files_entry.s lib/gb/gb.h lib/gb/gblib.s lib/gb/agon_display.h
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/files_entry.rel kernel/agon/files_entry.s
 	sdasz80 -o $(@D)/gblib.rel lib/gb/gblib.s
 	sdcc -mz80 --fomit-frame-pointer -Ilib/gb -c $< -o $(@D)/files.rel
 	sdcc -mz80 --opt-code-size -DGB_AGON -Ilib/gb -c kernel/agon/viewport.c -o $(@D)/viewport.rel
-	sdcc -mz80 --opt-code-size -c kernel/agon/prefs.c -o $(@D)/prefs.rel
 	sdcc -mz80 -c kernel/agon/icons.c -o $(@D)/icons.rel
-	sdcc -mz80 --no-std-crt0 --code-loc 0x8800 --data-loc 0xf200 $(@D)/files_entry.rel $(@D)/files.rel $(@D)/icons.rel $(@D)/viewport.rel $(@D)/prefs.rel $(@D)/gblib.rel -o $(@D)/files.ihx
+	sdcc -mz80 --no-std-crt0 --code-loc 0x8800 --data-loc 0xf200 $(@D)/files_entry.rel $(@D)/files.rel $(@D)/icons.rel $(@D)/viewport.rel $(@D)/gblib.rel -o $(@D)/files.ihx
 	python3 -c 'import re; s=open("$(@D)/files.map").read(); assert all(int(a,16)+int(n,16)<=0xf240 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon Files data overlaps WM gestures"'
 	makebin -s 65536 -p $(@D)/files.ihx $(@D)/files.flat
 	tail -c +34817 $(@D)/files.flat > $@

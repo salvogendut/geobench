@@ -183,7 +183,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
     (folder / "TRY.APP").write_bytes(app)
     (folder / "NOTE.TXT").write_bytes(TEXT)
     for vga in (False, True):
-        (sd / "GBENCH/AGON.CFG").write_bytes(config(vga))
+        (sd / "GEOBENCH.CFG").write_bytes(config(vga))
         t = Session(vga, launch, key, run, screen, wait, matches, font, double_click, move)
         edge, bottom = t.trash
         def artwork():
@@ -392,7 +392,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     from agon_effects_smoke import exit_to_mos
     icon_app = (sd / "GBENCH/MAHJONG.APP").read_bytes()
     assert icon_app[3:7] == b"GBAP", "MAHJONG.APP lost its embedded icon"
-    cfg = sd / "GBENCH/AGON.CFG"
+    cfg = sd / "GEOBENCH.CFG"
     for vga in (False, True):
         a, b = stage(sd, icon_app)
         opens = Opens(a / "ICON.APP")

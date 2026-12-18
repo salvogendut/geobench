@@ -151,7 +151,7 @@ def smoke(card, host):
         # The interactive emulator card may have the user's resolution/theme.
         # Tests start at launcher defaults; never alter the original card.
         if not os.environ.get("AGON_BROWSER_AT_ONLY"):
-            (sd/"GBENCH/AGON.CFG").unlink(missing_ok=True)
+            (sd/"GEOBENCH.CFG").unlink(missing_ok=True)
         logo = sd / "PICS/LOGO.PIC"
         cmd = [*host, "env", f"DISPLAY={os.environ['DISPLAY']}",
                f"XAUTHORITY={os.environ['XAUTHORITY']}", "flatpak", "run",
@@ -397,10 +397,9 @@ def smoke(card, host):
                 label(156, 129, "ESP-AT")
                 point(152, 152)
                 key("space")
-                config = (sd / "GBENCH/AGON.CFG").read_bytes()
-                assert config[:4] == b"GBA4" and config[-2] == 1
-                assert config[-1] == (0xa5 ^ __import__("functools").reduce(
-                    lambda a, b: a ^ b, config[4:-1], 0))
+                from agon_config import parse
+                config = (sd / "GEOBENCH.CFG").read_bytes()
+                assert parse(config)["NETWORK"] == "ESPAT", config
                 key("Escape")
                 launch()
                 wait_wallpaper()
@@ -1075,11 +1074,12 @@ def smoke(card, host):
                     word(w-24,0,":")
                     assert native(screen()).crop((start,0,start+16,8)).getextrema()==((255,255),)*3
                     point(48,0); key("space"); word(44,82,"Exit to MOS"); key("7"); time.sleep(.7)
-                    (sd/"GBENCH/AGON.CFG").unlink()
+                    (sd/"GEOBENCH.CFG").unlink()
                     print(f"{command}: focus menus, hover, clock seconds, form, both Kana scripts and exit OK",flush=True)
                 return
             if os.environ.get("AGON_RESOLUTION_ONLY"):
-                config=sd/"GBENCH/AGON.CFG"
+                from agon_config import config as settings
+                config=sd/"GEOBENCH.CFG"
                 def native(s):
                     return s.resize((640,480),Image.Resampling.NEAREST)
                 def vga_word(x,y,text,selected=False):
@@ -1089,8 +1089,9 @@ def smoke(card, host):
                     wait_for(lambda s:wallpaper_matches(native(s).crop((160,120,480,360)),pic),
                              "saved VGA mode did not display the centered wallpaper")
                     vga_word(40,0,"System")
-                # Old records, even with non-default preferences, boot normally.
-                config.write_bytes(b"GBA1\x01\x00\x01\xa5")
+                # Non-default preferences: Blank, no idle timeout, the seconds hand.
+                mine=dict(SAVER="BLANK",SAVERTIME="0",CLOCKSECS="TRUE")
+                config.write_bytes(settings(**mine))
                 launch(); wait_wallpaper(); key("s"); label(156,111,"320x240")
                 label(156,57,"Blank"); label(156,93,"On")
                 move_keys("Right",26); move_keys("Down",12); key("space")
@@ -1099,10 +1100,10 @@ def smoke(card, host):
                 wait_for(lambda s:label_matches(s,font,40,0,"System") and
                          not label_matches(s,font,64,40,"Settings",True),
                          "Cancel did not restore the normal desktop")
-                assert config.read_bytes()==b"GBA1\x01\x00\x01\xa5"
+                assert config.read_bytes()==settings(**mine)
                 key("s"); label(156,111,"320x240"); key("space"); key("Return")
                 wide_desktop()
-                assert config.read_bytes()==b"GBA1\x01\x00\x03\xa7"
+                assert config.read_bytes()==settings(True,**mine)
                 key("Escape"); time.sleep(.7); launch(); wide_desktop()
                 key("f"); vga_word(36,19,"SD:",True)
                 move_keys("Right",6); move_keys("Down",3); double_click()
@@ -1128,7 +1129,7 @@ def smoke(card, host):
                          and label_matches(s,font,40,0,"File")
                          and close_matches(s,sd,304,11,(320,240)),
                          "Save did not switch to 320x240 with both Files windows open")
-                assert config.read_bytes()==b"GBA1\x01\x00\x01\xa5"
+                assert config.read_bytes()==settings(**mine)
                 key("Escape"); title("SD:/GBENCH")
                 wait_for(lambda s:s.resize((320,240),Image.Resampling.NEAREST).crop(tile).tobytes()==icon,
                          "the Files window lost its embedded icon in the new mode")
@@ -1812,16 +1813,18 @@ def smoke(card, host):
                 label(156,93,"On")
                 # A failed write (e.g. write-protected SD) must not report
                 # success or throw away the pending edits.
-                blocked = sd/"GBENCH/AGON.CFG"
+                blocked = sd/"GEOBENCH.CFG"
                 blocked.mkdir()
                 key("Return")
-                label(68,177,"Cannot write AGON.CFG")
+                label(68,177,"Cannot write GEOBENCH.CFG")
                 blocked.rmdir()
                 key("Return")
                 wait_for(lambda s: not label_matches(s,font,64,40,"Settings",True) and
                          label_matches(s,font,36,19,"SD:",True), "Settings did not save and close")
-                config=next(p for p in (sd/"GBENCH").iterdir() if p.name.upper()=="AGON.CFG")
-                assert config.read_bytes()==b"GBA1\x01\x01\x01\xa4", "wrong MOS preference record"
+                from agon_config import config as saved_text
+                config=next(p for p in sd.iterdir() if p.name.upper()=="GEOBENCH.CFG")
+                assert config.read_bytes()==saved_text(SAVER="BLANK",SAVERTIME="15S",CLOCKSECS="TRUE"), \
+                    f"wrong preferences: {config.read_bytes()!r}"
                 wait_for(lambda s: s.getextrema()==((0,0),)*3,
                          "idle timeout did not start Blank over File Manager", timeout=21)
                 key("Escape")
