@@ -34,7 +34,7 @@ static u8 refresh;
 static __at(0x1d40) struct { u8 known; unsigned kib; } ag_free;
 static const char *launch;
 u8 ag_modal;
-u8 ag_bar_owner;
+u8 ag_bar_owner, ag_typing;
 
 /* Copy GB_MENU records rather than retaining pointers into a switchable page.
  * The Agon Files descriptor at f000 occupies only its first 12 bytes. */
@@ -73,7 +73,7 @@ void ag_bar(void)
 }
 void ag_focus(u8 owner)
 {
-    if(owner!=ag_bar_owner) { ag_bar_owner=owner; ag_bar(); }
+    if(owner!=ag_bar_owner) { ag_bar_owner=owner; ag_typing=0; ag_bar(); }
 }
 
 char *ag_name(void) { return guests[slot].raw; }
@@ -110,6 +110,14 @@ void ws_dir_changed(void) { ws_path_changed(ag_path()); }
 void ws_damage(void) { dirty=1; }
 void ws_close(void) { closing=1; }
 u8 ws_key(void) { u8 k=pending_key; pending_key=0; return k; }
+/* Notepad and Shell type; they take the keyboard only from a click (#534). */
+static u8 editor(void) { return mode==3 || mode==10; }
+
+/* A new top window: its footer and menus, without the keyboard. */
+static void top_bar(void)
+{
+    ws_footer(); ag_bar_owner=BAR_GUEST; ag_typing=0; ag_bar();
+}
 
 static void bind(u8 id)
 {
@@ -208,7 +216,7 @@ static void open_requested(void)
     if (!guests[id].desc) { slot=NONE; if(count) activate(old); ws_error(); return; }
     order[count++]=id; used=count;
     if(kind!=1) ++FX.video_blockers;
-    ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
+    top_bar();
 }
 
 /* Remove and recreate only the layers whose stacking order changes.
@@ -227,7 +235,7 @@ static void raise_at(u8 at)
         layer_open(&guests[slot].desc->min_w);
         paint();
     }
-    ws_footer(); ag_bar_owner=BAR_GUEST; ag_bar();
+    top_bar();
 }
 
 /* Old-mode save-unders cannot survive a mode switch. Keep the guest pages
@@ -294,7 +302,7 @@ void ws_run(void)
             closing=dirty=pending_key=0;
             layer_close(); guests[slot].desc=0; slot=NONE; used=--count;
             if (!count) break;
-            activate(order[count-1]); ws_footer(); ag_bar();
+            activate(order[count-1]); top_bar();
             continue;
         }
         if (want) { open_requested(); continue; }
@@ -330,7 +338,9 @@ void ws_run(void)
                         raise_at(i-1); break;
                     }
                 }
-                if(!i) {
+                /* Raising an editor by a click in its text takes the keyboard too. */
+                if(i) ag_typing=editor() && ag_mouse_y>=AG_PHYS_Y(live.y)+14;
+                else {
                     ag_focus(BAR_SYSTEM);
                     hit=effects(FX_PRESS);
                     if(hit==DESK_CLOCK) sys_open('T');
@@ -341,12 +351,17 @@ void ws_run(void)
             }
             ag_focus(BAR_GUEST);
             hit=layer_click();
-            if (hit==1) message(GB_MSG_CLICK);
+            /* A click in the text takes the keyboard; its title bar and
+             * menus keep it. Elsewhere, ag_focus or raise_at give it back. */
+            if (hit==1) { ag_typing=editor(); message(GB_MSG_CLICK); }
             else if (hit==2) message(GB_MSG_CLOSE);
             else if (hit==4) dirty=1;
         } else if (ag_bar_owner!=BAR_GUEST && k!=253) continue;
-        else if (k==27) message(GB_MSG_CLOSE);
-        else { pending_key=k==253 ? 0 : k==254 ? ' ' : k; message(GB_MSG_FRAME); }
+        else if (k==27) { if(ag_typing) ag_typing=0; else message(GB_MSG_CLOSE); } /* Esc stops typing first */
+        else {
+            if(editor() && !ag_typing) k=253;   /* not typing: no keys, only ticks */
+            pending_key=k==253 ? 0 : k==254 ? ' ' : k; message(GB_MSG_FRAME);
+        }
     }
     mode=ag_ybase=ag_hhi=0; ag_focus(BAR_SYSTEM);
 }

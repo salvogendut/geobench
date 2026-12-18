@@ -424,9 +424,14 @@ fitting and fullscreen browsing at both resolutions.
 For a fit-to-window preview instead, select the picture in Files and use
 **File > Quick preview** or press **Q**.
 
-Double-click `GBENCH/WELCOME.TXT` to open Notepad. **Space** types a space
-while editing, even if the pointer rests over a menu. Use **Shift+Space** or
-the mouse to click. In menus, dialogs and Files, **Space** still clicks.
+Double-click `GBENCH/WELCOME.TXT` to open Notepad. It opens without the
+keyboard: **Space** clicks, and other keys go nowhere. Click in the text to
+type. From then on **Space** types a space, even if the pointer rests over a
+menu, and **Shift+Space** or the mouse clicks. Notepad keeps the keyboard
+through its own menus, dialogs and title bar. **Esc** gives the keyboard
+back; a second **Esc** closes Notepad. Clicking outside the window, the
+System menu or the desktop, **Ctrl-W** and opening another window give it
+back too. In menus, dialogs and Files, **Space** still clicks.
 **File > Open** and **File > Save As** start in the document's folder. Click
 a numbered row (or press its number); brackets denote folders. **Backspace**
 goes up, **-** and **+** change pages, and **Esc** cancels. For Save As,
@@ -441,7 +446,7 @@ document's name and unsaved mark, without the top bar, footer or pointer.
 Type as usual; **Space** types a space, the arrows move the caret (and end
 a selection), and a click or **Shift+Space** does nothing. **Esc** restores the screen: the
 window keeps its size and position and shows the text and caret as you left
-them. **Ctrl-Q** leaves fullscreen and then closes Notepad as **File > Exit**
+them, still typing. **Ctrl-Q** leaves fullscreen and then closes Notepad as **File > Exit**
 does. The screensaver waits while fullscreen is on. If the VDP can't save
 the screen, the text stays in its window. A line exactly as wide as the
 text is followed by an empty row, where the caret before its line break is
@@ -467,8 +472,9 @@ MOS command prompt). It starts at `SD:/`; paths accept 8.3 names, `/`,
 `.` and `..`. Try `cd /gbench`, `ls`, `cat welcome.txt`, then
 `cp welcome.txt /sample.txt`. Open `SAMPLE.TXT` from Files to check it
 in Notepad. Copy refuses to overwrite a file. Ctrl-C cancels the current
-job; `exit` closes Shell. Space types a space, Shift+Space clicks, and
-Ctrl-P/Ctrl-N recall commands. Use `make test-agon-shell` with the same
+job; `exit` closes Shell. Like Notepad, Shell takes the keyboard only once
+you click in its text; then Space types a space, Shift+Space clicks, Esc
+gives the keyboard back, and Ctrl-P/Ctrl-N recall commands. Use `make test-agon-shell` with the same
 host options as `test-agon` to check both display modes on a scratch card.
 
 Double-click an `.IST` icon set or an `.SPR` cursor in Files to edit it in

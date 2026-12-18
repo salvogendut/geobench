@@ -226,7 +226,7 @@ static void bar(void)
 void sys_init(void)
 {
     depth=page=valid_time=rtc_stuck=0;
-    ag_modal=0; first_event=1; activity=now=0; moved=motion=0;
+    ag_modal=ag_typing=0; first_event=1; activity=now=0; moved=motion=0;
     ag_bar_owner=BAR_SYSTEM; bar();
 }
 
@@ -244,6 +244,7 @@ u8 sys_fullscreen(u8 on)
         return 1;
     }
     if(!FULLSCREEN) return 0;
+    ag_typing=guest==3;             /* Esc steps out of Notepad's fullscreen still typing */
     ag_modal=FULLSCREEN=0;
     give_screen();
     return 1;
@@ -251,7 +252,7 @@ u8 sys_fullscreen(u8 on)
 
 u8 sys_text_focus(void)
 {
-    return ag_modal==3 || (FULLSCREEN&2) || ((guest==3 || guest==10) && ag_bar_owner==BAR_GUEST && !ag_modal);
+    return ag_modal==3 || (FULLSCREEN&2) || (ag_typing && !ag_modal);
 }
 u8 sys_probe_visible(void) { return page==DESK && !ag_modal; }
 
