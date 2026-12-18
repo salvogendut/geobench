@@ -258,7 +258,7 @@ guest_footer    ld a,(AG_FILEMODE)
                 cp 3
                 ld hl,note_setup
                 jr z,footer
-                cp 10                 ; Shell accepts Space as text too
+                cp 10                 ; Shell types too, once its text is clicked
                 jr z,footer
                 cp 2
                 ld hl,pic_setup
@@ -301,7 +301,7 @@ app_setup       db 31,0,AG_STATUS_ROW," Calculator   Space: click  Esc: close "
 app_setup_end
 fm_setup        db 31,0,AG_STATUS_ROW," File Manager  V: view  Space: click   "
 pic_setup       db 31,0,AG_STATUS_ROW," Picture preview            Esc: close "
-note_setup      db 31,0,AG_STATUS_ROW," Shift+Space: click   Ctrl-W: switch   "
+note_setup      db 31,0,AG_STATUS_ROW," Click text to type   Esc: stop typing "
 no_handler      db 31,0,AG_STATUS_ROW," Cannot open file on this Agon build   "
 xaos_setup      db 31,0,AG_STATUS_ROW," XAOS   +/-: zoom  R: reset  Esc: close"
 viewer_setup    db 31,0,AG_STATUS_ROW," Viewer   +/-: zoom         Esc: close "

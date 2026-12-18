@@ -842,6 +842,10 @@ def smoke(card, host):
                         wait_for(lambda s:has(s,20,455,"SD:/>",blue=True),"no VGA prompt after maximize")
                         point(608,16); key("shift+space")
                         wait_for(lambda s:has(s,32,192,"SD:/>",blue=True),"no prompt after restore")
+                    # Shell opens without the keyboard (#534): a key goes
+                    # nowhere until a click in its text takes it.
+                    run("xdotool","type","--delay","100","q"); time.sleep(.5)
+                    point(96,96); key("space")
                     cmd("cd sd:/pics")
                     wait_for(lambda s:has(s,32,192,"SD:/PICS>",blue=True),"Space or cd failed")
                     cmd("ls"); output("SCRATCH.TXT")
@@ -865,7 +869,7 @@ def smoke(card, host):
                     if w==640:
                         cmd("cp long.bin /partial.bin")
                         wait_for(lambda _: (sd/"GBSHCOPY.TMP").exists(),"copy never started")
-                        key("Escape")
+                        key("Escape"); key("Escape")  # stop typing, then close
                     else: cmd("exit")
                     wait_for(lambda s:has(s,36,19,"SD:/GBENCH",True),"parent not restored")
                     assert not (sd/"GBSHCOPY.TMP").exists() and not (sd/"PARTIAL.BIN").exists()
@@ -1477,6 +1481,7 @@ def smoke(card, host):
                     def counter(s):
                         return s.crop((230*s.width//320,0,254*s.width//320,8*s.height//240)).tobytes()
                     first=counter(screen())
+                    key("space")  # Notepad opened under the pointer: a click in its text types (#534)
                     run("xdotool","type","--delay","100"," background")
                     filename(16,30,"Testing background")
                     wait_for(lambda s: label_matches(s,font,200,0,"Task ") and counter(s)!=first,
@@ -1568,12 +1573,18 @@ def smoke(card, host):
                 move_keys("Down",3)
                 double_click()
                 filename(16,30,"Board note")
+                # Notepad opens without the keyboard (#534): this key goes
+                # nowhere. It opened under the pointer, in its text, after the
+                # only line: a click there takes the keyboard, caret at the end.
+                run("xdotool","type","--delay","110","q"); time.sleep(.5)
+                key("space")
                 run("xdotool","type","--delay","110","sx")
                 filename(16,30,"Board notesx")
                 key("BackSpace")
                 filename(16,30,"Board notes")
                 # Exposed right edge of Files. Raise it, then re-focus the
                 # exposed left edge of Notepad without losing its unsaved edit.
+                # That click is in Notepad's text, so it takes the keyboard.
                 move_keys("Right",8)
                 key("shift+space")
                 title("SD:")
@@ -1642,6 +1653,7 @@ def smoke(card, host):
                 key("f"); title("SD:"); key("Escape"); wait_wallpaper()
                 key("f"); title("SD:"); filename(200,64,"COPY.TXT")
                 at(224,40); double_click(); filename(16,30,edited+"2")
+                key("space")  # under the pointer, in the text: the keyboard
                 # File > New then plain Save: check the new name on the
                 # still-focused window, before any focus change or reopen.
                 at(48,0); filename(16,30,edited+"2")
@@ -1706,6 +1718,7 @@ def smoke(card, host):
                 assert not saveas_target.exists(), "Save after a cancelled Save As wrote GBENCH/COPY.TXT"
                 assert new.read_bytes()==b"two words"
                 at(224,40); double_click(); filename(16,30,lead+edited)
+                key("space")  # in the text, after the only line: the keyboard
                 at(48,0); file_action(5); label(116,92,"Exit program")
                 burst("2","z")           # opened from Files: the caret is at the end
                 wait_for(lambda s: label_matches(s,font,16,30,lead+edited+"2z",blue=True),
