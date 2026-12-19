@@ -216,20 +216,20 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         for x, name, dest in ((124, "TRY.APP", 160), (200, "NOTE.TXT", 72)):
             t.word(x, 64, name, blue=True)
             t.drag(x + 16, 40, dest, bottom + 16)
-            t.word(dest - 16, bottom + 34, name, blue=True)
+            t.word(dest - 16, bottom + 34, name[:-4], blue=True)   # no clash: no type
         key("Escape")
         t.word(40, 0, "System")
         artwork()
         t.drag(72, bottom + 16, 80, 120)
-        t.word(64, 138, "NOTE.TXT", blue=True)
+        t.word(64, 138, "NOTE", blue=True)
         t.drag(edge + 16, 32, 176, 32)
         t.word(160, 50, "Clock", blue=True)
         exit_to_mos(key, wait)
 
         launch()
         t.word(160, 50, "Clock", blue=True)
-        t.word(64, 138, "NOTE.TXT", blue=True)
-        t.word(144, bottom + 34, "TRY.APP", blue=True)
+        t.word(64, 138, "NOTE", blue=True)
+        t.word(144, bottom + 34, "TRY", blue=True)
         artwork()
         t.go(176, 32)
         key("space")
@@ -248,12 +248,12 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         key("Escape")
         t.word(40, 0, "System")
         t.drag(80, 120, edge + 16, bottom + 16)
-        t.gone(64, 138, "NOTE.TXT")
+        t.gone(64, 138, "NOTE")
         exit_to_mos(key, wait)
         launch()
-        t.word(144, bottom + 34, "TRY.APP", blue=True)
+        t.word(144, bottom + 34, "TRY", blue=True)
         artwork()
-        assert not t.has(screen(), 64, 138, "NOTE.TXT", blue=True)
+        assert not t.has(screen(), 64, 138, "NOTE", blue=True)
         assert (folder / "NOTE.TXT").read_bytes() == TEXT
         assert (folder / "TRY.APP").read_bytes() == app
         exit_to_mos(key, wait)
@@ -268,7 +268,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         saved[-1] = sum(saved[:-1]) & 255
         layout.write_bytes(saved)
         launch()
-        t.word(144, bottom + 34, "CALC.APP", blue=True)
+        t.word(144, bottom + 34, "CALC", blue=True)
         t.go(0, t.H - 8)
         ist = (sd / "GBENCH/DEFAULT.IST").read_bytes()
         off, wb, height = struct.unpack_from("<HBB", ist, 16 + 4 * 20)
@@ -281,7 +281,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         exit_to_mos(key, wait)
         other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         layout.unlink()
-        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, SD: double click, full labels, Clock, "
+        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, SD: double click, labels, Clock, "
               "Trash, and .SAV/.CFG/.HTM from the desktop and Files OK", flush=True)
 
 
@@ -315,14 +315,24 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         t.word(12, 17, "SET.CFG", True)
         t.word(16, 30, "GEOBENCH", blue=True)
         if typed:                           # Notepad saves back to a .CFG, not only .TXT
-            key(typed)                      # the caret opens at the end of the text
+            t.go(40, 43)                    # it opens without the keyboard (#534): a click in
+            key("space")                    # the text takes it. Not the top row, which is read below
+            key(typed)
+            key("Escape")                   # stop typing
             key("Escape")
             t.word(*PROMPT, "Save")         # offered only for an edited document
             key("1")
             def saved(_):
-                data = cfg.read_bytes()
-                return data.startswith(b"GEOBENCH drag-and-drop") and data.endswith(typed.encode())
-            wait(saved, f"{t.mode}: Notepad did not save SET.CFG: ...{cfg.read_bytes()[-12:]!r}", 15)
+                data = cfg.read_bytes()     # the text, with one character added at the click
+                return data.count(typed.encode()) == 1 and data.replace(typed.encode(), b"") == TEXT
+            def where():
+                data = cfg.read_bytes(); i = data.find(typed.encode())
+                return (f"{len(data)} bytes, {typed!r} at {i} (line {data[:i].count(b'\n') + 1}): "
+                        f"{data[max(0, i - 30):i + 10]!r}")
+            try:
+                wait(saved, f"{t.mode}: Notepad did not save SET.CFG", 15)
+            except AssertionError:          # say what it saved, read after the wait
+                raise AssertionError(f"{t.mode}: Notepad did not save SET.CFG as expected: {where()}")
         else:
             key("Escape")
 
@@ -334,7 +344,7 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         saved[at+11:at+107] = path.ljust(96, b"\0")
         saved[-1] = sum(saved[:-1]) & 255
         layout.write_bytes(saved)
-        label = raw[:8].decode().strip() + "." + raw[8:].decode()   # labels show the type
+        label = raw[:8].decode().strip()    # the only shortcut with its name: no type
         launch()
         t.word(144, bottom + 34, label, blue=True)
         t.go(0, t.H - 8)
@@ -345,25 +355,40 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
             wait(lambda s: not t.has(s, 4, 0, "512K"),
                  f"{t.mode}: the .SAV shortcut did not run the saver", 15)
             key("z")
-        elif label == "SET.CFG":
+        elif label == "SET":
             notepad("x")
         else:
             browser()
         t.word(40, 0, "System")
         exit_to_mos(key, wait)
 
-    # A long name moves left to stay on screen: at the right column SQUARES.SAV
-    # (11 chars, 17 columns) starts 5 columns, 20 px, left of its icon.
+    # Two shortcuts with the same name and different types both show the
+    # type. A long label moves left to stay on screen: at the right column
+    # SQUARES.SAV (11 chars, 17 columns) starts 5 columns, 20 px, left of its
+    # icon. Once the other goes, it is plain SQUARES again, under its icon.
     vga = t.W == 640
     right = 148 if vga else 68
     saved = bytearray(layout.read_bytes())
-    saved[at:at+11] = b"SQUARES SAV"
-    saved[at+11:at+107] = b"/GBENCH/SQUARES.SAV".ljust(96, b"\0")
-    struct.pack_into("<BH", saved, 4 + (vga * 9 + 3 + (at - 58) // 107) * 3, right, 100)
+    other = next(o for o in range(58, 700, 107) if o != at and not saved[o+11])
+    for o, raw, path, x in ((at, b"SQUARES SAV", b"/GBENCH/SQUARES.SAV", right),
+                            (other, b"SQUARES CFG", b"/GBENCH/SQUARES.CFG", 20)):
+        saved[o:o+11] = raw
+        saved[o+11:o+107] = path.ljust(96, b"\0")
+        struct.pack_into("<BH", saved, 4 + (vga * 9 + 3 + (o - 58) // 107) * 3, x, 100)
     saved[-1] = sum(saved[:-1]) & 255
     layout.write_bytes(saved)
     launch()
     t.word((right - 5) * 4, 134, "SQUARES.SAV", blue=True)
+    t.word(80, 134, "SQUARES.CFG", blue=True)
+    t.word(40, 0, "System")
+    exit_to_mos(key, wait)
+    saved = bytearray(layout.read_bytes())
+    saved[other+11] = 0
+    saved[-1] = sum(saved[:-1]) & 255
+    layout.write_bytes(saved)
+    launch()
+    t.word(right * 4, 134, "SQUARES", blue=True)
+    assert not t.has(t.screen(), (right - 5) * 4, 134, "SQUARES.SAV", blue=True)
     t.word(40, 0, "System")
     exit_to_mos(key, wait)
 

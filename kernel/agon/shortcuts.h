@@ -188,17 +188,58 @@ __asm
 __endasm;
 }
 
-/* NAME.EXT into buf, as Files lists it. Returns the column the label may
- * start at, at most, to end on screen: a long name moves left of its icon.
- * Hand-written: SDCC's version took 120 bytes. HL = the 8.3 name. */
+/* NAME into buf, or NAME.EXT as Files lists it while another shortcut
+ * has the same name and a different type (TEST.CFG and TEST.HTM). Returns
+ * the column the label may start at, at most, to end on screen: a long
+ * label moves left of its icon. Hand-written: SDCC's version took 120
+ * bytes, and the clash test in C 148. HL = the 8.3 name. */
 static u8 caption83(const char *raw) __naked { (void)raw;
 __asm
+    ex de,hl                         ; DE = this name
+    ld c,#0                          ; C: nonzero to show the type
+    ld hl,#_desk+58                  ; desk.link[0]
+09710$:
+    push hl
+    push de
+    ld b,#11
+09711$:                              ; the first byte that differs decides
+    ld a,(de)
+    cp (hl)
+    jr nz,09712$
+    inc hl
+    inc de
+    djnz 09711$
+    jr 09713$                        ; the same 8.3 name: no clash
+09712$:
+    ld a,b
+    cp #4                            ; B 1-3: the same name, another type
+    jr nc,09713$
+    ld e,b
+    ld d,#0
+    add hl,de                        ; HL + B = the link's path
+    ld a,(hl)
+    or c                             ; an empty path: not a shortcut
+    ld c,a
+09713$:
+    pop de
+    pop hl
+    push de
+    ld de,#107                       ; sizeof(Shortcut)
+    add hl,de
+    pop de
+    ld a,l
+    cp #<(_desk+58+6*107)            ; past desk.link[5]: no other link has this low byte
+    jr nz,09710$
+    ex de,hl
     ld de,#_buf
     ld b,#11
 09701$:
     ld a,b
     cp #3                            ; before the type
     jr nz,09702$
+    ld a,c
+    or a
+    jr z,09704$                      ; name only
     ld a,#0x2e
     ld (de),a
     inc de

@@ -3,7 +3,7 @@
 #define LAYOUT_SIZE 384
 #define LINK_W 12
 static gb_link links[LINK_COUNT];
-static char labels[LINK_COUNT][13];          /* the full 8.3 name, as Files lists it */
+static char labels[LINK_COUNT][13];          /* NAME, or NAME.EXT (see link_label) */
 static unsigned char layout_drive;
 static void load_link_icons(void);
 
@@ -40,9 +40,101 @@ static void link_root(unsigned char drive)
 #endif
 }
 
+/* A shortcut's label: NAME, or NAME.EXT while another shortcut has the same
+   name and a different type, so TEST.CFG and TEST.HTM stay apart. Compare
+   each link's name: the first byte that differs is in the type when 1 to 3
+   are left. An unused slot starts with 0, so it never matches. Hand-written
+   for the targets: SDCC's took over 250 bytes. */
+#ifdef GB_LINKS_TEST
+static void link_label(const char *name, char *d)
+{
+    unsigned char i, j, left, n = 8;
+    for (i = 0; i < LINK_COUNT; ++i) {
+        for (left = 11; left && links[i].name[11 - left] == name[11 - left]; --left) ;
+        if (left >= 1 && left <= 3) n = 11;
+    }
+    for (j = 0; j < n; ++j) {
+        if (j == 8) *d++ = '.';
+        if (name[j] != ' ') *d++ = name[j];
+    }
+    if (d[-1] == '.') --d;
+    *d = 0;
+}
+#else
+/* HL = name, DE = label. Assumes the gb_link layout tidy.h checks: 55 bytes,
+   name at offset 4. */
+static void link_label(const char *name, char *label) __naked
+{
+    (void)name; (void)label;
+__asm
+    push de
+    push hl
+    ex de,hl                         ; DE = name
+    ld hl,#_links+4                  ; links[0].name
+    ld c,#6                          ; LINK_COUNT; still nonzero on a clash
+09801$:
+    push hl
+    push de
+    ld b,#11
+09802$:
+    ld a,(de)
+    cp (hl)
+    jr nz,09803$
+    inc hl
+    inc de
+    djnz 09802$
+09803$:
+    pop de
+    pop hl
+    ld a,b                           ; bytes left, the differing one included
+    dec a
+    cp #3
+    jr c,09804$                      ; 1 to 3: the same name, another type
+    push de
+    ld de,#55                        ; sizeof(gb_link)
+    add hl,de
+    pop de
+    dec c
+    jr nz,09801$                     ; no clash: C is 0
+09804$:
+    pop hl                           ; name
+    pop de                           ; label
+    ld b,#11
+09805$:
+    ld a,b
+    cp #3                            ; before the type
+    jr nz,09806$
+    ld a,c
+    or a
+    jr z,09808$                      ; name only
+    ld a,#0x2e
+    ld (de),a
+    inc de
+09806$:
+    ld a,(hl)
+    inc hl
+    cp #0x20                         ; padding
+    jr z,09807$
+    ld (de),a
+    inc de
+09807$:
+    djnz 09805$
+    dec de
+    ld a,(de)
+    cp #0x2e                         ; no type: drop the dot
+    jr z,09808$
+    inc de
+09808$:
+    xor a
+    ld (de),a
+    ret
+__endasm;
+}
+#endif
+
 static void sync_links(void)
 {
-    unsigned char i, j, k;
+    unsigned char i, k;
     for (i = 0; i < LINK_COUNT; ++i) {
         gb_link *s = &links[i];
         k = i + FIRST_LINK;
@@ -50,15 +142,7 @@ static void sync_links(void)
         ic_x[k] = s->x;
         ic_y[k] = s->y;
         ic_slot[k] = s->slot;
-        {   /* NAME.EXT: files that differ only by type stay apart */
-            char *d = labels[i];
-            for (j = 0; j < 11; ++j) {
-                if (j == 8) *d++ = '.';
-                if (s->name[j] != ' ') *d++ = s->name[j];
-            }
-            if (d[-1] == '.') --d;
-            *d = 0;
-        }
+        link_label(s->name, labels[i]);
         ic_lbl[k] = labels[i];
     }
 }
