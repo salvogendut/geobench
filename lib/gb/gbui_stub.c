@@ -15,6 +15,7 @@
 #define UI_MODAL (*(volatile unsigned char *)0x1705)
 #define UI_NAME  ((char *)0x1708)            /* OUT: pickfile/prompt result */
 #define UI_TEXT  ((char *)0x1718)            /* IN: packed labels / caption / exts */
+#define UI_TEXT_END ((char *)0x1800)         /* the UI block ends at #17FF; #1800 is the sector buffer */
 #ifdef GBUI_APPICON_PICKER
 #define UI_MODNAME ((char *)0x3914)
 static const char appick_modname[11] = {
@@ -58,9 +59,16 @@ unsigned char gb_popup(unsigned char col, unsigned char line,
 {
     char *p = UI_TEXT;
     const char *s;
-    unsigned char i;
-    UI_OP = 1; UI_COL = col; UI_LINE = line; UI_N = n;
-    for (i = 0; i < n; i++) { s = labels[i]; while (*s) *p++ = *s++; *p++ = 0; }
+    unsigned char i, k;
+    UI_OP = 1; UI_COL = col; UI_LINE = line;
+    for (i = 0; i < n; i++) {
+        s = labels[i];
+        for (k = 0; s[k]; k++) ;
+        if (p + k >= UI_TEXT_END) break;     /* label + NUL must end by #17FF: list the rest no further */
+        while (*s) *p++ = *s++;
+        *p++ = 0;
+    }
+    UI_N = i;
     return run_ui();
 }
 

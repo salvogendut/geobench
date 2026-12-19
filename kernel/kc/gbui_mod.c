@@ -21,6 +21,7 @@
 #define UI_RES   (*(volatile unsigned char *)0x1704)
 #define UI_NAME  ((char *)0x1708)            /* OUT: pickfile/prompt result (16 bytes) */
 #define UI_TEXT  ((char *)0x1718)            /* IN: packed labels / caption / exts      */
+#define UI_POPUP_MAX 32                      /* popup rows; the Settings pickers list up to 25 */
 
 #define UI_OP_POPUP    1
 #define UI_OP_PROMPT   2
@@ -258,9 +259,12 @@ void main(void)
     char *p = UI_TEXT;
 
     if (UI_OP == UI_OP_POPUP) {
-        const char *labels[16];                  /* rebuild the pointer array into UI_TEXT */
+        /* Rebuild the pointer array into UI_TEXT. Static, so it sits in the module's data
+           area, not on the caller's stack. It was 16, which silently dropped the 17th and
+           later rows: the screensaver Module list lost whichever .SAV came last on the card. */
+        static const char *labels[UI_POPUP_MAX];
         unsigned char n = UI_N;
-        if (n > 16) n = 16;
+        if (n > UI_POPUP_MAX) n = UI_POPUP_MAX;
         for (i = 0; i < n; i++) { labels[i] = p; while (*p) p++; p++; }
         UI_RES = gb_popup(UI_COL, UI_LINE, labels, n);
 
