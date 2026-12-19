@@ -1298,15 +1298,18 @@ static void draw(void)
 /* scroll_draw: retain the rows which remain visible after a short scroll and
    draw only the newly exposed rows. Besides reducing screen traffic, this keeps
    already-rendered APP-owned icons on screen instead of reloading their headers
-   from slow media after every scrollbar click. gb_copybuf is scratch here; no
-   storage job can run while the focused File Manager handles this click. */
+   from slow media after every scrollbar click. The rows move in blocks through
+   GB_SCRATCH (gb_copybuf on CPC/PCW, VRAM on the MSX, #538); no storage job can
+   run while the focused File Manager handles this click. A block is at most
+   SCROLL_ROWS full-screen-width rows, so it always fits GB_COPYMAX. */
+#define SCROLL_ROWS (GB_COPYMAX / GB_COLS)
 static void scroll_draw(unsigned char old_top)
 {
 #ifdef GB_AGON
     (void)old_top;
     draw_body();        /* VDP icons are cached; no VRAM readback or disk I/O */
 #else
-    unsigned char delta, row_h, rows, shift, copy_h, y, r;
+    unsigned char delta, row_h, rows, shift, copy_h, y, r, n;
 
     rows = vis_lines();
     row_h = (view == V_ICONS) ? CELL_H : ROW_H;
@@ -1326,18 +1329,21 @@ static void scroll_draw(unsigned char old_top)
 
     shift = (unsigned char)(delta * row_h);
     copy_h = (unsigned char)(rows * row_h - shift);
-    if (top > old_top) {
-        for (y = 0; y < copy_h; y++) {
-            gb_saverect(CT_X, (unsigned char)(CT_Y + shift + y), CT_W, 1, gb_copybuf);
-            gb_restorerect(CT_X, (unsigned char)(CT_Y + y), CT_W, 1, gb_copybuf);
+    if (top > old_top) {                     /* content moves up: blocks top-down */
+        for (y = 0; y < copy_h; y = (unsigned char)(y + n)) {
+            n = (unsigned char)(copy_h - y);
+            if (n > SCROLL_ROWS) n = SCROLL_ROWS;
+            gb_saverect(CT_X, (unsigned char)(CT_Y + shift + y), CT_W, n, GB_SCRATCH);
+            gb_restorerect(CT_X, (unsigned char)(CT_Y + y), CT_W, n, GB_SCRATCH);
         }
         r = (unsigned char)(rows - delta);
-    } else {
+    } else {                                 /* content moves down: blocks bottom-up */
         y = copy_h;
         while (y) {
-            y--;
-            gb_saverect(CT_X, (unsigned char)(CT_Y + y), CT_W, 1, gb_copybuf);
-            gb_restorerect(CT_X, (unsigned char)(CT_Y + shift + y), CT_W, 1, gb_copybuf);
+            n = (y > SCROLL_ROWS) ? SCROLL_ROWS : y;
+            y = (unsigned char)(y - n);
+            gb_saverect(CT_X, (unsigned char)(CT_Y + y), CT_W, n, GB_SCRATCH);
+            gb_restorerect(CT_X, (unsigned char)(CT_Y + shift + y), CT_W, n, GB_SCRATCH);
         }
         r = 0;
         rows = delta;

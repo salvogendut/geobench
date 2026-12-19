@@ -8,6 +8,12 @@
 ; written back -
 ; one VRAM read burst + one write burst per row.
 ;
+; Speed (#538): a glyph's pixel phase, byte column and covered pixels are the
+; same on every row, so draw_glyph works them out once and patches them, with
+; the paper byte and pen XOR paper (set_text_pens), into the row loop. Each byte
+; is then  screen ^ ((screen ^ paper ^ ((pen ^ paper) AND ink)) AND covered),
+; and the command engine is waited for once per glyph, not once per row.
+;
 ; Requires lib/msx/screen.asm (vdp_setrd/vdp_setwr/vdp_wait_ce, pen_to_byte,
 ; rect_cull). Interface identical to the CPC file: font_apply_header,
 ; set_text_pens, draw_char, draw_text (+ tc_x/tc_y).
@@ -48,14 +54,36 @@ fah_cmdone
                 pop   hl
                 ret
 
-; set_text_pens: B = pen, C = paper -> cache Screen-7 palette indices.
+; set_text_pens: B = pen, C = paper (palette indices) -> patch the paper byte
+; and pen XOR paper into the glyph row loop.
 set_text_pens
-                ld    a,b
-                and   #0F
-                ld    (txt_penb),a
                 ld    a,c
+                call  s7_solid
+                ld    (br7_p0+1),a
+                ld    (br7_p1+1),a
+                ld    (br7_p2+1),a
+                ld    (br7_p3+1),a
+                ld    (br7_p4+1),a
+                ld    (br7_p5+1),a
+                ld    d,a
+                ld    a,b
+                call  s7_solid
+                xor   d
+                ld    (br7_x0+1),a
+                ld    (br7_x1+1),a
+                ld    (br7_x2+1),a
+                ld    (br7_x3+1),a
+                ld    (br7_x4+1),a
+                ld    (br7_x5+1),a
+                ret
+s7_solid                                      ; A = index -> A = index * #11
                 and   #0F
-                ld    (txt_paperb),a
+                ld    e,a
+                rlca
+                rlca
+                rlca
+                rlca
+                or    e
                 ret
 
 ; draw_text / draw_char / draw_glyph: identical control flow to the CPC file.
@@ -133,6 +161,7 @@ dg_go
                 ld    e,a
                 ld    d,0
                 ld    a,(font_h)
+                ld    (dc_rows),a
                 ld    b,a
                 ld    hl,0
 dg_mul
@@ -141,225 +170,209 @@ dg_mul
                 ld    de,(font_glyphs)
                 add   hl,de
                 ld    (dc_gp),hl
-                ld    a,(font_h)
-                ld    (dc_rows),a
                 ld    a,(tc_y)
                 ld    (dc_y),a
-dg_row
-                ld    hl,(dc_gp)
-                ld    a,(hl)
-                inc   hl
-                ld    (dc_gp),hl
-                call  blit_row
-                ld    a,(dc_y)
-                inc   a
-                ld    (dc_y),a
-                ld    a,(dc_rows)
-                dec   a
-                ld    (dc_rows),a
-                jr    nz,dg_row
-                ret
-
-; blit_row: A = glyph row byte at (dc_px, dc_y). Read the 6-byte VRAM span,
-; run the shared shift-register composite against it, write it back.
-blit_row
-                ld    (br_glyph),a
-                ld    a,(dc_px)              ; phase = pixel & 3
+                ld    hl,(dc_px)             ; phase = pixel AND 3, column = pixel / 4
+                ld    a,l
                 and   3
-                ld    (br_phase),a
-                ld    hl,(dc_px)             ; byte column = pixel / 4
+                ld    (dg_phase+1),a
+                ld    b,a
                 srl   h
                 rr    l
                 srl   h
                 rr    l
                 ld    a,l
-                ld    (br_col),a
-                call  vdp_wait_ce
-                ld    a,(br_col)             ; read the native span into br_buf
-                ld    d,a
-                ld    a,(dc_y)
-                ld    e,a
-                call  vdp_setrd
-                ld    hl,br_buf
-                ld    b,6
-                ld    c,VDP_DATA
-br_rd           ini
-                jr    nz,br_rd
-                ld    hl,br_buf
-                ld    (br_sp),hl             ; br_sp walks the scratch, not the screen
-                ld    a,(br_glyph)           ; P = glyph << 8
+                ld    (dg_col+1),a
+                ld    a,(font_covmask)       ; HL = coverage << 8 >> phase
                 ld    h,a
                 ld    l,0
-                ld    a,(font_covmask)       ; C = covmask << 8
-                ld    d,a
-                ld    e,0
-                ld    a,(br_phase)
-                or    a
-                jr    z,br_shifted
-                ld    b,a
-br_shloop
+                inc   b
+                jr    dg_cs
+dg_csl
                 srl   h
                 rr    l
+dg_cs
+                djnz  dg_csl
+                call  dg_pair
+                ld    (br7_m0+1),a
+                call  dg_pair
+                ld    (br7_m1+1),a
+                call  dg_pair
+                ld    (br7_m2+1),a
+                call  dg_pair
+                ld    (br7_m3+1),a
+                call  dg_pair
+                ld    (br7_m4+1),a
+                call  dg_pair
+                ld    (br7_m5+1),a
+                call  vdp_wait_ce            ; once per glyph: the rows start no command
+dg_row
+                ld    hl,(dc_gp)             ; DE = glyph row << 8 >> phase
+                ld    d,(hl)
+                inc   hl
+                ld    (dc_gp),hl
+                ld    e,0
+dg_phase        ld    a,0                      ; patched: the phase
+                or    a
+                jr    z,dg_shifted
+dg_shift
                 srl   d
                 rr    e
-                djnz  br_shloop
-br_shifted
-                ld    (br_P),hl
-                ld    (br_C),de
-br_byteloop
-                ld    de,(br_C)
-                ld    a,d
-                or    e
-                jr    z,br_flush             ; no coverage left -> write the span back
-                ld    hl,(br_P)
-                ld    a,h
-                rrca
-                rrca
-                rrca
-                rrca
-                and   #0F
-                ld    (br_pn),a
-                ld    a,d
-                rrca
-                rrca
-                rrca
-                rrca
-                and   #0F
-                ld    (br_cn),a
-                call  br_emit
-                ld    hl,(br_P)
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                ld    (br_P),hl
-                ld    hl,(br_C)
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                ld    (br_C),hl
-                jr    br_byteloop
-br_flush
-                ld    a,(br_col)             ; write the composited native span back
+                dec   a
+                jr    nz,dg_shift
+dg_shifted
+                push  de
+dg_col          ld    d,0                      ; patched: the byte column
+                ld    a,(dc_y)
+                ld    e,a
+                call  vdp_setrd              ; read the 6-byte native span
+                ld    hl,br_buf
+                ld    bc,#0600|VDP_DATA
+                inir
+                pop   de                       ; D = pixels 0-7, E = pixels 8-11 (top nibble)
+                ld    hl,br_buf
+                ld    b,s7_pair>>8
+                xor   a                        ; byte 0: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x0          and   0                        ; patched: pen XOR paper
+br7_p0          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m0          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                xor   a                        ; byte 1: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x1          and   0                        ; patched: pen XOR paper
+br7_p1          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m1          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                xor   a                        ; byte 2: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x2          and   0                        ; patched: pen XOR paper
+br7_p2          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m2          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                xor   a                        ; byte 3: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x3          and   0                        ; patched: pen XOR paper
+br7_p3          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m3          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                xor   a                        ; byte 4: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x4          and   0                        ; patched: pen XOR paper
+br7_p4          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m4          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                xor   a                        ; byte 5: next two pixels' ink bits
+                sla   e
+                rl    d
+                rla
+                sla   e
+                rl    d
+                rla
+                or    s7_pair & #FF
+                ld    c,a
+                ld    a,(bc)
+br7_x5          and   0                        ; patched: pen XOR paper
+br7_p5          xor   0                        ; patched: paper
+                xor   (hl)
+br7_m5          and   0                        ; patched: the covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+                ld    a,(dg_col+1)           ; write the span back
                 ld    d,a
                 ld    a,(dc_y)
                 ld    e,a
                 call  vdp_setwr
                 ld    hl,br_buf
-                ld    b,6
-                ld    c,VDP_DATA
-br_wr           outi
-                jr    nz,br_wr
+                ld    bc,#0600|VDP_DATA
+                otir
+                ld    hl,dc_y
+                inc   (hl)
+                ld    hl,dc_rows
+                dec   (hl)
+                jp    nz,dg_row
                 ret
 
-; br_emit: merge four glyph pixels into two Screen-7 bytes at (br_sp).
-; Pixels outside br_cn coverage retain their full 4-bit palette indices.
-br_emit
-                ld    hl,(br_sp)
-                ; first pair: glyph bits 3/2, coverage bits 3/2
-                ld    a,(br_pn)
-                bit   3,a
-                jr    z,bre_p0paper
-                ld    a,(txt_penb)
-                jr    bre_p0
-bre_p0paper     ld    a,(txt_paperb)
-bre_p0          and   #0F
-                rlca
-                rlca
-                rlca
-                rlca
-                ld    c,a
-                ld    a,(br_pn)
-                bit   2,a
-                jr    z,bre_p1paper
-                ld    a,(txt_penb)
-                jr    bre_p1
-bre_p1paper     ld    a,(txt_paperb)
-bre_p1          and   #0F
-                or    c
-                ld    c,a
-                ld    a,(br_cn)
-                ld    b,0
-                bit   3,a
-                jr    z,bre_m1
-                ld    b,#F0
-bre_m1          bit   2,a
-                jr    z,bre_apply1
-                ld    a,b
-                or    #0F
-                ld    b,a
-bre_apply1      ld    a,b
-                cpl
-                and   (hl)
-                ld    d,a
-                ld    a,c
-                and   b
-                or    d
-                ld    (hl),a
-                inc   hl
-                ; second pair: glyph bits 1/0, coverage bits 1/0
-                ld    a,(br_pn)
-                bit   1,a
-                jr    z,bre_p2paper
-                ld    a,(txt_penb)
-                jr    bre_p2
-bre_p2paper     ld    a,(txt_paperb)
-bre_p2          and   #0F
-                rlca
-                rlca
-                rlca
-                rlca
-                ld    c,a
-                ld    a,(br_pn)
-                bit   0,a
-                jr    z,bre_p3paper
-                ld    a,(txt_penb)
-                jr    bre_p3
-bre_p3paper     ld    a,(txt_paperb)
-bre_p3          and   #0F
-                or    c
-                ld    c,a
-                ld    a,(br_cn)
-                ld    b,0
-                bit   1,a
-                jr    z,bre_m3
-                ld    b,#F0
-bre_m3          bit   0,a
-                jr    z,bre_apply2
-                ld    a,b
-                or    #0F
-                ld    b,a
-bre_apply2      ld    a,b
-                cpl
-                and   (hl)
-                ld    d,a
-                ld    a,c
-                and   b
-                or    d
-                ld    (hl),a
-                inc   hl
-                ld    (br_sp),hl
+; dg_pair: shift two coverage bits out of the top of HL -> A = those two
+; pixels as a Screen 7 byte mask. Clobbers DE.
+dg_pair
+                xor   a
+                add   hl,hl
+                rla
+                add   hl,hl
+                rla
+                or    s7_pair & #FF
+                ld    e,a
+                ld    d,s7_pair>>8
+                ld    a,(de)
                 ret
+                align 4
+s7_pair                                       ; two pixels (bit1 = left) -> byte mask
+                db    #00,#0F,#F0,#FF
 
 ; --- State (same shared low-RAM homes as the CPC renderer) -------------------
 tc_x            db    0
 tc_y            db    0
-txt_penb        db    0
-txt_paperb      db    0
 dc_px           equ   #14C2
 dc_gp           equ   #14C4
 dc_rows         equ   #14C6
 dc_y            equ   #14C7
-br_glyph        equ   #14C8
-br_phase        equ   #14C9
-br_P            equ   #14BC
-br_C            equ   #14BE
-br_sp           equ   #14C0
-br_pn           equ   #14CA
-br_cn           equ   #14CB
-br_acc          equ   #14CC        ; retained scratch address for map stability
-br_col          db    0            ; byte column of the span (resident scratch)
 br_buf          ds    6            ; the six-byte Screen-7 span being composited
 
 font_glyphs     dw    0

@@ -2766,7 +2766,11 @@ ds_moved        ld    a,(POLL_MX)                ; record the new last position
                 ld    (sb_w),a                     ; the idle IDE sector buffer; set once
                 ld    a,GHOST_H
                 ld    (sb_h),a
+                ifdef PLATFORM_MSX
+                ld    hl,0                         ; MSX: VRAM scratch (GB_SCRATCH, #538)
+                else
                 ld    hl,fs_secbuf
+                endif
                 ld    (sb_buf),hl
                 jr    ds_gpaint
 ds_gtrack       call  restore_block               ; erase the box at its old place
@@ -3256,6 +3260,13 @@ rect_args                                      ; B=x C=y D=w E=h HL=buf -> sb_*
                 ld    (sb_w),a
                 ld    a,e
                 ld    (sb_h),a
+                ifndef PLATFORM_MSX
+                ld    a,h                          ; buf 0 = GB_SCRATCH, a save-under the
+                or    l                            ; caller only restores: gb_copybuf here,
+                jr    nz,ra_buf                    ; VRAM on the MSX (lib/msx/screen.asm, #538)
+                ld    hl,COPYBUF
+ra_buf
+                endif
                 ld    (sb_buf),hl
                 ret
 

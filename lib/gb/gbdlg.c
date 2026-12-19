@@ -52,7 +52,7 @@ static void pop_row(unsigned char x, unsigned char y,
  * GB_COPYMAX also lets the taller file picker restore cleanly instead of falling
  * back to an erase/repaint path. */
 #define POP_BUFSZ GB_COPYMAX
-#define pop_under ((unsigned char *)gb_copybuf)
+#define pop_under GB_SCRATCH                 /* gb_copybuf on CPC/PCW, VRAM on the MSX (#538) */
 
 /* gb_popup: THE GEOBENCH dropdown menu - one implementation every menu uses (the
  * desktop's System menu and every app's title menus), so they all look and behave

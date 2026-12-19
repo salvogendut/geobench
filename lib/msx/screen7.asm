@@ -391,6 +391,10 @@ fp_out          outi
 ; Screen 7 is expanded in VRAM, so save compresses two native bytes and restore
 ; expands one packed byte. Pens 0-3 round-trip exactly.
 save_block
+                ld    hl,(sb_buf)            ; GB_SCRATCH (0): keep it in VRAM (screen.asm)
+                ld    a,h
+                or    l
+                jp    z,sb_vsave
                 call  vdp_wait_ce
                 ld    a,(sb_h)
                 ld    (sb_rows),a
@@ -433,6 +437,10 @@ sv_rlut         ld    a,(s7_to_packed_right)
                 ret
 
 restore_block
+                ld    hl,(sb_buf)
+                ld    a,h
+                or    l
+                jp    z,sb_vrestore
                 call  vdp_wait_ce
                 ld    a,(sb_h)
                 ld    (sb_rows),a

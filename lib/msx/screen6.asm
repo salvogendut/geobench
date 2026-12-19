@@ -353,6 +353,10 @@ fp_out          outi
 ; Same caller-RAM buffer contract as the CPC (w*h bytes, byte geometry is
 ; identical at 4px/byte). No ROM juggling: VRAM reads go through the port.
 save_block
+                ld    hl,(sb_buf)            ; GB_SCRATCH (0): keep it in VRAM (screen.asm)
+                ld    a,h
+                or    l
+                jp    z,sb_vsave
                 call  vdp_wait_ce
                 ld    a,(sb_h)
                 ld    (sb_rows),a
@@ -383,6 +387,10 @@ sv_row          ini
                 ret
 
 restore_block
+                ld    hl,(sb_buf)
+                ld    a,h
+                or    l
+                jp    z,sb_vrestore
                 call  vdp_wait_ce
                 ld    a,(sb_h)
                 ld    (sb_rows),a
