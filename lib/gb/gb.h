@@ -69,6 +69,12 @@ void gb_restorerect(unsigned char x, unsigned char y,
  * inverse of gb_restorerect). Bracket with gb_curhide/gb_curshow. (#191 menu save-under) */
 void gb_saverect(unsigned char x, unsigned char y,
                  unsigned char wbytes, unsigned char h, void *buf);
+/* GB_SCRATCH as the buf of gb_saverect/gb_restorerect: a save-under the caller only
+ * puts back, never reads. The kernel picks the storage: gb_copybuf on CPC/PCW (so
+ * wbytes*h must fit GB_COPYMAX), VRAM page 1 on the MSX, copied by the VDP. The
+ * restore may land somewhere other than the save. One scratch, shared with
+ * gb_copybuf users: don't hold it across other copies. (#538) */
+#define GB_SCRATCH ((void *)0)
 void gb_fill(unsigned char col, unsigned char line,      /* filled rectangle     */
              unsigned char w, unsigned char h, unsigned char pen);
 /* gb_backdrop: fill a rectangle with the desktop backdrop (#128) - the BACKDROP= tile

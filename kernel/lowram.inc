@@ -163,7 +163,8 @@ MW_MANAGED      equ   2            ; WM_FR_FLAGS bit: this window is kernel-mana
 WM_TASK_RUNNABLE equ  8            ; WM_FR_FLAGS bit 3: bank has a valid task snapshot
                 endif
 GHOST_W         equ   8            ; drag ghost outline box: 8 byte-cols x 16 lines
-GHOST_H         equ   16           ; (an icon footprint); save-under in fs_secbuf
+GHOST_H         equ   16           ; (an icon footprint); save-under in fs_secbuf (MSX: VRAM)
+COPYBUF         equ   #2200        ; gb_copybuf (lib/gb/gb.h): GB_SCRATCH's home on CPC/PCW
 CUR_LOW         equ   #1500        ; low-RAM cursor sprite buffer (#65): DEFAULT.SPR is
                                    ; loaded here at boot so the bitmaps aren't resident
                                    ; (256B used; 512 reserved to #16FF for the sector copy)
