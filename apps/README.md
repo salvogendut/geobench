@@ -61,9 +61,9 @@ System → "Activate screensaver" runs it on demand. Each is a full-screen windo
 
 The Main CPC boot floppy carries `SQUARES.SAV`; the CPC floppy set carries the
 remaining savers across `COMPANION.DSK` and `EXTRAS.DSK` (`XROACH.SAV`,
-`CATCLK.SAV`, `HELIX.SAV`, `FOREST.SAV`, and `MOUNTAIN.SAV` with its module are
-on Extras to preserve Companion allocation blocks). The Albireo/M4 card and
-MSX2 distributions carry all 16
+`CATCLK.SAV`, `HELIX.SAV`, `HENON.SAV`, `FOREST.SAV`, and `MOUNTAIN.SAV` with
+its module are on Extras to preserve Companion allocation blocks). The
+Albireo/M4 card and MSX2 distributions carry all 17
 savers together.
 
 | Saver | Disk file | Effect |
@@ -78,6 +78,7 @@ savers together.
 | pyro     | `PYRO.SAV`     | fixed-point fireworks — rockets rise and burst into shrapnel showers — ported from xscreensaver |
 | forest   | `FOREST.SAV`   | fractal trees with solid branches and red blossoms; each MSX Screen 7 stand randomly uses one blossom colour, one colour per tree, or mixed blossom colours — ported from xscreensaver |
 | helix    | `HELIX.SAV`    | woven harmonograph curves (sin-table) — ported from xscreensaver |
+| henon    | `HENON.SAV`    | orbits of the area-preserving Hénon map (Q12 fixed point), one colour per orbit — new trio of inks per figure on CPC and MSX Screen 6, rainbow on MSX Screen 7 and Agon, white and half-tones on PCW |
 | catclock | `CATCLK.SAV`   | Kit-Cat Klock — embedded body bitmap (from `assets/catclockbody.png` via `tools/png2catclock.py`) with sliding pupils + real hour/minute hands from `gb_time()` |
 | munch    | `MUNCH.SAV`    | "munching squares" XOR moiré sweeping a power-of-two square — ported from xscreensaver |
 | rorschach | `RORSCH.SAV`  | 4-fold-symmetric random-walk ink-blots — ported from xscreensaver |

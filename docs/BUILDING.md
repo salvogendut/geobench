@@ -82,7 +82,7 @@ can test or deploy without rebuilding first):
   same-stem Configure companions (`XMATRIX.MOD`, `STARFLD.MOD`) on this disk;
   the shared `GBWEB.MOD` module remains on Main.
 - **`QA/CPC/Floppies/EXTRAS.DSK`** — the complete `.PIC` gallery plus
-  `DISKUTIL.APP`, `XROACH.SAV`, `CATCLK.SAV`, `HELIX.SAV`, `FOREST.SAV`,
+  `DISKUTIL.APP`, `XROACH.SAV`, `CATCLK.SAV`, `HELIX.SAV`, `HENON.SAV`, `FOREST.SAV`,
   `MOUNTAIN.SAV`, `MOUNTAIN.MOD`, and `WELCOME.TXT` on an extended 80-track,
   single-sided AMSDOS DATA disk. Its files
   retain AMSDOS headers and multi-extent
@@ -607,7 +607,7 @@ palette numbers. `NETWORK` is `PERRYNET` or `ESPAT`. Earlier builds kept
 these settings in a binary `/GBENCH/AGON.CFG`. GEOBENCH no longer reads it:
 choose your settings again and Save, then delete the old file.
 
-The general Settings page selects all 16 Agon screensaver executables or the
+The general Settings page selects all 17 Agon screensaver executables or the
 built-in Blank. You can also double-click a shipped `.SAV` in Files.
 **Options** appears for Mountain (peaks, speed, hold),
 Starfield (stars, speed), and XMatrix (glyphs, speed, colour). **Preview**

@@ -29,9 +29,12 @@ static const char *const colours[]={"Black","Red","Green","Yellow","Blue","Magen
     "Silver","Grey","Bright red","Lime","Gold","Bright blue","Pink","Aqua","White"};
 static const char *const roles[]={"Window","Face","Ink","Accent"};
 static const char *const savers[]={"Squares","Blank","Ant","Cat Clock","Deco","Forest","Fractalic",
-    "Helix","Lightning","Mountain","Munch","Pyro","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
+    "Helix","Henon","Lightning","Mountain","Munch","Pyro","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
 static const char *const savfiles[]={"SQUARES","BLANK","ANT","CATCLK","DECO","FOREST","FRACTALI",
-    "HELIX","LIGHTN","MOUNTAIN","MUNCH","PYRO","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+    "HELIX","HENON","LIGHTN","MOUNTAIN","MUNCH","PYRO","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+/* The savers with an Options page, by their place in the lists above.
+ * Adding a saver before one of them moves it: update these too. */
+enum { SAV_MOUNTAIN=10, SAV_STARFIELD=14, SAV_XMATRIX=16 };
 static const char *const icons[]={"DEFAULT","REFINED"}, *const cursors[]={"Agon","Pointer","Thin"};
 static const char *const fonts[]={"DEFAULT","CLASSIC"};
 static const char *const delays[]={"Off","15 seconds","1 minute","2 minutes","5 minutes"};
@@ -321,7 +324,7 @@ static const char *num(u8 v) {
 static void setting_row(u8 i,const char *label,const char *value) {
     gb_textbw(X+2,Y+21+i*18,label); button(X+23,Y+18+i*18,24,value);
 }
-static u8 options(void) { return A.basic.saver==9 || A.basic.saver==13 || A.basic.saver==15; }
+static u8 options(void) { return A.basic.saver==SAV_MOUNTAIN || A.basic.saver==SAV_STARFIELD || A.basic.saver==SAV_XMATRIX; }
 static void settings(void) {
     u8 i;
     if(A.motif!=B.motif || A.gadgets!=B.gadgets) {
@@ -345,9 +348,9 @@ static void settings(void) {
             p[5]=x;p[6]=x>>8;p[7]=y;p[8]=y>>8;
             x+=7;y+=7;p[11]=x;p[12]=x>>8;p[13]=y;p[14]=y>>8;send(p,sizeof p);
         }
-    } else if(A.basic.saver==9) {
+    } else if(A.basic.saver==SAV_MOUNTAIN) {
         setting_row(0,"Peaks",num(A.peaks)); setting_row(1,"Speed",num(A.speed)); setting_row(2,"Hold",num(A.hold));
-    } else if(A.basic.saver==13) {
+    } else if(A.basic.saver==SAV_STARFIELD) {
         setting_row(0,"Stars",num(A.stars)); setting_row(1,"Speed",num(A.velocity));
     } else {
         setting_row(0,"Glyphs",A.kana?"Kana":"Binary"); setting_row(1,"Speed",num(A.rain)); setting_row(2,"Colour",num(A.colour));
@@ -415,9 +418,9 @@ static u8 click(void) {
             else if(i>=2) A.basic.flags^=1<<(i-2);
         } else if(FX.tab<3) { i+=(FX.tab-1)*4; cycle(&(&A.motif)[i],0,counts[i]-1,1,back); }
         else if(FX.tab==4) cycle(&A.pens[i],0,15,1,back);
-        else if(A.basic.saver==9) {
+        else if(A.basic.saver==SAV_MOUNTAIN) {
             if(!i) cycle(&A.peaks,4,30,1,back); if(i==1) cycle(&A.speed,1,3,1,back); if(i==2) cycle(&A.hold,30,240,30,back);
-        } else if(A.basic.saver==13) {
+        } else if(A.basic.saver==SAV_STARFIELD) {
             if(!i) cycle(&A.stars,16,96,8,back); if(i==1) cycle(&A.velocity,1,8,1,back);
         } else {
             if(!i) A.kana^=1; if(i==1) cycle(&A.rain,1,3,1,back); if(i==2) cycle(&A.colour,1,15,1,back);

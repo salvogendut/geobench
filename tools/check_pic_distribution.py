@@ -170,7 +170,7 @@ def main() -> None:
     cpc_extras = cpc_disk(ROOT / "QA/CPC/Floppies/EXTRAS.DSK")
     pcw_extras = pcw_disk(ROOT / "QA/PCW/Floppies/EXTRAS.DSK")
     cpc_required = {
-        "DISKUTIL.APP", "XROACH.SAV", "CATCLK.SAV", "HELIX.SAV", "FOREST.SAV",
+        "DISKUTIL.APP", "XROACH.SAV", "CATCLK.SAV", "HELIX.SAV", "HENON.SAV", "FOREST.SAV",
         "MOUNTAIN.SAV", "MOUNTAIN.MOD", "WELCOME.TXT"
     }
     missing = cpc_required - set(cpc_extras)
@@ -183,7 +183,7 @@ def main() -> None:
     pcw_required = {
         "PAINT.APP", "PAINT.IST", "BASIC.APP", "BASRUN.APP", "BASRUN2.BIN",
         "ANT.SAV", "DECO.SAV", "XMATRIX.SAV", "XMATRIX.MOD",
-        "MOUNTAIN.SAV", "MOUNTAIN.MOD",
+        "MOUNTAIN.SAV", "MOUNTAIN.MOD", "HENON.SAV",
         "ART.BAS", "CHASE.BAS", "GUESS.BAS", "HELLO.BAS", "PRIMES.BAS",
     }
     missing = pcw_required - set(pcw_extras)
