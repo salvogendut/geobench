@@ -17,6 +17,13 @@
 ; leftmost). Text starts at a byte column (tc_x); glyphs then advance by font_w
 ; pixels, so successive glyphs land at sub-byte positions.
 ;
+; Speed (#538): a glyph's pixel phase, and so which pixels of its (up to three)
+; screen bytes it covers, is the same on every row. draw_glyph works those out
+; once and patches them, with the paper byte, into the row loop as immediates;
+; each row then shifts the glyph byte into place and writes every byte with
+;   screen ^ ((screen ^ paper ^ ((pen ^ paper) AND ink)) AND covered)
+; and steps to the next line with row_next. This code is RAM-resident only.
+;
 ; Requires lib/screen.asm (scr_addr). Assembled in; no org.
 ;
 ; Interface:
@@ -62,14 +69,19 @@ fah_cmdone
                 pop   hl
                 ret
 
-; set_text_pens: B = pen, C = paper -> cache the solid Mode 1 bytes.
+; set_text_pens: B = pen, C = paper -> patch the paper byte into the glyph row
+; loop and keep pen XOR paper for it.
 set_text_pens
-                ld    a,b
-                call  pen_to_byte
-                ld    (txt_penb),a
                 ld    a,c
                 call  pen_to_byte
-                ld    (txt_paperb),a
+                ld    (br_pp0+1),a
+                ld    (br_pp1+1),a
+                ld    (br_pp2+1),a
+                ld    d,a
+                ld    a,b
+                call  pen_to_byte            ; (keeps B, C, D)
+                xor   d
+                ld    (txt_xorb),a
                 ret
 
 ; pen_to_byte: A = pen (0..3) -> A = Mode 1 byte of 4 pixels all that pen.
@@ -168,6 +180,7 @@ dg_go
                 ld    e,a
                 ld    d,0
                 ld    a,(font_h)
+                ld    (scr_rows),a           ; rows for row_next
                 ld    b,a
                 ld    hl,0
 dg_mul
@@ -175,175 +188,141 @@ dg_mul
                 djnz  dg_mul
                 ld    de,(font_glyphs)
                 add   hl,de
-                ld    (dc_gp),hl
-                ld    a,(font_h)
-                ld    (dc_rows),a
+                ld    (dc_gp),hl             ; first glyph row
+                ld    a,(dc_px)              ; phase = pixel AND 3, the same on every row
+                and   3
+                ld    (dg_phase+1),a
+                ld    b,a
+                ld    a,(font_covmask)       ; HL = coverage << 8 >> phase
+                ld    h,a
+                ld    l,0
+                inc   b
+                jr    dg_cs
+dg_csl
+                srl   h
+                rr    l
+dg_cs
+                djnz  dg_csl
+                ld    a,l                      ; byte 2 covers pixels 7..4 of that
+                and   #F0
+                call  dg_exp
+                ld    (br_m2+1),a
+                cp    1                        ; none covered: jump over byte 2
+                sbc   a,a
+                and   br_rowdone-br_j2-2
+                ld    (br_j2+1),a
+                ld    a,h                      ; byte 1: pixels 11..8
+                and   #0F
+                call  dg_exp
+                ld    (br_m1+1),a
+                cp    1                        ; none covered: jump over bytes 1 and 2
+                sbc   a,a
+                and   br_rowdone-br_j1-2
+                ld    (br_j1+1),a
+                ld    a,h                      ; byte 0: pixels 15..12
+                and   #F0
+                call  dg_exp
+                ld    (br_m0+1),a
+                ld    hl,(dc_px)             ; first screen row: (dc_px / 4, tc_y)
+                srl   h
+                rr    l
+                srl   h
+                rr    l
+                ld    d,l
                 ld    a,(tc_y)
-                ld    (dc_y),a
+                ld    e,a
+                call  scr_addr
+                ld    a,(txt_xorb)
+                ld    b,a                      ; B = pen XOR paper for the whole glyph
 dg_row
-                ld    hl,(dc_gp)             ; A = next glyph row byte
-                ld    a,(hl)
+                push  hl                       ; row start
+                ld    hl,(dc_gp)
+                ld    d,(hl)                   ; DE = glyph row << 8 >> phase
                 inc   hl
                 ld    (dc_gp),hl
-                call  blit_row
-                ld    a,(dc_y)
-                inc   a
-                ld    (dc_y),a
-                ld    a,(dc_rows)
+                ld    e,0
+dg_phase        ld    a,0                      ; patched: the phase
+                or    a
+                jr    z,dg_shifted
+dg_shift
+                srl   d
+                rr    e
                 dec   a
-                ld    (dc_rows),a
+                jr    nz,dg_shift
+dg_shifted
+                pop   hl
+                push  hl
+                ld    a,d                      ; byte 0: ink pixels in both planes
+                and   #F0
+                ld    c,a
+                rrca
+                rrca
+                rrca
+                rrca
+                or    c
+                and   b
+br_pp0          xor   0                        ; patched: paper
+                xor   (hl)
+br_m0           and   0                        ; patched: covered pixels
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+br_j1           jr    $+2                      ; patched past bytes this glyph does not touch
+                ld    a,d                      ; byte 1
+                and   #0F
+                ld    c,a
+                rrca
+                rrca
+                rrca
+                rrca
+                or    c
+                and   b
+br_pp1          xor   0
+                xor   (hl)
+br_m1           and   0
+                xor   (hl)
+                ld    (hl),a
+                inc   hl
+br_j2           jr    $+2
+                ld    a,e                      ; byte 2
+                and   #F0
+                ld    c,a
+                rrca
+                rrca
+                rrca
+                rrca
+                or    c
+                and   b
+br_pp2          xor   0
+                xor   (hl)
+br_m2           and   0
+                xor   (hl)
+                ld    (hl),a
+br_rowdone
+                pop   hl
+                call  row_next
                 jr    nz,dg_row
                 ret
 
-; blit_row: A = glyph row byte (top font_w bits = pixels), at (dc_px, dc_y).
-; Shift the glyph + coverage into 16-bit registers at the pixel phase, then
-; read-modify-write each Mode 1 byte the glyph touches.
-blit_row
-                ld    (br_glyph),a
-                ld    a,(dc_px)              ; phase = pixel & 3
-                and   3
-                ld    (br_phase),a
-                ld    hl,(dc_px)             ; byte column = pixel / 4
-                srl   h
-                rr    l
-                srl   h
-                rr    l
-                ld    a,l                     ; D = byte column, E = row -> scr_addr
-                ld    d,a
-                ld    a,(dc_y)
-                ld    e,a
-                call  scr_addr
-                ld    (br_sp),hl
-                ld    a,(br_glyph)           ; P = glyph << 8
-                ld    h,a
-                ld    l,0
-                ld    a,(font_covmask)       ; C = covmask << 8
-                ld    d,a
-                ld    e,0
-                ld    a,(br_phase)           ; shift both right by phase
-                or    a
-                jr    z,br_shifted
-                ld    b,a
-br_shloop
-                srl   h
-                rr    l
-                srl   d
-                rr    e
-                djnz  br_shloop
-br_shifted
-                ld    (br_P),hl
-                ld    (br_C),de
-br_byteloop
-                ld    de,(br_C)             ; no coverage left -> done
-                ld    a,d
-                or    e
-                ret   z
-                ld    hl,(br_P)             ; pn = top nibble of P (bits 15..12)
-                ld    a,h
-                rrca
-                rrca
-                rrca
-                rrca
-                and   #0F
-                ld    (br_pn),a
-                ld    a,d                     ; cn = top nibble of C
-                rrca
-                rrca
-                rrca
-                rrca
-                and   #0F
-                ld    (br_cn),a
-                call  br_emit
-                ld    hl,(br_sp)             ; advance to next Mode 1 byte
-                inc   hl
-                ld    (br_sp),hl
-                ld    hl,(br_P)             ; P <<= 4
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                ld    (br_P),hl
-                ld    hl,(br_C)             ; C <<= 4
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                add   hl,hl
-                ld    (br_C),hl
-                jr    br_byteloop
-
-; br_emit: from br_pn (glyph pixels) and br_cn (coverage), build one Mode 1
-; byte and merge it into the screen byte at (br_sp). Covered+ink -> pen,
-; covered+blank -> paper, uncovered -> keep screen.
-br_emit
-                ld    a,(br_pn)             ; pen pixels = pn & cn
-                ld    b,a
-                ld    a,(br_cn)
-                and   b
-                call  br_exp
-                ld    b,a
-                ld    a,(txt_penb)
-                and   b
-                ld    (br_acc),a
-                ld    a,(br_pn)             ; paper pixels = (~pn) & cn
-                cpl
-                and   #0F
-                ld    b,a
-                ld    a,(br_cn)
-                and   b
-                call  br_exp
-                ld    b,a
-                ld    a,(txt_paperb)
-                and   b
+; dg_exp: A = pixels in one nibble -> A = those pixels in both Mode 1 bit planes.
+dg_exp
                 ld    c,a
-                ld    a,(br_acc)
-                or    c
-                ld    (br_acc),a
-                ld    a,(br_cn)             ; keep pixels = ~cn
-                cpl
-                and   #0F
-                call  br_exp
-                ld    b,a
-                ld    hl,(br_sp)
-                ld    a,(hl)
-                and   b
-                ld    c,a
-                ld    a,(br_acc)
-                or    c
-                ld    (hl),a
-                ret
-
-; br_exp: A (low nibble) -> A = (n<<4)|n, the Mode 1 pixel-select mask where
-; each set bit selects that pixel in both bit planes.
-br_exp
-                and   #0F
-                ld    c,a
-                add   a,a
-                add   a,a
-                add   a,a
-                add   a,a
+                rrca
+                rrca
+                rrca
+                rrca
                 or    c
                 ret
 
 ; --- State ---------------------------------------------------------------
 tc_x            db    0            ; text byte column (start of text)
 tc_y            db    0            ; text top line
-txt_penb        db    0
-txt_paperb      db    0
+txt_xorb        db    0            ; pen byte XOR paper byte (the paper is patched in)
 ; #196: the per-draw / per-glyph renderer scratch below is relocated to the low-RAM
 ; pool (#14BC..#14CC) - all set-before-use within one text draw, label-accessed only,
 ; so they cost 0 resident image bytes (freeing room for the bootsplash; gbkern.asm:153).
 dc_px           equ   #14C2        ; pixel-X cursor while drawing
 dc_gp           equ   #14C4        ; current glyph row pointer
-dc_rows         equ   #14C6
-dc_y            equ   #14C7
-br_glyph        equ   #14C8
-br_phase        equ   #14C9
-br_P            equ   #14BC        ; glyph pixels, 16-bit shift register
-br_C            equ   #14BE        ; coverage mask, 16-bit shift register
-br_sp           equ   #14C0        ; screen pointer for the current byte
-br_pn           equ   #14CA
-br_cn           equ   #14CB
-br_acc          equ   #14CC
 
 ; --- Font geometry (cached from the loaded font header) ------------------
 font_glyphs     dw    0            ; glyph data base (font buffer + 16)

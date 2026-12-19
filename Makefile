@@ -686,9 +686,14 @@ test-pcw-net-cfg:
 PICOTRON_DIR ?= ../picotron232w
 CPC1984_DIR ?= ../1984
 PN_FW = $(PICOTRON_DIR)/firmware/pico-w
-.PHONY: test-cpc-perrynet test-cpc-albireo test-cpc-net-owner
+.PHONY: test-cpc-perrynet test-cpc-albireo test-cpc-net-owner test-cpc-blit
 test-cpc-albireo:
 	CC="$(CC)" RASM="$(RASM)" CPC1984_DIR="$(CPC1984_DIR)" bash tools/test_cpc_albireo.sh
+
+# CPC screen routines (blit/fill/save/text/pointer) byte-checked on 1984's Z80, with
+# timings; BASE=<git ref> times that revision too. Needs the make cpc products.
+test-cpc-blit:
+	CC="$(CC)" RASM="$(RASM)" CPC1984_DIR="$(CPC1984_DIR)" bash tools/test_cpc_blit.sh
 
 test-cpc-net-owner:
 	mkdir -p build/net-owner
