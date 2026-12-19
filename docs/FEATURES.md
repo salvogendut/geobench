@@ -221,7 +221,8 @@ backdrop, dragging icons, opening apps and menus:
   (Sierpinski + Koch), **STARFLD** (3D star-field), **XROACH** (scattering
   cockroaches), **MUNCH** (munching squares), **RORSCH** (symmetric ink-blots),
   **TRUCHET** (tile maze), **ANT** (Langton's ant), **LIGHTN** (forked lightning),
-  **PYRO** (fireworks), **FOREST** (fractal trees), **HELIX** (harmonograph), and
+  **PYRO** (fireworks), **FOREST** (fractal trees), **HELIX** (harmonograph),
+  **HENON** (multicolour orbits of the area-preserving Hénon map), and
   **CATCLK** (a Kit-Cat Klock with sliding pupils + real hour/minute hands). The
   Settings **Module** picker lists every `.SAV` in the system folder (scrolling
   when there are more than fit), so new ones appear automatically. **Configure**

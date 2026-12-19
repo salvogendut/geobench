@@ -97,7 +97,7 @@ passive receive support, which the original 2016 AT firmware lacks.
 - **Floppy** — write **`QA/CPC/Floppies/GEOBENCH.DSK`** (the main disk) and
   **`QA/CPC/Floppies/COMPANION.DSK`** (the larger apps and extra savers) to the
   working disk set. **`QA/CPC/Floppies/EXTRAS.DSK`** holds the complete picture
-  gallery, Disk Utility, and the XRoach, Cat Clock, Helix, Forest, and Mountain
+  gallery, Disk Utility, and the XRoach, Cat Clock, Helix, Henon, Forest, and Mountain
   savers (plus Mountain's configuration module). It is an extended 80-track
   data image for a Gotek/emulator or compatible drive because the gallery does
   not fit a 180K CF2. Boot with `RUN"GB` (or `RUN"GBKERN`).

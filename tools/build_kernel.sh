@@ -246,6 +246,10 @@ tools/build_capp.sh apps/forest build/FOREST.RAW  # FOREST (xscreensaver port): 
                                    # with red blossoms, direct #C000 lines. CARD/EXTRAS -> FOREST.SAV
 tools/build_capp.sh apps/helix build/HELIX.RAW    # HELIX (xscreensaver port): woven harmonograph curves
                                    # (sin-table), direct #C000 lines. CARD-ONLY -> HELIX.SAV
+GBWIN=0 tools/build_capp.sh apps/henon build/HENON.RAW # HENON: multicolour orbits of the area-preserving
+                                   # Henon map, direct #C000 points. A fullscreen saver needs no
+                                   # drag/resize helpers (GBWIN=0): 3 blocks, so it fits on
+                                   # EXTRAS.DSK. CARD/EXTRAS -> HENON.SAV
 DATA_LOC=0x6700 tools/build_capp.sh apps/catclock build/CATCLK.RAW # CATCLOCK (inspired by X11 catclock):
                                    # Kit-Cat clock - embedded body bitmap (catimg.h, from png2catclock.py) +
                                    # moving pupils + real hour/minute hands (gb_time). CARD/EXTRAS -> CATCLK.SAV
@@ -306,6 +310,7 @@ EXTRAS_ADDS=(
     --add build/XROACH.RAW=XROACH.SAV
     --add build/CATCLK.RAW=CATCLK.SAV
     --add build/HELIX.RAW=HELIX.SAV
+    --add build/HENON.RAW=HENON.SAV
     --add build/FOREST.RAW=FOREST.SAV
     --add build/MOUNTAIN.RAW=MOUNTAIN.SAV
     --add build/MOUNTAINCFG.RAW=MOUNTAIN.MOD
@@ -326,7 +331,7 @@ while IFS= read -r pic; do
     EXTRAS_ADDS+=(--add "$pic")
 done < <(python3 tools/picture_catalog.py portable)
 python3 tools/mkcpcmedia.py "$FLOPPY_QA/EXTRAS.DSK" "${EXTRAS_ADDS[@]}"
-echo "  + $FLOPPY_QA/EXTRAS.DSK (picture gallery + secondary title/gadget themes + Disk Utility + XROACH/CATCLK/HELIX/FOREST/MOUNTAIN savers + WELCOME.TXT; extended 80-track AMSDOS data disk)"
+echo "  + $FLOPPY_QA/EXTRAS.DSK (picture gallery + secondary title/gadget themes + Disk Utility + XROACH/CATCLK/HELIX/HENON/FOREST/MOUNTAIN savers + WELCOME.TXT; extended 80-track AMSDOS data disk)"
 echo "Building GB-BASIC CPC payload from $GB_BASIC_DIR"
 mkdir -p "$GB_BASIC_DIR/build" "$GB_BASIC_DIR/build/basic"
 make -C "$GB_BASIC_DIR" raws GEOBENCH="$GEOBENCH_ROOT"

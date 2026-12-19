@@ -91,6 +91,7 @@ cp build/LIGHTN.RAW   "$SYS/LIGHTN.SAV"     # fractal-lightning screensaver (xsc
 cp build/PYRO.RAW     "$SYS/PYRO.SAV"       # fireworks screensaver (xscreensaver port) - CARD ONLY
 cp build/FOREST.RAW   "$SYS/FOREST.SAV"     # fractal-trees screensaver (xscreensaver port) - CARD ONLY
 cp build/HELIX.RAW    "$SYS/HELIX.SAV"      # harmonograph screensaver (xscreensaver port) - CARD ONLY
+cp build/HENON.RAW    "$SYS/HENON.SAV"      # Henon-map screensaver - card and EXTRAS.DSK
 cp build/CATCLK.RAW   "$SYS/CATCLK.SAV"     # Kit-Cat clock screensaver (inspired by X11 catclock) - CARD ONLY
 cp build/GBCFG.RAW "$SYS/GBCFG.MOD"          # #234: kernel modules use .MOD (.BIN = native runnable)
 cp build/GBFAT.RAW "$SYS/GBFAT.MOD"

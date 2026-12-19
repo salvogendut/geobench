@@ -128,6 +128,7 @@ APPDEFS="-DGB_PCW" tools/build_capp.sh apps/xmatrix build/pcw/XMATRIX.RAW
 APPDEFS="-DGB_PCW" tools/build_savercfg.sh apps/xmatrix build/pcw/XMATRIXCFG.RAW
 APPDEFS="-DGB_PCW" tools/build_capp.sh apps/mountain build/pcw/MOUNTAIN.RAW
 APPDEFS="-DGB_PCW" tools/build_savercfg.sh apps/mountain build/pcw/MOUNTAINCFG.RAW
+APPDEFS="-DGB_PCW" GBWIN=0 tools/build_capp.sh apps/henon build/pcw/HENON.RAW
 
 # --- shared paged C modules (platform-neutral, low-RAM marshalled) -----------
 tools/build_cfgmod.sh                            # -> build/GBCFG.RAW
@@ -246,6 +247,7 @@ EXTRAS_ADDS=(
     --add "build/pcw/XMATRIXCFG.RAW=XMATRIX.MOD"
     --add "build/pcw/MOUNTAIN.RAW=MOUNTAIN.SAV"
     --add "build/pcw/MOUNTAINCFG.RAW=MOUNTAIN.MOD"
+    --add "build/pcw/HENON.RAW=HENON.SAV"
 )
 for tbr in build/titlebars/*.TBR; do
     name=$(basename "$tbr")
