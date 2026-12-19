@@ -380,7 +380,9 @@ through a copy and a delete, and checks the card with fsck.fat.
 
 Drop an app, screensaver, text or `.CFG` file, picture, icon set, cursor or
 `.HTM` page on empty desktop space to create a shortcut instead. Its label
-is the full name, such as `TEST.CFG`. Double-click it to open it as Files would. Dropping a shortcut on
+is the name without the type, such as `TEST`, unless another shortcut has the
+same name and a different type: then both show it, such as `TEST.CFG` and
+`TEST.HTM`. Double-click it to open it as Files would. Dropping a shortcut on
 Trash removes only the shortcut. **SD:**, **Clock** and **Trash** can also
 be repositioned. Click Clock once to open it, including with Files open.
 The card stores up to six shortcuts (absolute paths of at most 95 characters)

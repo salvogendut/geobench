@@ -56,7 +56,9 @@ backdrop, dragging icons, opening apps and menus:
   document Files opens (`.TXT`, `.CFG`, `.PIC`, `.IST`, `.SPR`, `.HTM`, and
   `.BAS` except on AgonLight2, which has no BASIC) from Files onto empty desktop
   space, then double-click the shortcut to open it with the same app as Files.
-  Its label is the full name, such as `CALC.APP` or `TEST.CFG`.
+  Its label is the name without the type, such as `CALC` or `TEST`. Only
+  while another shortcut has the same name and a different type do both
+  show it, such as `TEST.CFG` and `TEST.HTM`.
   Drag it to reposition it, or onto Trash to remove just the shortcut.
   Dragging the **original file** from Files to Trash still deletes the file.
   The desktop remembers up to six shortcuts and the positions of the drive,
