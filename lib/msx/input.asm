@@ -83,9 +83,19 @@ ip_no_joystick
 ; read_mouse: latch the mouse counters (GTPAD 12), then add the X/Y offsets
 ; into in_dx/in_dy (x2: mouse counts ~ pixels, the pointer space is 2 units/px;
 ; Y sign flips - mouse-down is positive, cursor_y grows upward). A mouse's
-; buttons arrive as joystick triggers, which read_trig already merges. An empty
-; port reports either FF/FF or 01/01, depending on the BIOS; discard both exact
-; pairs so an enabled but unplugged mouse cannot drag the pointer into a corner.
+; buttons arrive as joystick triggers, which read_trig already merges.
+;
+; Nothing moves the pointer until a mouse has been confirmed: MS_CONFIRM
+; readings of exactly 0/0 in a row, which a real mouse at rest gives and an
+; empty port never does (it reads FF/FF or 01/01, depending on the BIOS). A
+; joystick can't either: all four nibbles come from the same pins, and they
+; can't all be low. On real hardware an empty port also returns the odd other
+; value; once let through, those nudged the pointer every few seconds, which
+; kept resetting the screensaver idle count and woke a running saver at once.
+; After confirmation, an exact FF/FF or 01/01 pair (the mouse was unplugged)
+; is dropped and starts the confirmation over.
+MS_CONFIRM      equ   8
+
 read_mouse
                 ld    a,(MSX_MOUSE)          ; opt-in: config or GBMSX /M
                 or    a
@@ -104,13 +114,28 @@ read_mouse
                 call  msx_bios
                 ld    c,a
                 pop   af
+                ld    b,a
+                ld    a,(ms_ok)              ; a mouse confirmed yet?
+                cp    MS_CONFIRM
+                jr    nc,rm_live
+                ld    a,b                     ; no: count 0/0 readings in a row,
+                or    c                       ; and ignore every reading meanwhile
+                ld    hl,ms_ok
+                jr    z,rm_still
+rm_unconf       ld    (hl),0                  ; anything else restarts the count
+                ret
+rm_still        inc   (hl)
+                ret
+rm_live
+                ld    a,b
                 cp    c
                 jr    nz,rm_x                 ; unequal axes cannot be a signature
+                ld    hl,ms_ok
                 inc   a
-                ret   z                       ; FF/FF: floating port on real hardware
+                jr    z,rm_unconf             ; FF/FF: an empty port (unplugged) ->
+                dec   a                       ; ignore it, and wait for a mouse again
                 dec   a
-                dec   a
-                ret   z                       ; 01/01: NMS 8250 BIOS/openMSX empty port
+                jr    z,rm_unconf             ; 01/01: the NMS 8250 BIOS's empty port
                 inc   a                       ; restore any other equal X/Y sample
 rm_x
                 or    a
@@ -268,4 +293,5 @@ in_fire         db    0
 in_quit         db    0
 in_joy_dirs     db    0
 in_accel        db    0
+ms_ok           db    0            ; 0/0 mouse readings in a row, MS_CONFIRM = a mouse is there
 in_step         db    0
