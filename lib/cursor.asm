@@ -134,6 +134,12 @@ cd_yclip
 
                 call  cur_setsb              ; save the (clipped) background block under the sprite
                 call  save_block
+                ld    a,(cur_xbyte)          ; first screen row (scr_addr keeps DE)
+                ld    d,a
+                ld    a,(cur_line)
+                ld    e,a
+                call  scr_addr
+                push  hl
                 ld    a,(cur_sub)            ; HL = the interleaved (mask,data) sprite for this
                 add   a,a                      ; sub-phase; kept in HL across rows
                 ld    e,a
@@ -144,28 +150,18 @@ cd_yclip
                 inc   hl
                 ld    h,(hl)
                 ld    l,a
+                pop   bc                      ; BC = screen ptr
                 ld    de,cur_bg              ; DE = saved-background read ptr, kept across rows
                 ld    a,(cur_drows)
-                ld    (cc_rows),a
-                ld    a,(cur_line)
-                ld    (cc_y),a
+                ld    (scr_rows),a
                 ; Fast composite: the sprite is mask,data INTERLEAVED, so the inner loop keeps all
                 ; three pointers in registers (no per-pixel (nn) reloads) - several x the old
                 ; composite, so it stays ahead of the CRTC beam over the pointer's own scanlines
                 ; sideways (#cursor-tear: the old reload-per-pixel composite was ~1 raster line per
-                ; pixel and the beam caught it mid-write = a sliced band).
+                ; pixel and the beam caught it mid-write = a sliced band). Rows step with row_next
+                ; instead of a scr_addr each (#538).
 cc_row
-                push  hl                      ; keep sprite + save ptrs across scr_addr
-                push  de
-                ld    a,(cur_xbyte)
-                ld    d,a
-                ld    a,(cc_y)
-                ld    e,a
-                call  scr_addr               ; HL = screen row addr
-                ld    b,h
-                ld    c,l                     ; BC = screen ptr
-                pop   de                      ; DE = save-under ptr
-                pop   hl                      ; HL = sprite ptr
+                push  bc                      ; row start
                 ld    a,(cur_dcols)
                 ld    (cc_cols),a
 cc_col
@@ -186,12 +182,11 @@ cc_col
                 ld    c,a
                 ld    b,0
                 add   hl,bc                   ; advance the sprite ptr to the next row
-                ld    a,(cc_y)
-                inc   a
-                ld    (cc_y),a
-                ld    a,(cc_rows)
-                dec   a
-                ld    (cc_rows),a
+                ex    (sp),hl                 ; HL = row start; the sprite ptr waits on the stack
+                call  row_next                ; next line; Z after the last row
+                ld    b,h
+                ld    c,l
+                pop   hl
                 jr    nz,cc_row
                 ld    a,1                      ; cursor now on screen (#126)
                 ld    (cur_shown),a
@@ -206,8 +201,6 @@ cur_supp        db    0            ; 1 = suppress drawing (DnD drag shows a ghos
 cur_shown       db    0            ; 1 = the arrow is currently composited on screen (#126)
 cur_paintlock   db    0            ; 1 = inside wm_repaint_all: suppress app/handler cursor ops
 cur_sub         db    0
-cc_rows         db    0
-cc_y            db    0
 cc_cols         db    0
 cur_dcols       db    cursor_arrow_w           ; on-screen sprite cols (clipped at right edge)
 cur_drows       db    cursor_arrow_h           ; on-screen sprite rows (clipped at bottom edge)

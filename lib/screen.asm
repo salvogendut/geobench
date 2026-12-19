@@ -32,34 +32,53 @@
 SCREEN_BASE     equ   #C000
 
 ; ---------------------------------------------------------------------------
-; scr_addr: D = xbyte, E = y -> HL = screen address. Clobbers A, BC.
+; scr_addr: D = xbyte, E = y -> HL = screen address. Clobbers A, BC; keeps DE.
+; (y >> 3) * 80 = (y AND #F8) * 10, at most #780, so its high byte only uses bits
+; 0-2 and ORs with #C0 + (y AND 7)*8; adding xbyte (< 80) never carries into bit 3.
 scr_addr
                 ld    a,e
-                and   7
-                add   a,a                    ; (y AND 7) * 8 ...
-                add   a,a
-                add   a,a
-                or    #C0                     ; ... + base high byte (#C000 >> 8)
-                ld    h,a
-                ld    l,0                     ; HL = #C000 + (y AND 7)*#800
+                and   #F8                     ; 8 * char row
+                ld    l,a
+                ld    h,0
+                add   hl,hl                   ; 16 * char row
+                ld    b,h
+                ld    c,l
+                add   hl,hl
+                add   hl,hl                   ; 64 * char row
+                add   hl,bc                   ; HL = (y >> 3) * 80
                 ld    a,e
-                srl   a
-                srl   a
-                srl   a                       ; A = y >> 3  (char row 0..24)
-                add   a,a                     ; word index into row80
-                ld    c,a
-                ld    b,0
-                push  hl
-                ld    hl,row80
-                add   hl,bc
-                ld    c,(hl)
-                inc   hl
-                ld    b,(hl)                  ; BC = (y >> 3) * 80
-                pop   hl
-                add   hl,bc
-                ld    b,0                     ; + xbyte
+                and   7
+                add   a,a
+                add   a,a
+                add   a,a
+                or    #C0
+                or    h                        ; + #C000 + (y AND 7) * #800
+                ld    h,a
                 ld    c,d
-                add   hl,bc
+                ld    b,0
+                add   hl,bc                   ; + xbyte
+                ret
+
+; ---------------------------------------------------------------------------
+; row_next: HL = a screen address -> the same column one line down (+#800, or
+; +#C050 - #10000 out of the last line of a character row), then count the row:
+; Z set when scr_rows reaches 0. Clobbers A. The row loops below keep their
+; pointers in registers and step with this instead of a scr_addr per row (#538).
+row_next
+                ld    a,h
+                add   a,8
+                ld    h,a
+                jr    nc,rn_count
+                ld    a,l
+                add   a,#50
+                ld    l,a
+                ld    a,h
+                adc   a,#C0
+                ld    h,a
+rn_count
+                ld    a,(scr_rows)
+                dec   a
+                ld    (scr_rows),a
                 ret
 
 ; ---------------------------------------------------------------------------
@@ -77,63 +96,50 @@ blit_bitmap
                 call  rect_cull
                 ret   c
                 ld    a,(bm_h)
-                ld    (bl_rows),a
-                ld    a,(bm_y)
-                ld    (bl_y),a
-bl_loop
-                ld    a,(bm_x)               ; dest = scr_addr(bm_x, bl_y)
+                ld    (scr_rows),a
+                ld    a,(bm_x)
                 ld    d,a
-                ld    a,(bl_y)
+                ld    a,(bm_y)
                 ld    e,a
-                call  scr_addr
-                ld    d,h                     ; DE = dest
-                ld    e,l
-                ld    hl,(bm_src)            ; HL = source row
-                ld    a,(bm_keep)            ; C = keep-mask: #FF lets the backdrop show through
-                ld    c,a                      ; an icon's pen-0 pixels (desktop, #128); #00 = opaque
+                call  scr_addr               ; HL = first screen row
+                ld    de,(bm_src)            ; DE = source
+bl_loop
+                push  hl
                 ld    a,(bm_w)
-                ld    (bl_cnt),a
-                ; Composite one row. mask has BOTH Mode-1 bit planes set for every non-pen-0
-                ; pixel; screen = (screen AND (~mask AND keep)) OR icon. keep=#00 makes this a
-                ; plain opaque copy (so the File Manager etc. are unchanged, #182).
+                ld    b,a
+                ld    a,(bm_keep)            ; #FF lets the backdrop show through an icon's
+                or    a                        ; pen-0 pixels (desktop, #128); #00 = opaque
+                jr    z,bl_copy
+                ; screen = (screen AND NOT mask) OR icon, where mask has both Mode-1 bit
+                ; planes set for every non-pen-0 pixel. Swapping the byte's nibbles and
+                ; ORing it back sets exactly that in both halves.
 bl_byte
-                ld    a,(hl)                  ; icon byte: bit1 plane (low nibble)
-                and   #0F
-                ld    b,a
-                ld    a,(hl)                  ; re-read: bit0 plane (high nibble -> low)
+                ld    a,(de)
+                ld    c,a
                 rrca
                 rrca
                 rrca
                 rrca
-                and   #0F
-                or    b                        ; per-pixel opaque (low nibble)
-                ld    b,a
-                rlca
-                rlca
-                rlca
-                rlca                           ; opaque << 4 (high nibble)
-                or    b                        ; mask = both planes set where opaque
-                cpl                            ; ~mask
-                and   c                        ; & keep-mask (transparent only on the desktop)
-                ld    b,a
-                ld    a,(de)                  ; screen byte
-                and   b                        ; keep background where kept-transparent
-                or    (hl)                     ; add the icon's opaque pixels
-                ld    (de),a
+                or    c
+                cpl
+                and   (hl)
+                or    c
+                ld    (hl),a
                 inc   hl
                 inc   de
-                ld    a,(bl_cnt)
-                dec   a
-                ld    (bl_cnt),a
-                jr    nz,bl_byte
-                ld    (bm_src),hl            ; advance source past this row
-                ld    a,(bl_y)
-                inc   a
-                ld    (bl_y),a
-                ld    a,(bl_rows)
-                dec   a
-                ld    (bl_rows),a
+                djnz  bl_byte
+                jr    bl_next
+bl_copy                                         ; opaque: a straight row copy (#182)
+                ld    c,b
+                ld    b,0                       ; BC = width
+                ex    de,hl
+                ldir
+                ex    de,hl
+bl_next
+                pop   hl
+                call  row_next
                 jr    nz,bl_loop
+                ld    (bm_src),de            ; leave bm_src past the bitmap, as before
                 ret
 
 ; ---------------------------------------------------------------------------
@@ -141,31 +147,60 @@ bl_byte
 ; (fb_val is a Mode 1 byte: #00 blue, #F0 white, #0F black, #FF red.)
 fill_block
                 call  clip_fb_copy           ; fbw_* = fb_* clipped to the clip rect
-                ret   c                        ; fully outside -> nothing to fill
+                ret   c                        ; fully outside -> nothing to fill (else w,h >= 1)
+                ; Stack fill (#538): each row points SP at its end and PUSHes the fill
+                ; byte pair leftwards, two bytes per 3 us instead of one per 8. Enter the
+                ; run of 40 PUSHes so it does width/2 of them; an odd first byte is
+                ; written directly. Interrupts are off for one row at a time, and come
+                ; back on after it only if they were on at entry: callers such as the
+                ; repaint-all loop draw with interrupts off and must stay that way.
+                ; IFF2 is read twice: an interrupt taken during the first LD A,I makes an
+                ; NMOS Z80 report it as off.
+                ld    a,i
+                jp    pe,fb_iff
+                ld    a,i
+fb_iff          ld    a,#FB                    ; EI if interrupts were on
+                jp    pe,fb_iffset
+                xor   a                        ; else NOP
+fb_iffset       ld    (fb_ei),a
+                ld    a,(fbw_w)
+                srl   a                        ; width / 2 PUSHes
+                neg
+                add   a,40
+                ld    l,a
+                ld    h,0
+                ld    de,fb_pushes
+                add   hl,de
+                ld    (fb_entry+1),hl
                 ld    a,(fbw_h)
-                ld    (fb_rows),a
-                ld    a,(fbw_y)
-                ld    (fb_cy),a
-fbk_loop
+                ld    (scr_rows),a
                 ld    a,(fbw_x)
                 ld    d,a
-                ld    a,(fb_cy)
+                ld    a,(fbw_y)
                 ld    e,a
                 call  scr_addr
                 ld    a,(fbw_w)
-                ld    b,a
-                ld    a,(fb_val)
                 ld    c,a
-fbk_row
-                ld    (hl),c
-                inc   hl
-                djnz  fbk_row
-                ld    a,(fb_cy)
-                inc   a
-                ld    (fb_cy),a
-                ld    a,(fb_rows)
-                dec   a
-                ld    (fb_rows),a
+                ld    b,0                      ; BC = width
+                ld    a,(fb_val)
+                ld    d,a
+                ld    e,a                      ; DE = fill byte pair
+fbk_loop
+                push  hl
+                ld    (hl),e                   ; the first byte (the PUSHes redo it when even)
+                add   hl,bc                    ; HL = row end
+                di
+                ld    (fb_sp+1),sp
+                ld    sp,hl
+fb_entry        jp    fb_pushes                ; patched: into the PUSH run
+fb_pushes
+                repeat 40
+                push  de
+                rend
+fb_sp           ld    sp,0                     ; patched: the real stack
+fb_ei           ei                             ; patched: EI or NOP
+                pop   hl
+                call  row_next
                 jr    nz,fbk_loop
                 ret
 
@@ -233,8 +268,8 @@ fp_nw
                 ld    (fb_rows),a
                 jr    nz,fp_row
                 ret
-                endif
 fp_off          defb  0                        ; tile offset for the current row (scratch)
+                endif
 
                 include "screen_clip.asm"    ; clip_fb_copy + rect_cull (shared with lib/msx/, #287)
 
@@ -261,71 +296,40 @@ save_block
                 di
                 ld    bc,#7F8D               ; upper ROM off + lower ROM off (mode 1)
                 out   (c),c
-                ld    a,(sb_h)
-                ld    (sb_rows),a
-                ld    a,(sb_y)
-                ld    (sb_cy),a
-                ld    hl,(sb_buf)
-                ld    (sb_ptr),hl
-sv_loop
-                ld    a,(sb_x)
-                ld    d,a
-                ld    a,(sb_cy)
-                ld    e,a
-                call  scr_addr               ; HL = screen (source)
-                ld    de,(sb_ptr)            ; DE = buffer (dest)
-                ld    a,(sb_w)
-                ld    c,a
-                ld    b,0
-                ldir
-                ld    (sb_ptr),de
-                ld    a,(sb_cy)
-                inc   a
-                ld    (sb_cy),a
-                ld    a,(sb_rows)
-                dec   a
-                ld    (sb_rows),a
-                jr    nz,sv_loop
+                xor   a                        ; NOP: copy screen -> buffer
+                call  sb_copy
                 ld    bc,#7F85               ; upper ROM back on (lower ROM stays off)
                 out   (c),c
                 ei
                 ret
 
 restore_block
+                ld    a,#EB                    ; EX DE,HL: copy buffer -> screen
+; sb_copy: one LDIR per row between the screen (HL) and sb_buf (DE). A is patched
+; in around the LDIR: NOP saves, EX DE,HL swaps the direction to restore.
+sb_copy
+                ld    (sb_dir1),a
+                ld    (sb_dir2),a
                 ld    a,(sb_h)
-                ld    (sb_rows),a
-                ld    a,(sb_y)
-                ld    (sb_cy),a
-                ld    hl,(sb_buf)
-                ld    (sb_ptr),hl
-rs_loop2
+                ld    (scr_rows),a
                 ld    a,(sb_x)
                 ld    d,a
-                ld    a,(sb_cy)
+                ld    a,(sb_y)
                 ld    e,a
-                call  scr_addr               ; HL = screen (dest)
-                ld    d,h
-                ld    e,l                     ; DE = screen
-                ld    hl,(sb_ptr)            ; HL = buffer (source)
+                call  scr_addr               ; HL = screen
+                ld    de,(sb_buf)            ; DE = buffer
+sb_row
+                push  hl
+sb_dir1         nop
                 ld    a,(sb_w)
                 ld    c,a
                 ld    b,0
                 ldir
-                ld    (sb_ptr),hl
-                ld    a,(sb_cy)
-                inc   a
-                ld    (sb_cy),a
-                ld    a,(sb_rows)
-                dec   a
-                ld    (sb_rows),a
-                jr    nz,rs_loop2
+sb_dir2         nop                             ; restore: DE = the advanced buffer again
+                pop   hl
+                call  row_next
+                jr    nz,sb_row
                 ret
-
-; ---------------------------------------------------------------------------
-; (y >> 3) * 80 for char rows 0..24.
-row80
-                dw    0,80,160,240,320,400,480,560,640,720,800,880,960
-                dw    1040,1120,1200,1280,1360,1440,1520,1600,1680,1760,1840,1920
 
 ; --- Blit parameters / scratch -------------------------------------------
 ; #196: relocated to the low-RAM scratch pool (#14A4..) - all write-before-read per
@@ -335,9 +339,7 @@ bm_x            equ   #14A6        ; destination x in bytes (0..79)
 bm_y            equ   #14A7        ; destination y (0..199)
 bm_w            equ   #14A8        ; width in bytes
 bm_h            equ   #14A9        ; height in rows
-bl_rows         equ   #14AA
-bl_y            equ   #14AB
-bl_cnt          equ   #14AC        ; blit_bitmap column counter (transparent composite, #128)
+scr_rows        equ   #14AA        ; row_next's counter: rows left in the current blit/fill/copy
 bm_keep         equ   #14AD        ; #FF = pen-0 transparent (desktop), #00 = opaque (#182)
 
 ; --- fill_block parameters / scratch -------------------------------------
@@ -371,6 +373,3 @@ sb_y            db    0            ; rectangle y
 sb_w            db    0            ; width in bytes
 sb_h            db    0            ; height in rows
 sb_buf          dw    0            ; RAM buffer pointer
-sb_rows         equ   #14B4        ; #196: relocated to low RAM (save/restore loop scratch)
-sb_cy           equ   #14B5        ; #196: relocated to low RAM
-sb_ptr          equ   #14B6        ; #196: relocated to low RAM (2 bytes -> #14B6..#14B7)
