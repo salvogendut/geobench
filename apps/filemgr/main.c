@@ -448,6 +448,49 @@ static void path_pop(void)                       /* drop the last "/component" *
    drive root (fm_path empty -> no parent). */
 static unsigned char up_avail(void) { return (unsigned char)(fm_path[0] != 0); }
 
+#if !defined(GB_MSX2) && !defined(GB_PCW) && !defined(GB_AGON)
+/* Disk C has ONE kernel-wide folder (alb_path / m4_path), and other apps move it:
+   Telnet and Settings walk to the card root for their config files and stay there,
+   Shell and WGET follow their own paths. Our listing, icon probes and launches
+   would then look in the wrong folder (#540).
+   Both card backends keep it as fm_path's "/NAME.EXT" components, so put ours back
+   with the drive. GB_RUN (#802D) returns DE = that buffer, or 0 if there is none. */
+static char *kernel_dir(void) __naked
+{
+__asm
+    ld de,#0
+    jp 0x802d
+__endasm;
+}
+static void use_dir(void)
+{
+    char *d;
+    gb_set_drive(my_drive);
+    if (my_drive != GB_DRIVE_C) return;
+    d = kernel_dir();
+    if (d) memcpy(d, fm_path, sizeof fm_path);
+}
+/* gb_copy_begin swaps only the drive and FAT cluster, not this path. A drop
+   arrives straight from the source window's drag, so the path still names the
+   source's folder: keep it for the reads of the copy. */
+static char src_dir[sizeof fm_path];
+static void keep_src_dir(void)
+{
+    char *d = kernel_dir();
+    if (d) memcpy(src_dir, d, sizeof src_dir);
+    src_dir[sizeof src_dir - 1] = 0;
+}
+static void use_src_dir(void)
+{
+    char *d = kernel_dir();
+    if (d) memcpy(d, src_dir, sizeof src_dir);
+}
+#else
+#define use_dir() gb_set_drive(my_drive)
+#define keep_src_dir() ((void)0)
+#define use_src_dir() ((void)0)
+#endif
+
 static void append_ch(char *dst, unsigned char *i, char ch)
 {
     if (*i < TITLE_MAX) dst[(*i)++] = ch;
@@ -1062,7 +1105,7 @@ static void list_step(void)
         list_state = LIST_FIRST;
     }
     if (list_state == LIST_FREE) {
-        gb_set_drive(my_drive);
+        use_dir();
         free_known = gb_fs_free_kib(&free_kib);
         gb_drop_release();
         list_state = LIST_IDLE;
@@ -1073,7 +1116,7 @@ static void list_step(void)
         return;
     }
 
-    gb_set_drive(my_drive);
+    use_dir();
     p = (list_state == LIST_FIRST) ? gb_dir1() : gb_dirn();
     while (p && total < MAX_ENT && n < LIST_BATCH) {
         raw = total;
@@ -1101,7 +1144,7 @@ static void build_list(void)
 #ifdef GB_AGON
     appicon_fence = 1;                       /* raw ids now name different files */
 #endif
-    gb_set_drive(my_drive);
+    use_dir();
     p = gb_dir1();
     while (p && n < MAX_ENT) {
         char *d = NAME_AT(n);
@@ -1235,7 +1278,7 @@ static void draw_body(void)
 #ifdef GB_PREEMPTIVE
     icon_scan_reset();                   /* draw from cache; don't change another app's drive */
 #else
-    gb_set_drive(my_drive);
+    use_dir();
 #endif
     draw_scrollbar();
     if (view == V_ICONS) draw_icons_view();
@@ -1329,7 +1372,7 @@ static unsigned char appicon_step(void)
         if ((state & APPICON_SLOTMASK) == ICON_APP
             && (state & (APPICON_UNKNOWN | APPICON_PENDING))) {
             icon_req_raw = raw;
-            gb_set_drive(my_drive);
+            use_dir();
             gb_curhide();
             icons[raw] = module_draw_icon()
                 ? (unsigned char)(APPICON_EMBEDDED | ICON_APP) : ICON_APP;
@@ -1523,7 +1566,7 @@ static void copy_start(void)
 static void copy_remove_partial(void)
 {
     if (!copy_created) return;
-    gb_set_drive(my_drive);
+    use_dir();
     gb_file_delete(gb_dragname);
 }
 
@@ -1568,7 +1611,8 @@ static void copy_step(void)
     }
     if (copy_state != COPY_TRANSFER) return;
 
-    gb_set_drive(my_drive);
+    use_dir();
+    use_src_dir();
     gb_copy_begin();
     gb_set_name(gb_dragname);
     FS_LOAD_OFS[0] = (unsigned char)copy_ofs_lo;
@@ -1584,7 +1628,7 @@ static void copy_step(void)
     }
     if (got > GB_COPYMAX) got = GB_COPYMAX;
 
-    gb_set_drive(my_drive);
+    use_dir();
     gb_set_name(gb_dragname);
     FS_XFLAGS = (copy_ofs_lo || copy_ofs_hi) ? 0x06 : 0x04;
     if (!copy_created) copy_created = 1;
@@ -1618,7 +1662,8 @@ static unsigned char copy_file(void)
     unsigned char  first = 1;
 
     for (;;) {
-        gb_set_drive(my_drive);                 /* so copy_end restores to our drive */
+        use_dir();                              /* so copy_end restores to our drive */
+        use_src_dir();
         gb_copy_begin();                        /* -> drag source drive/dir */
         gb_set_name(gb_dragname);
         FS_LOAD_OFS[0] = (unsigned char)ofs_lo;
@@ -1629,7 +1674,7 @@ static unsigned char copy_file(void)
         gb_copy_end();                          /* -> our drive/dir */
         if (got == 0) { FS_XFLAGS = 0; return (unsigned char)!first; }  /* EOF ok / empty fail */
         if (got > GB_COPYMAX) got = GB_COPYMAX;  /* defensive: never save past the staging chunk */
-        gb_set_drive(my_drive);
+        use_dir();
         gb_set_name(gb_dragname);
         FS_XFLAGS = first ? 0x04 : 0x06;        /* chunk-save create first, append after */
         FSV_DIAG = 0xEE;                         /* floppy diag: unchanged => writer didn't run */
@@ -1653,6 +1698,7 @@ static void on_event(void)
 {
     sync_rect();
     if (gb_msg.type == GB_MSG_DROP) {     /* a file dropped here from another window (#65) */
+        keep_src_dir();
 #ifdef GB_PREEMPTIVE
         if (copy_state == COPY_IDLE && list_state == LIST_IDLE
             && !gb_drop_claimed()) copy_start();
@@ -1680,7 +1726,7 @@ static void on_event(void)
 
 #endif
 
-/* on_frame (#146): the WM handled close/drag/grip routing; re-assert our drive, tick the
+/* on_frame (#146): the WM handled close/drag/grip routing; re-assert our drive and folder, tick the
    double-click timer, and run the View menu framework. */
 #ifdef GB_AGON
 enum { FILE_MENU_X=10, VIEW_MENU_X=17 };
@@ -1689,7 +1735,7 @@ static unsigned char pending_menu;
 static void fm_frame(void)
 {
     sync_rect();
-    gb_set_drive(my_drive);              /* re-assert our drive each focused frame (#65) */
+    use_dir();              /* re-assert our drive and folder each focused frame (#65, #540) */
 #ifdef GB_AGON
     {
         static const char *const actions[]={"New window","New folder","Rename","Copy","Paste","Quick preview"};
@@ -1814,7 +1860,7 @@ static void fm_click(void)
 #endif
 
     sync_rect();
-    gb_set_drive(my_drive);
+    use_dir();
     mx = gb_mx();
     my = gb_my();
 
