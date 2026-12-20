@@ -717,6 +717,7 @@ static void v_frame(void)
     }
     if (*WM_FS) { fs_nav(c); return; }           /* fullscreen: cycle images with Space / arrows */
     menu = gb_doc_frame_key(c);
+    if (menu == GB_DOC_CLOSED) return;            /* File > Quit closed the window */
     if (menu || !opened) {
         if (!opened && have_pic()) size_to_pic();
         opened = 1;

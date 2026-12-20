@@ -238,7 +238,9 @@ backdrop, dragging icons, opening apps and menus:
   launch-time desktop palette when it exits and always uses a black background.
 - **One menu system for the whole UI (`gb_doc`)** — every app gets the **same menus**
   from one place: it registers a small "document" (its buffer + new/open/save hooks)
-  and the framework supplies a standard **File** menu (New / Load / Save / Save As),
+  and the framework supplies a standard **File** menu (New / Load / Save / Save As,
+  ending with **Quit**, which closes the window like its close gadget and offers to
+  save first; the Agon names it Exit),
   an **Edit** menu (Select All / Copy / Paste over a **shared cross-app clipboard**)
   and a **View** menu (**Fullscreen** + app-specific entries), plus a navigable
   Open/Save file dialog. Apps carry no menu or dialog code; even the desktop's

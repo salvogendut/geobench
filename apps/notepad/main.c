@@ -511,34 +511,42 @@ static unsigned int to_crlf(void)
 
 /* --- document-framework hooks (#142): the standard File menu (New/Load/Save/Save
    As) is the system's; we provide only how to clear, read in, and write out our
-   text buffer. The .BAS CR+LF round-trip rides on_save (expand) + on_saved (undo). */
-static unsigned int sv_orig, sv_wl;            /* .BAS save round-trip state */
+   text buffer. The CR+LF round-trip rides on_save (expand) + on_saved (undo). */
+static unsigned int sv_orig, sv_wl;            /* CR+LF save round-trip state */
+static unsigned char crlf;                     /* the file came with CR+LF line ends */
+
+/* take_text: n bytes just loaded into buf. CR+LF lines edit as plain \n, so the
+   caret can never sit between a CR and its LF (#547); np_save puts them back. */
+static void take_text(unsigned int n)
+{
+    len = strip_cr(n);
+    crlf = (unsigned char)(len != n);
+}
 
 static void np_new(void)
 {
-    len = 0; cur = 0; view_first = 0; sel_on = 0;
+    len = 0; cur = 0; view_first = 0; sel_on = 0; crlf = 0;
 }
 static void np_open(unsigned int n)
 {
-    len = n;
-    if (is_bas()) len = strip_cr(len);         /* .BAS arrives CR+LF -> edit as \n */
+    take_text(n);
     cur = 0; view_first = 0; sel_on = 0;
 }
 static unsigned int np_save(void)
 {
-    if (!is_bas()) return len;
-    sv_orig = len; sv_wl = to_crlf();          /* expand to CR+LF for CPC BASIC */
+    sv_orig = len;                             /* CR+LF again if it came so; always */
+    sv_wl = crlf || is_bas() ? to_crlf() : len;   /* for .BAS (CPC BASIC needs it) */
     return sv_wl;
 }
 static void np_saved(void)
 {
-    if (is_bas()) { strip_cr(sv_wl); len = sv_orig; }   /* collapse back to \n */
-    else if (is_geobench_cfg() && len <= 512) {
+    if (is_geobench_cfg() && sv_wl <= 512) {   /* the file as written */
         char *cfg = (char *)0x1000;
         unsigned int i;
-        for (i = 0; i < len; i++) cfg[i] = buf[i];
-        *(volatile unsigned int *)0x1200 = len;
+        for (i = 0; i < sv_wl; i++) cfg[i] = buf[i];
+        *(volatile unsigned int *)0x1200 = sv_wl;
     }
+    if (sv_wl != sv_orig) { strip_cr(sv_wl); len = sv_orig; }   /* collapse back to \n */
 }
 
 /* the file types Notepad opens - the file dialog shows only these (+ folders) */
@@ -990,6 +998,9 @@ static void n_frame(void)
 #endif
         unsigned char r = gb_doc_frame();         /* a File/Edit menu/dialog ran (#142) */
         if (r) {
+#ifndef GB_AGON
+            if (r == GB_DOC_CLOSED) return;       /* File > Quit closed the window */
+#endif
             keycool = KEYCOOL;                          /* flush the dialog click's buffered keys */
 #ifdef GBDOC_BOUNDED_IO
             if (was_busy) {                       /* completed a background load/save: only our
@@ -1119,7 +1130,7 @@ void main(void)
 #ifdef GB_AGON
     if (len==0xffff) { gb_wm_close(); return; }
 #endif
-    if (is_bas()) len = strip_cr(len);           /* .BAS in CR+LF -> edit as plain \n */
+    take_text(len);                              /* CR+LF -> edit as plain \n */
     cur = len; view_first = 0;
 #endif
     sel_on = 0;                                  /* selection state (clipboard is shared now) */

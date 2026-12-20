@@ -382,6 +382,40 @@ static void selection_arrow(void)
 }
 
 /* With an argument, run only that case: rows, wrap, scroll, full, window or select. */
+/* #547: a CR+LF file edits as plain \n lines, so no caret position falls
+ * between a CR and its LF, and it saves as CR+LF again. A file without CRs
+ * saves unchanged; a .BAS always saves CR+LF. */
+static void crlf_round_trip(void)
+{
+    static const char file[] = "ONE\r\nTWO\r\n";
+    unsigned int n;
+    memcpy(buf, file, sizeof file - 1);
+    np_open(sizeof file - 1);
+    assert(len == 8 && !memcmp(buf, "ONE\nTWO\n", 8));
+    memmove(buf + 4, buf + 3, len - 3);         /* type X at the end of line one */
+    buf[3] = 'X';
+    len++;
+    n = np_save();
+    assert(n == 11 && !memcmp(buf, "ONEX\r\nTWO\r\n", 11));
+    np_saved();
+    assert(len == 9 && !memcmp(buf, "ONEX\nTWO\n", 9));
+
+    memcpy(buf, "A\nB", 3);
+    np_open(3);
+    assert(len == 3 && np_save() == 3 && !memcmp(buf, "A\nB", 3));
+    np_saved();
+    assert(len == 3);
+
+    memcpy(name11, "PROG    BAS", 11);
+    memcpy(buf, "10 REM", 6);
+    np_open(6);
+    assert(np_save() == 8 && !memcmp(buf, "10 REM\r\n", 8));
+    np_saved();
+    assert(len == 6 && !memcmp(buf, "10 REM", 6));
+    memcpy(name11, "DRAFT   TXT", 11);
+    np_new();
+}
+
 int main(int argc, char **argv)
 {
     const char *only = argc > 1 ? argv[1] : "";
@@ -394,7 +428,9 @@ int main(int argc, char **argv)
         if (!*only || !strcmp(only, "window")) window_batch();
         if (!*only || !strcmp(only, "select")) selection_arrow();
     }
+    if (!*only || !strcmp(only, "crlf")) crlf_round_trip();
     puts("Notepad fullscreen: rows past 255, wrapped-paragraph edits, arrow scrolling, "
-         "full rows and an arrow over a selection repaint as a fresh draw at 320x240 and 640x480");
+         "full rows and an arrow over a selection repaint as a fresh draw at 320x240 and 640x480; "
+         "CR+LF files edit as plain lines and save as CR+LF");
     return 0;
 }

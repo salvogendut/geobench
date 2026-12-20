@@ -523,7 +523,13 @@ static void x_frame(void)
 #endif
         return;
     }
-    if (gb_doc_frame()) { gb_restore_parent(); return; }   /* a File menu ran (#142) */
+    {
+        unsigned char r = gb_doc_frame();
+        if (r) {                                       /* a File menu ran (#142) */
+            if (r != GB_DOC_CLOSED) gb_restore_parent();   /* Quit already repainted */
+            return;
+        }
+    }
     while ((c = gb_getkey()) != 0)                     /* 'r' = reset to the home view */
         if (c == 'r' || c == 'R') { x_new(); gb_doc_dirty(); return; }
 }

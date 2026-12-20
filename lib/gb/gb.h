@@ -478,8 +478,12 @@ unsigned char gb_doc_frame_key(unsigned char c); /* DOCRO: dispatch using an alr
 unsigned char gb_doc_frame(void);          /* in on_frame: ran a menu? 0 = no, or Copy/cancel (the
                                             * menu saved-under, nothing to repaint); 2 = Edit content
                                             * change (redraw your body); 3 = File/View action (full
-                                            * repaint via gb_restore_parent). `if (gb_doc_frame())
-                                            * gb_restore_parent();` stays correct for non-Edit apps. */
+                                            * repaint via gb_restore_parent); GB_DOC_CLOSED = File >
+                                            * Quit closed the window (return at once - the close
+                                            * already repainted). `if (gb_doc_frame())
+                                            * gb_restore_parent();` stays correct for non-Edit apps,
+                                            * just repainting once more after a Quit. */
+#define GB_DOC_CLOSED 4
 #ifdef GBDOC_BOUNDED_IO
 unsigned char gb_doc_startup_load(void);   /* begin loading the launch file; 0 = no launch file */
 unsigned char gb_doc_busy(void);           /* 0 idle, 1 loading, 2 saving */
