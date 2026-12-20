@@ -421,7 +421,11 @@ static char *fullname(void) { return name83(gb_entname()); }
    any backend: "" = root, "/GAMES", "/GAMES/RPG". path_push on descend, path_pop
    on Back; win_title builds "<drive><path>" for gb_window. */
 static char fm_path[40];
+#ifdef GB_AGON
+#define TITLE_MAX 31                    /* the Agon draws title_buf itself, clipped to the window */
+#else
 #define TITLE_MAX 23                    /* kernel title scratch is 24 bytes incl. NUL */
+#endif
 static char title_buf[TITLE_MAX + 1];
 static char free_suffix[15];             /* " 178KiB free", " 32MiB free", or " >63MiB free" */
 
@@ -549,7 +553,7 @@ static const char *win_title(void)               /* "Disk C/path 32MiB free" -> 
     msx_drive_title[5] = (char)gb_msx_drive_letter(my_drive);
     d = msx_drive_title;
 #elif defined(GB_AGON)
-    const char *d = "SD:";
+    const char *d = "Disk C";                     /* the SD card, named like the CPC's card */
 #else
     const char *d = drive_title[my_drive];
 #endif

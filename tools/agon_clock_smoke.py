@@ -35,11 +35,11 @@ def deepest(t, key, screen, wait):
         return im
 
     key("f")
-    t.word(36, 19, "SD:", True)
+    t.word(36, 19, "Disk C", True)
     key("o")
-    t.word(48, 27, "SD:", True)
+    t.word(48, 27, "Disk C", True)
     key("o")
-    t.word(60, 35, "SD:", True)
+    t.word(60, 35, "Disk C", True)
     t.go(0, t.H - 8)
     before = bar_free(screen())
     system("Settings", 46)
@@ -60,7 +60,7 @@ def deepest(t, key, screen, wait):
                         (64, 40, "Settings")):
         key("Escape")
         closed(t, x, y, title)
-    t.word(60, 35, "SD:", True)
+    t.word(60, 35, "Disk C", True)
     t.go(0, t.H - 8)
     wait(lambda s: bar_free(s).tobytes() == before.tobytes(),
          f"{t.mode}: seven layers did not restore the screen", 15)

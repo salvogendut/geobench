@@ -310,7 +310,7 @@ program, then launches **Fab Agon Emulator** (Flatpak
 `build/agon-sd/`. Settings can persist between runs without changing the
 distribution in `QA/AGON/CARD/`. At the MOS prompt enter `geobench`.
 The desktop defaults to 320x240; **System > Settings > Resolution** also
-offers native 640x480. Double-click the SD card icon or its **SD:**
+offers native 640x480. Double-click the SD card icon or its **Disk C**
 caption to open the card at its root. With no mouse, use the four
 **cursor keys** to move the pointer and **Space** to left-click. Tap an arrow
 to move one pixel, hold it for continuous motion, or hold two arrows to move
@@ -370,7 +370,7 @@ file, **Delete** (D) removes it and **Cancel** (C or Esc) keeps it. A file
 open in another app is not deleted. Only the listing whose folder changed is
 read again. A press that moves less than 4 pixels is still a click or
 double-click; once the pointer goes further, it is a drag, even if it comes
-back. On MOS 3, a Files title also shows the card's free space, such as `SD:
+back. On MOS 3, a Files title also shows the card's free space, such as `Disk C
 62MiB free`; it shows nothing when MOS cannot report it. Above 63 MiB it
 shows `>63MiB free`. After a copy or delete, every Files title updates
 without its listing being read again. `make test-agon-dnd` runs the click,
@@ -383,7 +383,7 @@ Drop an app, screensaver, text or `.CFG` file, picture, icon set, cursor or
 is the name without the type, such as `TEST`, unless another shortcut has the
 same name and a different type: then both show it, such as `TEST.CFG` and
 `TEST.HTM`. Double-click it to open it as Files would. Dropping a shortcut on
-Trash removes only the shortcut. **SD:**, **Clock** and **Trash** can also
+Trash removes only the shortcut. **Disk C**, **Clock** and **Trash** can also
 be repositioned. Click Clock once to open it, including with Files open.
 The card stores up to six shortcuts (absolute paths of at most 95 characters)
 and separate icon positions for each resolution in `/GBENCH/GBLINKS.DAT`.
@@ -522,9 +522,9 @@ it. On the desktop, **System** has the same items as on the other targets:
   hide it.
 - **Refresh Media** reads the card's free space again and relists every
   Files window.
-- **Tidy Icons** puts SD:, Clock and Trash back where they start and lines
+- **Tidy Icons** puts Disk C, Clock and Trash back where they start and lines
   up the shortcuts under them: each one joins the column on its side of the
-  screen (SD:'s on the left, Clock's on the right), in their top-to-bottom
+  screen (Disk C's on the left, Clock's on the right), in their top-to-bottom
   order, evenly spaced. When a column is full the rest go to the other one.
   Both resolutions are tidied.
 - **Settings** and **Activate screensaver**.

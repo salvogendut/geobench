@@ -281,7 +281,7 @@ __endasm;
 
 static void desk_draw(void)
 {
-    static const char *const names[]={"SD:","Clock","Trash"};
+    static const char *const names[]={"Disk C","Clock","Trash"};
     static const u8 slots[]={13,1,2};
     u8 i,n,lim,slot,base=ag_ybase;
     const char *caption;
@@ -312,7 +312,7 @@ static void desk_draw(void)
         ag_ybase=p->y>210?210:0;
         if(i>=3 && art[i-3]==2) plot(32+i-3,(unsigned)p->x*4,p->y);
         else gb_icon(slot,p->x,p->y-ag_ybase);
-        n=p->x+(i==0?2:0);
+        n=p->x;
         gb_text(n>lim?lim:n,p->y-ag_ybase+34,caption);
     }
     ag_ybase=base;
@@ -358,7 +358,7 @@ static u8 desk_pin(void)
     return desk_save()?0:2;
 }
 
-/* System > Tidy Icons, at both resolutions. SD: heads the left column, and
+/* System > Tidy Icons, at both resolutions. Disk C heads the left column, and
  * Clock and Trash head and end the right one (desk_draw restores an icon whose
  * y is 0). Shortcuts, topmost first, then pack down the column on their side
  * of the screen, 43 px apart at 320x240 and 46 px at 640x480, moving to the
@@ -613,7 +613,7 @@ static u8 desk_press(void)
         return DESK_CHANGED;
     }
     if(i==1 || i==2) { last_icon=0; return i==1?DESK_CLOCK:0; }
-    if(i+1==last_icon && PRESS_TIME-last_press<=100) {   /* SD: and shortcuts: a double click */
+    if(i+1==last_icon && PRESS_TIME-last_press<=100) {   /* Disk C and shortcuts: a double click */
         Shortcut *s=&LINK(i);
         last_icon=0;
         if(!i) return 5;

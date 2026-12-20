@@ -106,10 +106,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         same(desk, "moving the pointer over the desktop")
 
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         point(64, 40)
         double_click()
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         point(*TILE)
         key("space")
         files = reference()
@@ -119,7 +119,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         double_click()
         word(12, 17, "UNTITLED", True)
         key("Escape")
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         same(files, "ICONED opened over the pointer and closed")
 
         point(48, 0)
@@ -130,17 +130,17 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
 
         point(40, 176)
         key("space")
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         point(40, 32)
         key("space")
         same(files, "Files scrolled down and up")
 
         point(*TITLE)
         drag(DRAG)
-        word(36 + 8 * DRAG, 19 + 8 * DRAG, "SD:/GBENCH", True)
+        word(36 + 8 * DRAG, 19 + 8 * DRAG, "Disk C/GBENCH", True)
         point(TITLE[0] + 8 * DRAG, TITLE[1] + 8 * DRAG)
         drag(-DRAG)
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         same(files, "Files dragged away and back")
 
         # Move off while the window is still being saved and drawn.
@@ -149,7 +149,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         point(rest[0] - 48, rest[1] - 24)
         word(12, 17, "UNTITLED", True)
         key("Escape")
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         same(files, "ICONED launched as the pointer moved off, then closed")
 
         key("Escape")

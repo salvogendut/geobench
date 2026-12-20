@@ -421,7 +421,7 @@ def smoke(card, host):
                 launch()
                 label(40, 0, "System")
                 key("f")
-                title("SD:")
+                title("Disk C")
                 point(64, 40)
                 double_click()
                 open_file_icon("MODTEST.APP", point)
@@ -453,7 +453,7 @@ def smoke(card, host):
                 wait_for(lambda s: browser_label(s, 40, 0, "System"),
                          "Browser desktop did not open")
                 key("f")
-                wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                wait_for(lambda s: browser_label(s, 36, 19, "Disk C", selected=True),
                          "Browser Files did not open")
                 if peer:
                     # PASS must release the shared driver without requiring the
@@ -463,7 +463,7 @@ def smoke(card, host):
                     wait_for(lambda s: browser_label(s, 40, 122, "PASS", blue=True),
                              "Net Test did not complete before Browser", 15)
                     key("ctrl+w")
-                    wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                    wait_for(lambda s: browser_label(s, 36, 19, "Disk C", selected=True),
                              "Could not switch from Net Test to Files")
                 point(64, 40)
                 double_click()
@@ -569,7 +569,7 @@ def smoke(card, host):
                     assert not list((sd / "GBENCH").glob("GBWB?.BAK")), \
                         "Browser left a Save Source backup"
                     key("Escape")
-                    wait_for(lambda s: browser_label(s, 36, 19, "SD:", selected=True),
+                    wait_for(lambda s: browser_label(s, 36, 19, "Disk C", selected=True),
                              "Browser Save Source damaged the underlying Files window")
                     print("Agon Browser remote HTML: complete spool and byte-exact Save Source OK",
                           flush=True)
@@ -726,7 +726,7 @@ def smoke(card, host):
                 launch("gbvga")
                 word(40, 0, "System")
                 key("f")
-                word(36, 19, "SD:")
+                word(36, 19, "Disk C")
                 shot = wait_for(lambda s: tile(s) is not None,
                                 "Telnet tile missing from Files", 20)
                 x,y = tile(shot)
@@ -832,7 +832,7 @@ def smoke(card, host):
                             if steps: move_keys((("Left","Right"),("Up","Down"))[i][steps>0],abs(steps))
                             pos[i]=v
                     launch(command); wait_for(lambda s:has(s,40,0,"System"),"no desktop")
-                    key("f"); wait_for(lambda s:has(s,36,19,"SD:",True),"no Files")
+                    key("f"); wait_for(lambda s:has(s,36,19,"Disk C",True),"no Files")
                     point(64,40); double_click()
                     open_file_icon("SHELL.APP", point,
                                    lambda s,x,y,n: has(s,x,y,n,blue=True))
@@ -871,7 +871,7 @@ def smoke(card, host):
                         wait_for(lambda _: (sd/"GBSHCOPY.TMP").exists(),"copy never started")
                         key("Escape"); key("Escape")  # stop typing, then close
                     else: cmd("exit")
-                    wait_for(lambda s:has(s,36,19,"SD:/GBENCH",True),"parent not restored")
+                    wait_for(lambda s:has(s,36,19,"Disk C/GBENCH",True),"parent not restored")
                     assert not (sd/"GBSHCOPY.TMP").exists() and not (sd/"PARTIAL.BIN").exists()
                     point(64,40); double_click()
                     def note_cell(s):
@@ -992,7 +992,7 @@ def smoke(card, host):
                     start=w-52
                     word(start+12,0,":"); tick=native(word(start+30,0,":")).crop((start+36,0,start+48,8))
                     wait_for(lambda im:native(im).crop((start+36,0,start+48,8))!=tick,"bar seconds not ticking")
-                    key("f"); word(36,19,"SD:",True); word(40,0,"File")
+                    key("f"); word(36,19,"Disk C",True); word(40,0,"File")
                     shot=word(68,0,"View")
                     assert not label_matches(native(shot).crop((244,19,564,259)),font,0,0,"View",True)
                     point(72,0); key("space"); word(72,22,"List"); key("2")
@@ -1001,7 +1001,7 @@ def smoke(card, host):
                     key("space"); word(72,10,"Icons"); key("1"); word(48,64,"GBENCH",blue=True)
                     point(216,0); key("space"); word(40,0,"System")
                     point(120,24); key("space"); word(68,0,"View")
-                    point(64,40); double_click(); word(36,19,"SD:/GBENCH",True)
+                    point(64,40); double_click(); word(36,19,"Disk C/GBENCH",True)
                     def app_icon(name,x,y):
                         raw=(sd/"GBENCH"/name).read_bytes()
                         assert raw[3:8]==b"GBAP\x01", f"{name} has no v1 GBAP icon"
@@ -1039,7 +1039,7 @@ def smoke(card, host):
                     word(88,63,"GEOBENCH ok")
                     wait_for(lambda im:native(im).crop((72,48,256,142)).tobytes()==parent.tobytes(),
                              "Cancel did not restore the entire form footprint")
-                    key("Escape"); word(36,19,"SD:/GBENCH",True)
+                    key("Escape"); word(36,19,"Disk C/GBENCH",True)
                     word(200,108,"MAHJONG.APP",blue=True); point(224,88); double_click()
                     word(4,13,"Kana Mahjong",True); word(280,28,"144",blue=True)
                     word(40,0,"Game"); word(68,0,"Tiles")
@@ -1072,7 +1072,7 @@ def smoke(card, host):
                         key("2" if script=="Katakana" else "1")
                         word(8,28,("Hiragana" if script=="Katakana" else "Katakana")+" tiles",blue=True)
                     key("n"); word(8,28,"New game",blue=True)
-                    key("Escape"); word(36,19,"SD:/GBENCH",True)
+                    key("Escape"); word(36,19,"Disk C/GBENCH",True)
                     key("Escape"); word(40,0,"System")
                     key("s"); point(168,96); key("space"); key("Return")
                     word(w-24,0,":")
@@ -1109,9 +1109,9 @@ def smoke(card, host):
                 wide_desktop()
                 assert config.read_bytes()==settings(True,**mine)
                 key("Escape"); time.sleep(.7); launch(); wide_desktop()
-                key("f"); vga_word(36,19,"SD:",True)
+                key("f"); vga_word(36,19,"Disk C",True)
                 move_keys("Right",6); move_keys("Down",3); double_click()
-                vga_word(36,19,"SD:/GBENCH",True)
+                vga_word(36,19,"Disk C/GBENCH",True)
                 calc_row,calc_col=divmod(appnames.index("CALC.APP")+1,3)
                 x,y=48+76*calc_col,64+44*calc_row
                 tile=(x+20,y-33,x+52,y-1)
@@ -1120,28 +1120,28 @@ def smoke(card, host):
                 icon_tile=native(before).crop(tile)
                 assert len(icon_tile.getcolors())>1, "empty Calculator icon in reference screen"
                 icon=icon_tile.tobytes()
-                key("o"); vga_word(48,27,"SD:",True)
+                key("o"); vga_word(48,27,"Disk C",True)
                 move_keys("Right",26); move_keys("Up",1); key("space")
-                vga_word(4,11,"SD:",True)  # maximized second Files window
+                vga_word(4,11,"Disk C",True)  # maximized second Files window
                 move_keys("Left",34); move_keys("Up",4); key("space")
                 vga_word(4,46,"Settings"); key("s"); vga_word(156,111,"640x480")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(156,111,"320x240")
                 move_keys("Left",8); move_keys("Down",4); key("space")  # Save
-                # The pointer resets to (16,16), overlapping the title's colon.
-                wait_for(lambda s:label_matches(s,font,4,11,"SD",True)
+                # The pointer resets to (16,16), overlapping the title's "s".
+                wait_for(lambda s:label_matches(s,font,4,11,"Di",True)
                          and label_matches(s,font,40,0,"File")
                          and close_matches(s,sd,304,11,(320,240)),
                          "Save did not switch to 320x240 with both Files windows open")
                 assert config.read_bytes()==settings(**mine)
-                key("Escape"); title("SD:/GBENCH")
+                key("Escape"); title("Disk C/GBENCH")
                 wait_for(lambda s:s.resize((320,240),Image.Resampling.NEAREST).crop(tile).tobytes()==icon,
                          "the Files window lost its embedded icon in the new mode")
                 move_keys("Left",2); move_keys("Up",2); key("space"); label(4,46,"Settings")
                 key("s"); label(156,111,"320x240")
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 label(156,111,"640x480"); key("Return")
-                vga_word(36,19,"SD:/GBENCH",True)
+                vga_word(36,19,"Disk C/GBENCH",True)
                 # Another app keeps its live display until it closes. Files
                 # must not then keep the saved resolution pending.
                 move_keys("Right",x//8); move_keys("Down",y//8-5); double_click()
@@ -1151,7 +1151,7 @@ def smoke(card, host):
                 move_keys("Right",27); move_keys("Down",14); key("space")
                 vga_word(68,177,"Applies when apps close")
                 key("Return"); vga_word(100,27,"Calculator",True)
-                key("Escape"); title("SD:/GBENCH")
+                key("Escape"); title("Disk C/GBENCH")
                 key("Escape"); wait_wallpaper()
                 key("Escape"); time.sleep(.7); launch(); wait_wallpaper(); key("Escape")
                 print("Agon resolution: Cancel, live switches with Files, folder restoration and relaunch OK")
@@ -1165,7 +1165,7 @@ def smoke(card, host):
                                     f"missing VGA {text} at ({x},{y})")
                 wait_for(lambda s:wallpaper_matches(region(s,160,120),pic),"VGA wallpaper not centered")
                 word(40,0,"System"); word(592,50,"Clock",blue=True)
-                key("f"); word(36,19,"SD:",True)
+                key("f"); word(36,19,"Disk C",True)
                 def grip_from_origin():
                     move_keys("Right",35); move_keys("Down",22)
                     for _ in range(3):
@@ -1179,10 +1179,10 @@ def smoke(card, host):
                 move_keys("Left",33); move_keys("Up",22)
                 move_keys("Right",6); move_keys("Down",3)
                 drag(40,32)
-                word(356,275,"SD:",True)
+                word(356,275,"Disk C",True)
                 word(368,320,"GBENCH",blue=True)
                 move_keys("Down",2); double_click()
-                word(356,275,"SD:/GBENCH",True)
+                word(356,275,"Disk C/GBENCH",True)
                 shot=word(520,408,"SHELL.APP",blue=True)
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     folder=Path(os.environ["AGON_CAPTURE_DIR"]); folder.mkdir(parents=True,exist_ok=True)
@@ -1192,13 +1192,13 @@ def smoke(card, host):
                 key("v")
                 wait_for(lambda s:not label_matches(region(s,0,0),font,40,0,"File"),
                          "VGA saver did not start",20)
-                key("Escape"); word(356,275,"SD:/GBENCH",True)
+                key("Escape"); word(356,275,"Disk C/GBENCH",True)
                 # Open PICS/1984.PIC from this moved Files window. At 640x480 its
                 # window fits the whole 320x264 picture at 1:1 (#512): the
                 # bottom row, below scanline 255, shows without scrolling.
                 move_keys("Right",48); move_keys("Down",37); double_click()
-                word(356,275,"SD:",True)
-                move_keys("Right",10); double_click(); word(356,275,"SD:/PICS",True)
+                word(356,275,"Disk C",True)
+                move_keys("Right",10); double_click(); word(356,275,"Disk C/PICS",True)
                 double_click(); word(40,20,"1984.PIC",True)
                 raw=(sd/"PICS/1984.PIC").read_bytes()
                 colours=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
@@ -1239,26 +1239,26 @@ def smoke(card, host):
                 shot=wait_for(whole(180,184),"VGA Viewer pixels wrapped or differ from the PIC")
                 if os.environ.get("AGON_CAPTURE_DIR"):
                     shot.save(folder/"agon-vga-viewer.png")
-                key("Escape"); word(356,275,"SD:/PICS",True)
+                key("Escape"); word(356,275,"Disk C/PICS",True)
                 key("q"); word(40,20,"1984.PIC",True)
                 move_keys("Left",80); move_keys("Up",60)
                 grip_from_origin(); drag(39,31)
                 original=patch(156,98,1,450,300,16,24)
                 wait_for(lambda s:region(s,450,300).crop((0,0,16,24)).tobytes()==original,
                          "large Quick Preview did not fit the original 320x264 bitmap",35)
-                key("Escape"); word(356,275,"SD:/PICS",True)
+                key("Escape"); word(356,275,"Disk C/PICS",True)
                 key("Escape")
                 wait_for(lambda s:wallpaper_matches(region(s,160,120),pic),"VGA window left damage")
                 # Only the disposable emulator card gets the wide/tall text fixture.
                 (sd/"AATEST.TXT").write_text("W"*60+"Wide\n"+"\n".join(
                     f"Row {i:02d}" for i in range(1,36))+"\n")
-                key("f"); word(36,19,"SD:",True); word(200,64,"AATEST.TXT",blue=True)
+                key("f"); word(36,19,"Disk C",True); word(200,64,"AATEST.TXT",blue=True)
                 move_keys("Left",80); move_keys("Up",60)
                 move_keys("Right",28); move_keys("Down",6); double_click()
                 word(12,17,"AATEST.TXT",True)
                 move_keys("Right",5); move_keys("Down",15); drag(39,31,text_entry=True)
                 word(376,30,"Wide",blue=True); word(16,350,"Row 32",blue=True)
-                key("Escape"); word(36,19,"SD:",True)
+                key("Escape"); word(36,19,"Disk C",True)
                 key("Escape"); wait_for(lambda s:wallpaper_matches(region(s,160,120),pic),"VGA Files did not close")
                 key("Escape"); time.sleep(.8); launch()
                 wait_wallpaper(); key("Escape")
@@ -1327,7 +1327,7 @@ def smoke(card, host):
                 fixture("A.PIC",113,77,1); fixture("B.PIC",273,510,7); fixture("C.PIC",59,15,6)
                 (folder/"BAD.PIC").write_bytes((folder/"B.PIC").read_bytes()[:2000])
                 ax,ay,aw,ah,_=a=fitted(113,77,False)
-                key("f"); title("SD:"); at(64,40); double_click(); title("SD:/AAA")
+                key("f"); title("Disk C"); at(64,40); double_click(); title("Disk C/AAA")
                 at(144,40); double_click()
                 at(48,0); check("A.PIC",113,77,1,1)
                 key("minus"); check("A.PIC",113,77,1,0)
@@ -1339,10 +1339,10 @@ def smoke(card, host):
                 a_end=(113-(aw-6),77-((ah-33+3)>>2))     # both scrolled to their ends at 4x
                 check("A.PIC",113,77,1,3,*a_end)
                 bx,by,bw,bh,_=fitted(273,510,False)
-                key("ctrl+w"); title("SD:/AAA"); at(224,40); key("space"); key("i")
+                key("ctrl+w"); title("Disk C/AAA"); at(224,40); key("space"); key("i")
                 to((bx+1)*4+4,by+15+(bh-33)-1); key("space"); at(48,0)
                 check("B.PIC",273,510,7,1,0,510-(bh-33))
-                key("Escape"); title("SD:/AAA"); key("ctrl+w")
+                key("Escape"); title("Disk C/AAA"); key("ctrl+w")
                 check("A.PIC",113,77,1,3,*a_end)
                 key("space"); key("1"); pick_row(" C.PIC")
                 c_win=fitted(59,15,False,(ax,ay))
@@ -1350,7 +1350,7 @@ def smoke(card, host):
                 key("space"); key("1"); pick_row(" BAD.PIC")
                 filename((c_win[0]+2)*4,c_win[1]+15,"Invalid picture")
                 key("space"); key("1"); pick_row(" A.PIC"); check("A.PIC",113,77,1,1)
-                key("Escape"); title("SD:/AAA"); key("Escape")
+                key("Escape"); title("Disk C/AAA"); key("Escape")
                 for p in folder.iterdir(): p.unlink()
                 folder.rmdir(); at(16,16); same_screen(desktop)
                 print("Agon Viewer: fitted 1:1 windows, four zoom levels, clipped scrolling, two windows and GBPC 1/6/7 OK",flush=True)
@@ -1374,11 +1374,11 @@ def smoke(card, host):
                     run("xdotool","type","--delay","100",name); key("Return")
                 bad=sd/"BAD.TXT"; bad.write_bytes(b"XAOS\n-2048\n0\n32768\n")
                 view=sd/"VIEW.TXT"; exported=sd/"FRACTAL.PIC"
-                key("f"); title("SD:")
-                at(64,40); double_click(); title("SD:/GBENCH")
+                key("f"); title("Disk C")
+                at(64,40); double_click(); title("Disk C/GBENCH")
                 open_xaos()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
-                key("ctrl+w"); title("SD:/GBENCH"); key("v"); key("v"); key("ctrl+w")
+                key("ctrl+w"); title("Disk C/GBENCH"); key("v"); key("v"); key("ctrl+w")
                 xaos_picture(160)
                 assert not label_matches(screen(),font,200,0,"Task ")
                 key("equal"); at(48,0); xaos_picture(80)
@@ -1398,7 +1398,7 @@ def smoke(card, host):
                 wait_for(lambda _:view.read_bytes()==b"XAOS\n-2048\n0\n40\n",
                          "Save did not preserve the reopened view's path")
                 assert exported.read_bytes()==raw and bad.read_bytes().endswith(b"32768\n")
-                key("Escape"); title("SD:/GBENCH"); at(64,40); double_click(); title("SD:")
+                key("Escape"); title("Disk C/GBENCH"); at(64,40); double_click(); title("Disk C")
                 def exported_cell(s):
                     return next(((x,y) for y in (64,108,152) for x in (48,124,200)
                                  if label_matches(s,font,x,y,"FRACTAL.PIC",blue=True)),None)
@@ -1410,7 +1410,7 @@ def smoke(card, host):
                 rgb=((0,0,170),(255,255,255),(0,0,0),(255,0,0))
                 assert bytes(c for b in raw[14:] for i in (3,2,1,0)
                              for c in rgb[((b>>(4+i))&1)|(((b>>i)&1)<<1)])==xaos_pixels(80)
-                key("Escape"); title("SD:"); key("Escape")
+                key("Escape"); title("Disk C"); key("Escape")
                 bad.unlink(); view.unlink(); exported.unlink()
                 at(16,16); same_screen(desktop)
                 print("Agon XAOS: normal card, zoom, definition round trip, invalid Open, PIC export and preview OK",flush=True)
@@ -1420,21 +1420,21 @@ def smoke(card, host):
             def xaos():
                 # Booted desktop, pointer at 16,16. The real diagnostic guest
                 # is opened through Files and is not auto-started by the card.
-                key("f"); title("SD:")
+                key("f"); title("Disk C")
                 move_keys("Right",6); move_keys("Down",3); double_click()
-                title("SD:/GBENCH"); open_xaos()
+                title("Disk C/GBENCH"); open_xaos()
                 def window():
                     wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no XAOS window")
                 def complete():
                     return lambda s:label_matches(s,font,200,0,"Task 0038")
                 window()
-                key("ctrl+w"); title("SD:/GBENCH")
+                key("ctrl+w"); title("Disk C/GBENCH")
                 shot=wait_for(lambda s:label_matches(s,font,200,0,"Task ") and
                               not complete()(s),"no partial background render")
                 region=lambda s:s.resize((320,240),Image.Resampling.NEAREST).crop((230,0,254,8)).tobytes()
                 first=region(shot)
                 key("v")
-                wait_for(lambda s:region(s)!=first and label_matches(s,font,36,19,"SD:/GBENCH",True),
+                wait_for(lambda s:region(s)!=first and label_matches(s,font,36,19,"Disk C/GBENCH",True),
                          "render did not advance while Files had focus")
                 key("v")
                 wait_for(complete(),"background render did not finish",90)
@@ -1443,38 +1443,38 @@ def smoke(card, host):
                 key("r")
                 wait_for(lambda s:label_matches(s,font,200,0,"Task ") and not complete()(s),
                          "reset did not start a new job")
-                key("Escape"); label(116,92,"Save"); key("2"); title("SD:/GBENCH")
+                key("Escape"); label(116,92,"Save"); key("2"); title("Disk C/GBENCH")
                 wait_for(lambda s:not label_matches(s,font,200,0,"Task "),"worker survived close")
                 open_xaos(); window()
                 wait_for(complete(),"reopened XAOS did not complete",90); xaos_picture(160)
-                key("Escape"); title("SD:/GBENCH"); key("Escape"); key("Escape")
+                key("Escape"); title("Disk C/GBENCH"); key("Escape"); key("Escape")
                 time.sleep(.5); launch(); wait_wallpaper()
                 print("Agon XAOS: background rows, exact home/zoom pixels, cancel, reopen and MOS relaunch OK",flush=True)
             if os.environ.get("AGON_XAOS_ONLY"):
                 xaos()
                 return
             def xaos_busy():
-                key("f"); title("SD:")
+                key("f"); title("Disk C")
                 at(216,40); double_click(); filename(164,116,"Worker never yields")
-                key("ctrl+w"); title("SD:"); at(64,40); double_click(); title("SD:/GBENCH")
+                key("ctrl+w"); title("Disk C"); at(64,40); double_click(); title("Disk C/GBENCH")
                 open_xaos()
                 wait_for(lambda s:label_matches(s,font,144,99,"XAOS",True),"no fallback XAOS")
                 xaos_picture(160,120)
-                key("Escape"); title("SD:/GBENCH")
+                key("Escape"); title("Disk C/GBENCH")
                 label(200,0,"Task ")  # closing XAOS must not release another guest's vector
                 key("ctrl+w"); filename(164,116,"Worker never yields")
-                key("Escape"); title("SD:/GBENCH"); key("Escape"); key("Escape")
+                key("Escape"); title("Disk C/GBENCH"); key("Escape"); key("Escape")
                 time.sleep(.5); launch(); wait_wallpaper()
                 print("Agon XAOS: completed with a busy timer and preserved its owner",flush=True)
             if os.environ.get("AGON_TASK_ONLY"):
                 note=sd/"NOTES.TXT"
                 note.write_bytes(b"Testing")
                 for attempt in range(2):
-                    key("f"); title("SD:")
+                    key("f"); title("Disk C")
                     filename(200,64,"TASKDEMO.APP")
                     move_keys("Right",25); move_keys("Down",3); double_click()
                     filename(164,116,"Worker never yields")
-                    key("ctrl+w"); title("SD:")
+                    key("ctrl+w"); title("Disk C")
                     move_keys("Left",19); move_keys("Down",6); double_click()
                     filename(16,30,"Testing")
                     label(200,0,"Task ")
@@ -1489,7 +1489,7 @@ def smoke(card, host):
                     key("ctrl+w"); filename(164,116,"Worker never yields"); key("Escape")
                     filename(16,30,"Testing background")
                     wait_for(lambda s:not label_matches(s,font,200,0,"Task "),"task status not removed")
-                    key("Escape"); label(116,92,"Save"); key("2"); title("SD:")
+                    key("Escape"); label(116,92,"Save"); key("2"); title("Disk C")
                     key("Escape"); key("Escape"); time.sleep(.5)
                     if attempt==0:
                         launch(); wait_wallpaper()
@@ -1504,10 +1504,10 @@ def smoke(card, host):
                 dst=sd/"BBB"
                 # Pointer starts at (16,16); both views retain their scroll
                 # and path when focus is cycled or the other view mutates.
-                key("f"); title("SD:")
+                key("f"); title("Disk C")
                 key("o")
                 def second(path):
-                    wait_for(lambda s:label_matches(s,font,48,27,"SD:"+path,True),
+                    wait_for(lambda s:label_matches(s,font,48,27,"Disk C"+path,True),
                              f"second Files should be in {path}")
                 second("")
                 key("n"); label(80,85,"New folder name")
@@ -1516,7 +1516,7 @@ def smoke(card, host):
                 filename(136,72,"BBB"); key("Escape")
                 filename(124,64,"BBB")  # closing must not restore a stale root
                 move_keys("Right",6); move_keys("Down",3); double_click()
-                title("SD:/AAA"); filename(124,64,"SAMPLE.TXT")
+                title("Disk C/AAA"); filename(124,64,"SAMPLE.TXT")
                 move_keys("Right",10); key("space"); key("c")
                 key("m"); label(44,10,"New window"); key("1")
                 second("")
@@ -1542,12 +1542,12 @@ def smoke(card, host):
                 key("Escape")
                 wait_for(lambda _:not stage.exists(),"cancel leaked a partial file")
                 assert not copied.exists() and (src/"SAMPLE.TXT").read_bytes()==payload
-                second("/BBB"); key("ctrl+w"); title("SD:/AAA")
+                second("/BBB"); key("ctrl+w"); title("Disk C/AAA")
                 move_keys("Right",10); key("space"); key("c")
                 key("ctrl+w"); second("/BBB"); key("p")
                 wait_for(lambda _:(dst/"ZERO.TXT").exists(),"empty file did not copy")
                 assert not (dst/"ZERO.TXT").read_bytes()
-                key("Escape"); title("SD:/AAA"); key("Escape")
+                key("Escape"); title("Disk C/AAA"); key("Escape")
                 move_keys("Left",40); move_keys("Up",30)
                 move_keys("Right",2); move_keys("Down",2)
                 same_screen(desktop)
@@ -1567,7 +1567,7 @@ def smoke(card, host):
                 def file_action(n):
                     key("shift+space"); label(44,58,"Exit"); key(str(n))
                 key("f")
-                title("SD:")
+                title("Disk C")
                 filename(200,64,"NOTES.TXT")
                 move_keys("Right",25)
                 move_keys("Down",3)
@@ -1587,7 +1587,7 @@ def smoke(card, host):
                 # That click is in Notepad's text, so it takes the keyboard.
                 move_keys("Right",8)
                 key("shift+space")
-                title("SD:")
+                title("Disk C")
                 move_keys("Left",35)
                 move_keys("Right",2)
                 key("space")
@@ -1631,8 +1631,8 @@ def smoke(card, host):
                 wait_for(lambda _:dest.read_bytes()==(edited+"2").encode(),"overwrite did not persist")
                 assert not backup.exists() and not (sd/"GBSAVE.TMP").exists()
                 key("ctrl+w")
-                title("SD:")
-                at(144,40); double_click(); title("SD:/PICS")
+                title("Disk C")
+                at(144,40); double_click(); title("Disk C/PICS")
                 key("space"); key("q")
                 picture=(sd/"PICS/1984.PIC").read_bytes()
                 move_keys("Up",8)  # keep the pointer outside the pixel comparison
@@ -1644,14 +1644,14 @@ def smoke(card, host):
                 key("Escape")
                 wait_for(lambda s: label_matches(s,font,40,20,"1984.PIC",True),
                          "closing Notepad did not restore the picture")
-                key("Escape"); title("SD:/PICS"); key("Escape")
+                key("Escape"); title("Disk C/PICS"); key("Escape")
                 # Go all the way back to MOS. Neither the guest page nor a
                 # File Manager directory cache can supply this second read.
                 key("Escape"); time.sleep(.5); launch(); wait_wallpaper()
                 # Closing the first guest (slot 0) must leave the keyboard
                 # queue on for the rest of the session: no restart below.
-                key("f"); title("SD:"); key("Escape"); wait_wallpaper()
-                key("f"); title("SD:"); filename(200,64,"COPY.TXT")
+                key("f"); title("Disk C"); key("Escape"); wait_wallpaper()
+                key("f"); title("Disk C"); filename(200,64,"COPY.TXT")
                 at(224,40); double_click(); filename(16,30,edited+"2")
                 key("space")  # under the pointer, in the text: the keyboard
                 # File > New then plain Save: check the new name on the
@@ -1712,7 +1712,7 @@ def smoke(card, host):
                 assert backup.read_bytes()==b"keep recovery"
                 backup.unlink()
                 exit_prompt(); key("1")
-                title("SD:")
+                title("Disk C")
                 assert dest.read_bytes()==(lead+edited+"2").encode(), \
                     f"Save wrote {dest.read_bytes()!r}, not the edit"
                 assert not saveas_target.exists(), "Save after a cancelled Save As wrote GBENCH/COPY.TXT"
@@ -1724,7 +1724,7 @@ def smoke(card, host):
                 wait_for(lambda s: label_matches(s,font,16,30,lead+edited+"2z",blue=True),
                          "the key typed after cancelling a clean File > Exit did not reach the document")
                 exit_prompt(); key("2")  # Discard
-                title("SD:"); assert dest.read_bytes()==(lead+edited+"2").encode()
+                title("Disk C"); assert dest.read_bytes()==(lead+edited+"2").encode()
                 key("Escape")
                 source.unlink(); dest.unlink(); new.unlink()
                 at(16,16)
@@ -1776,7 +1776,7 @@ def smoke(card, host):
                 # The System menu also works over a guest, and waking a saver
                 # must consume the event instead of closing that guest.
                 key("f")
-                title("SD:")
+                title("Disk C")
                 manager=wait_for(lambda s: any(label_matches(s,font,x,y,"GEOBENCH.BIN",blue=True)
                                  for x,y in ((200,64),(48,108))), "File Manager did not finish drawing")
                 menu_roundtrip()
@@ -1789,7 +1789,7 @@ def smoke(card, host):
                          "System menu did not start Squares over Files")
                 time.sleep(.4)
                 key("Escape")  # must not close the underlying File Manager
-                title("SD:")
+                title("Disk C")
                 move_keys("Up",6)
                 same_screen(manager)
                 move_keys("Up",2)
@@ -1833,7 +1833,7 @@ def smoke(card, host):
                 blocked.rmdir()
                 key("Return")
                 wait_for(lambda s: not label_matches(s,font,64,40,"Settings",True) and
-                         label_matches(s,font,36,19,"SD:",True), "Settings did not save and close")
+                         label_matches(s,font,36,19,"Disk C",True), "Settings did not save and close")
                 from agon_config import config as saved_text
                 config=next(p for p in sd.iterdir() if p.name.upper()=="GEOBENCH.CFG")
                 assert config.read_bytes()==saved_text(SAVER="BLANK",SAVERTIME="15S",CLOCKSECS="TRUE"), \
@@ -1841,7 +1841,7 @@ def smoke(card, host):
                 wait_for(lambda s: s.getextrema()==((0,0),)*3,
                          "idle timeout did not start Blank over File Manager", timeout=21)
                 key("Escape")
-                title("SD:")
+                title("Disk C")
                 key("Escape")
                 key("Escape")
                 time.sleep(.5)
@@ -1918,10 +1918,17 @@ def smoke(card, host):
                 folder.mkdir(parents=True, exist_ok=True)
                 card_icon.save(folder / "agon-desktop.png")
             key("f")
-            title("SD:")
+            # The pointer covers the "C": wait for the window (keys sent while
+            # it loads are dropped), step clear to read the title, then back.
+            title("Disk")
+            move_keys("Right", 3)
+            title("Disk C")
+            move_keys("Left", 3)
             drag(2,2)
-            wait_for(lambda s: label_matches(s,font,52,35,"SD:",True),
+            move_keys("Right", 3)
+            wait_for(lambda s: label_matches(s,font,52,35,"Disk C",True),
                      "File Manager title did not move")
+            move_keys("Left", 3)
             filename(64,80,"GBENCH")
             move_keys("Right",27)
             move_keys("Down",20)
@@ -1942,12 +1949,12 @@ def smoke(card, host):
             move_keys("Down",2)
             same_screen(desktop)
             key("f")
-            title("SD:")
+            title("Disk C")
             icon(8, 68, 31)  # first sorted directory: GBENCH
             move_keys("Right", 6)
             move_keys("Down", 3)
             double_click()
-            title("SD:/GBENCH")
+            title("Disk C/GBENCH")
             calc_index = appnames.index("CALC.APP")
             calc_col = (calc_index + 1) % 3  # parent directory occupies cell 0
             calc_row = (calc_index + 1) // 3
@@ -1956,7 +1963,7 @@ def smoke(card, host):
             # These draws are submitted consecutively. Check the whole set in
             # one frame, not just the last glyph to reach the display.
             def folder_frame(s):
-                return (label_matches(s,font,36,19,"SD:/GBENCH",True)
+                return (label_matches(s,font,36,19,"Disk C/GBENCH",True)
                         and label_matches(s,font,68,0,"View")
                         and close_matches(s,sd,276,19)
                         and all(label_matches(s, font, x, y, appnames[i], blue=True)
@@ -1978,7 +1985,7 @@ def smoke(card, host):
             run("xdotool", "type", "--delay", "100", "6x7=")
             calculator("42")
             key("Escape")
-            title("SD:/GBENCH")
+            title("Disk C/GBENCH")
             at(72,0); key("space"); label(72,22,"List"); key("2")
             icon(20, 48, 49 + 18*calc_index, half=True)
             at(16,16)
@@ -1991,11 +1998,11 @@ def smoke(card, host):
             wait_for(error_footer, "missing File Manager error")
             manager.write_bytes(manager_bytes)
             key("f")
-            title("SD:")
+            title("Disk C")
             move_keys("Right", 16)
             move_keys("Down", 3)
             double_click()
-            title("SD:/PICS")
+            title("Disk C/PICS")
             filename(124, 64, "1984.PIC")
             def preview(name, mouse):
                 raw = (sd / "PICS" / name).read_bytes()
@@ -2026,7 +2033,7 @@ def smoke(card, host):
                     move_keys("Left",15)
                     move_keys("Up",17)
                 key("Escape")
-                title("SD:/PICS")
+                title("Disk C/PICS")
 
             preview("1984.PIC", (144,40))
             move_keys("Left", 10)
@@ -2040,7 +2047,7 @@ def smoke(card, host):
             key("space"); key("q")
             filename(48, 45, "Invalid or unsupported")  # sprite covers the end
             key("Escape")
-            title("SD:/PICS")
+            title("Disk C/PICS")
             # Odd width and nonzero padding in Mode 6: neither the padding
             # nor the previous (failed) upload may leak into the bitmap.
             damaged.write_bytes(b"GBPC" + bytes((2,6,5,0,3,0,1,26,0,6,
@@ -2164,13 +2171,13 @@ def smoke(card, host):
             launch()  # Also proves the prior invocations returned to a functioning MOS.
             wait_wallpaper()
             mouse_double_click()  # the first physical input is a double click
-            title("SD:")
+            title("Disk C")
             filename(48, 108, "GEOBENCH.BIN")
             move_keys("Right", 6)  # title bar, away from the window gadgets
             run("xdotool", "mousedown", "1", "sleep", ".15", "mousemove_relative",
                 "--", "28", "16", "sleep", ".15", "mouseup", "1")
             wait_for(lambda s: any((x,y) != (36,19) and label_matches(
-                        s,font,x,y,"SD:",True) for y in range(11,67)
+                        s,font,x,y,"Disk C",True) for y in range(11,67)
                         for x in range(4,65,4)), "PS/2 mouse did not drag File Manager")
             key("Escape")
             move_keys("Left",40)
@@ -2190,7 +2197,7 @@ def smoke(card, host):
             move_keys("Down", 2)
             same_screen(desktop)
             mouse_double_click()
-            title("SD:")
+            title("Disk C")
             filename(48, 108, "GEOBENCH.BIN")
             key("Escape")
             same_screen(desktop)

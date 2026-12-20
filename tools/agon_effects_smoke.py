@@ -84,12 +84,12 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
         def click(x,y):
             point(x,y); key("space")
         launch(command); word(40,0,"System")
-        key("f"); word(36,19,"SD:",True)
+        key("f"); word(36,19,"Disk C",True)
         wait(lambda s:matches(native(s).crop((200,64,520,304)),font,0,0,"DIRECT.SAV",False,True),
              "direct saver missing from the Files listing")
         point(216,40); double_click()
         wait(lambda s:not text(s,4,0,"512K"),"Files did not run the selected saver",15)
-        key("z"); word(36,19,"SD:",True)
+        key("z"); word(36,19,"Disk C",True)
         click(8,0); key("s"); word(64,40,"Settings",True)
         for i,name in enumerate(names):
             if i: click(240,64)

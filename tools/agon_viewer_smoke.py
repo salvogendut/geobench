@@ -250,10 +250,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         launch()
         word(40, 0, "System")
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         go(*(c + d for c, d in zip(cell("VFIT"), (16, -24))))
         double_click()
-        word(36, 19, "SD:/VFIT", True)
+        word(36, 19, "Disk C/VFIT", True)
         for name, w, h, mode in FIXTURES:
             go(*(c + d for c, d in zip(cell(name), (16, -24))))
             double_click()
@@ -318,16 +318,16 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
                 # not restore the closed window's size (#512 review).
                 maximize(name, x, y, ww)
             key("Escape")
-            word(36, 19, "SD:/VFIT", True)
+            word(36, 19, "Disk C/VFIT", True)
         key("Escape")
         word(40, 0, "System")
 
         def open_in(sub_folder, name):
             key("f")
-            word(36, 19, "SD:", True)
+            word(36, 19, "Disk C", True)
             go(*(c + d for c, d in zip(cell(sub_folder), (16, -24))))
             double_click()
-            word(36, 19, f"SD:/{sub_folder}", True)
+            word(36, 19, f"Disk C/{sub_folder}", True)
             go(*(c + d for c, d in zip(cell(name), (16, -24))))
             double_click()
 
@@ -347,7 +347,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         outside(before, None, "Esc did not restore the screen exactly")
         key("Escape")
-        word(36, 19, "SD:/VONE", True)
+        word(36, 19, "Disk C/VONE", True)
         key("Escape")
         word(40, 0, "System")
 
@@ -415,7 +415,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         outside(before, (x * 4, y, (x + ww) * 4, y + wh),
                 "leaving fullscreen changed the screen outside the Viewer")
         key("Escape")
-        word(36, 19, "SD:/VMANY", True)
+        word(36, 19, "Disk C/VMANY", True)
         key("Escape")
         word(40, 0, "System")
         exit_to_mos(key, wait)

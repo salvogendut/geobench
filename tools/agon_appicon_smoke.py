@@ -237,11 +237,11 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         launch(command)
         word(40, 0, "System")
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
 
         # Files: every variant in the icon view, then the list view's halves.
         enter("ICONS7")
-        word(36, 19, "SD:/ICONS7", True)
+        word(36, 19, "Disk C/ICONS7", True)
         for name, (data, kind) in variants.items():
             shows(*cell(name), kind, data, False, name)
         home()
@@ -253,13 +253,13 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             shows(48, 31 + 18 * row, kind, data, True, f"{name} in the list view")
         point(72, 0); key("space"); word(72, 10, "Icons"); key("1")
         refused("CUTSEVN.APP")
-        word(36, 19, "SD:/ICONS7", True)
+        word(36, 19, "Disk C/ICONS7", True)
         enter("..")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
 
         # ICONED from an icon set in /APPED, so Files stays at that folder.
         enter("APPED")
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
         enter("AICONS.IST")
         word(12, 17, "AICONS.IST", True)
 
@@ -419,13 +419,13 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
 
         # Close: Files behind relisted /APPED and shows the new icon; it launches.
         key("Escape")
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
         shows(*cell("FORMREF.APP"), "16", saved, False, "the saved FORMREF in Files")
         refused("WRONGTG.APP")                                  # closing ICONED redrew the footer
         enter("FORMREF.APP")
         word(88, 63, "GEOBENCH")
         key("Escape")
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
 
         # A save that cannot create its temp leaves both files as they were.
         temp = apped / "GBICON.TMP"
@@ -454,14 +454,14 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(116, 92, "Save")
         key("2")                                                # Don't Save
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
         snap("7-closed")
         assert target.read_bytes() == saved
         temp.unlink()
         enter("FORMREF.APP")
         word(88, 63, "GEOBENCH")
         key("Escape")
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
 
         # Save As over another app is refused: it would replace that app's code.
         enter("AICONS.IST")
@@ -528,7 +528,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         else:
             key("Escape")
 
-        word(36, 19, "SD:/APPED", True)
+        word(36, 19, "Disk C/APPED", True)
         for name, title in (("EDITED.APP", "GEOBENCH"), ("MAHJONG.APP", "Kana Mahjong")):
             enter(name)
             if title == "GEOBENCH":
@@ -536,7 +536,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             else:
                 word(4, 13, title, True)
             key("Escape")
-            word(36, 19, "SD:/APPED", True)
+            word(36, 19, "Disk C/APPED", True)
         assert not [p for p in apped.iterdir() if p.name.startswith("GBICON")]
         key("Escape")
         exit_to_mos(key, wait)

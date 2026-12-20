@@ -73,7 +73,7 @@ backdrop, dragging icons, opening apps and menus:
   layout. Moving icons needs no disk access. Missing or invalid artwork uses
   the standard icon; MSX also falls back if no mapper segment is free. Built-in
   apps such as Calculator and Clock keep the same themed icons as Files.
-  System > **Tidy Icons** puts the drive (SD: on AgonLight2), Clock and Trash
+  System > **Tidy Icons** puts the drive (Disk C on AgonLight2), Clock and Trash
   icons back where they start and lines the shortcuts up in columns: under the
   drives on the left and under Clock on the right, each on its own side of the
   screen, evenly spaced. On CPC, MSX2 and PCW a full column goes on in a second
