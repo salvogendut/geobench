@@ -3093,10 +3093,10 @@ wm_rp_i         equ   #12FE
 ; message (p0 = byte column) and consume the click. The app's page is mapped
 ; (it called GB_POLL), so the handler is a direct CALL - no bank trampoline.
 menu_dispatch
-                if STORAGE_ALBIREO
+                if STORAGE_ALBIREO+STORAGE_M4
                 ld    a,(UI_MODAL)            ; app-owned forms use exactly 1; a filename byte
                 dec   a                        ; left by storage must not masquerade as a dialog
-                ret   z
+                ret   z                        ; (M4SAVE.MOD's name at #1702 covers it too)
                 endif
                 ld    a,(wm_ui_modal)         ; a paged UI dialog is up? then the focused app's
                 or    a                        ; bank is swapped out for the module - do NOT call

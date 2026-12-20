@@ -83,7 +83,7 @@ rdm_miss
                 ret
                 endif
 
-                if STORAGE_ALBIREO             ; CH376 storage requests share the UI transfer area
+                if STORAGE_ALBIREO+STORAGE_M4  ; CH376 / M4SAVE storage requests share the UI transfer area
 wm_ui_modal     defb  0                        ; private to the kernel, not part of the filename at #1702
                 else
 wm_ui_modal     equ   UI_MODAL
