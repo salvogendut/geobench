@@ -179,7 +179,7 @@ fi
                                    # and clip-aware wallpaper repaint path.
 FILEMGR_APP_PROBE=1
 if [ "$PREEMPTIVE" = "1" ]; then FILEMGR_APP_PROBE=0; fi
-APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7960 DOC=1 SCROLL=1 APP_PROBE="$FILEMGR_APP_PROBE" REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/FILEMGR.RAW # FILEMGR: tight split; app-specific icon names use a compact table
+APPDEFS="-DGBDOC_NOFILE" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7960 DOC=1 SCROLL=1 APP_PROBE="$FILEMGR_APP_PROBE" REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/FILEMGR.RAW # FILEMGR: tight split; app-specific icon names use a compact table
                                    # the gb_doc-grown code + ".." entry; the 128-entry listing cache
                                    # (#118) fits the rest. DOC=1 = View menu (Fullscreen/Icons-List) (#142)
 APP_ICON=apps/viewer/icon.asm GBLIB_SRC="$VIEWER_GBLIB" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7300 DOCRO=1 SCROLL16=1 REPAINTTOP=1 tools/build_capp.sh apps/viewer build/VIEWER.RAW # VIEWER: image-only, read-only
@@ -192,7 +192,7 @@ APP_ICON=apps/notepad/icon.asm GBLIB_SRC="$NOTEPAD_GBLIB" APPDEFS="$NOTEPAD_APPD
 APP_ICON=apps/iconed/icon.asm GBLIB_SRC="$ICONED_GBLIB" APPDEFS="-DGBUI_APPICON_PICKER -DGBDOC_BOUNDED_IO" APP_CFLAGS="--max-allocs-per-node 100000" DATA_LOC=0x7000 DOC=1 BUTTON=1 REPAINTTOP=1 tools/build_capp.sh apps/iconed build/ICONED.RAW # ICONED: header-aware .APP picker; document lives in a borrowed app page
                                    # the gb_doc/fullscreen code so the 6656-B icon-set buffer
                                    # (BUFSZ, holds DEFAULT.IST) + 256-B packed grid fit (#110/#142)
-DATA_LOC=0x6780 DOC=1 WIDGETS=1 STEPPER=1 FORM=1 TIMESET=1 tools/build_capp.sh apps/clock  build/CLOCK.RAW # CLOCK (C/SDCC): View>Fullscreen + Options
+APPDEFS="-DGBDOC_NOFILE" DATA_LOC=0x6780 DOC=1 WIDGETS=1 STEPPER=1 FORM=1 TIMESET=1 tools/build_capp.sh apps/clock  build/CLOCK.RAW # CLOCK (C/SDCC): View>Fullscreen + Options
                                    # via the shared gb_doc menu system (#142) -> build/CLOCK.RAW
 APP_ICON="$PAINT_APP_DIR/icon.asm" GBLIB_SRC="$PAINT_GBLIB" APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" HELPER_CFLAGS="--opt-code-size --max-allocs-per-node 100000" DATA_LOC=0x7D00 PICKER=1 SIZEPROMPT=1 GBWIN=0 tools/build_capp.sh "$PAINT_APP_DIR" build/PAINT.RAW # PAINT: three app-owned panes + banked 20x20 editor
                                    # + name prompt (gbdlg.c + gbprompt.c) for its File menu (#114)

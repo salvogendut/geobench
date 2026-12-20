@@ -998,6 +998,9 @@ static void n_frame(void)
 #endif
         unsigned char r = gb_doc_frame();         /* a File/Edit menu/dialog ran (#142) */
         if (r) {
+#ifndef GB_AGON
+            if (r == GB_DOC_CLOSED) return;       /* File > Quit closed the window */
+#endif
             keycool = KEYCOOL;                          /* flush the dialog click's buffered keys */
 #ifdef GBDOC_BOUNDED_IO
             if (was_busy) {                       /* completed a background load/save: only our

@@ -64,18 +64,34 @@ static unsigned char   g_def[1 + DOC_MAXTITLES * 9];   /* MENU_DEF: count, {col,
 /* The File menu is built per-app: only items whose hook exists appear, so a
  * read-only app (on_open only) shows just "Load", and a document-less app (the
  * File Manager) shows no File title at all (#142). file_act maps each visible
- * item back to its action. */
-#ifdef GB_AGON
-static const char     *file_items[7]; /* five optional actions, Exit, terminator */
-#else
-static const char     *file_items[6];
+ * item back to its action. Any File menu ends with Quit (Exit on the Agon). */
+static const char     *file_items[7]; /* five optional actions, Quit, terminator */
+static unsigned char   file_act[6];   /* per visible item: 0 New,1 Load,2 Save,3 Save As,4 Export,5 Quit */
+#if !defined(GB_AGON) && !defined(GBDOC_NOFILE)
+/* Quit sends the window's own proc GB_MSG_CLOSE, as the close gadget does, so each
+ * app offers to save, frees what it borrowed (Viewer's picture banks, Iconed's page)
+ * and closes. The kernel keeps the focused window's proc in APP_HANDLER (#1300), and
+ * only the focused window has a live File menu. An app with no File items (File
+ * Manager, Clock, Telnet) builds with GBDOC_NOFILE and carries none of it. */
+#define DOC_QUIT
+typedef void (*doc_proc_t)(void);
+#define DOC_APP_PROC (*(doc_proc_t *)0x1300)
+#define DOC_WM_NWIN  (*(volatile unsigned char *)0x1350)   /* live window count */
 #endif
-static unsigned char   file_act[6];   /* per visible item: 0 New,1 Load,2 Save,3 Save As,4 Export */
 static unsigned char   file_nf;       /* number of visible File items */
 static void            file_action(unsigned char sel);
 static const char *const confirm_items[] = { "Save", "Don't Save", "Cancel" };
 
 static unsigned char slen(const char *s) { unsigned char n = 0; while (s[n]) n++; return n; }
+
+/* file_add: append one visible File item and the action it runs. */
+static void file_add(const char *label, unsigned char act)
+{
+    unsigned char i = file_nf;
+    file_items[i] = label;
+    file_act[i] = act;
+    file_nf = (unsigned char)(i + 1);
+}
 
 #ifndef GBDOC_RO       /* to_83 / name83 are only used by Save As (omitted in read-only) */
 /* to_83: "NAME.EXT" (or "NAME") -> an 11-byte space-padded 8.3 name (no dot) for
@@ -147,23 +163,23 @@ void gb_doc(const gb_doc_t *d)
     g_want = 0;
     g_ntitles = 0;
     {                                 /* build the File menu from the hooks present */
-        unsigned char nf = 0;
-        if (d->on_new)  { file_items[nf] = "New";     file_act[nf++] = 0; }
-        if (d->on_open) {
+        unsigned char nf;
+        file_nf = 0;
+        if (d->on_new)  file_add("New", 0);
 #ifdef GB_AGON
-            file_items[nf] = "Open";
+        if (d->on_open) file_add("Open", 1);
 #else
-            file_items[nf] = "Load";
+        if (d->on_open) file_add("Load", 1);
 #endif
-            file_act[nf++] = 1;
-        }
-        if (d->on_save) { file_items[nf] = "Save";    file_act[nf++] = 2;
-                          file_items[nf] = "Save As"; file_act[nf++] = 3; }
-        if (d->export_label) { file_items[nf] = d->export_label; file_act[nf++] = 4; }
+        if (d->on_save) { file_add("Save", 2); file_add("Save As", 3); }
+        if (d->export_label) file_add(d->export_label, 4);
 #ifdef GB_AGON
-        if (nf) { file_items[nf] = "Exit"; file_act[nf++] = 5; }
+        if (file_nf) file_add("Exit", 5);
+#elif defined(DOC_QUIT)
+        if (file_nf) file_add("Quit", 5);
 #endif
-        file_items[nf] = 0; file_nf = nf;
+        nf = file_nf;
+        file_items[nf] = 0;
         if (nf) {                     /* a document-less app gets no File title at all */
             g_label[g_ntitles]   = "File";
             g_items[g_ntitles]   = file_items;
@@ -652,6 +668,12 @@ static void file_action(unsigned char sel)
             gb_wm_close();
         return;
     }
+#elif defined(DOC_QUIT)
+    if (a == 5) {
+        gb_msg.type = GB_MSG_CLOSE;
+        DOC_APP_PROC();
+        return;
+    }
 #endif
     if      (a == 0) do_new();
     else if (a == 1) do_load();
@@ -703,7 +725,15 @@ unsigned char gb_doc_frame_key(unsigned char c)
 #ifndef GBDOC_RO
     gb_wm_damage(gb_wm_x(), gb_wm_y(), gb_wm_w(), gb_wm_h());
 #endif
+#ifdef DOC_QUIT
+    {
+        unsigned char n = DOC_WM_NWIN;
+        if (g_handler[t]) g_handler[t](sel);     /* File / Edit / View / app menu */
+        if (DOC_WM_NWIN < n) return GB_DOC_CLOSED;   /* Quit closed us; gb_wm_close repainted */
+    }
+#else
     if (g_handler[t]) g_handler[t](sel);         /* File / Edit / View / app menu */
+#endif
     if (g_handler[t] == edit_action) {           /* Edit only touched the window CONTENT (frame intact): */
         if (sel == 1) {                          /* Copy: nothing drawn -> undo the clamp */
 #ifndef GBDOC_RO

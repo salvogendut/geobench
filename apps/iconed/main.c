@@ -1231,6 +1231,7 @@ static void ie_frame(void)
 #else
     was_busy = gb_doc_busy();
     doc_result = gb_doc_frame();
+    if (doc_result == GB_DOC_CLOSED) return;      /* File > Quit closed the window */
     if (doc_result) {
         busy = gb_doc_busy();
         if (save_title_repaint) {
