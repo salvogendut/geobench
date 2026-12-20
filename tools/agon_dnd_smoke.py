@@ -315,8 +315,9 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         t.word(12, 17, "SET.CFG", True)
         t.word(16, 30, "GEOBENCH", blue=True)
         if typed:                           # Notepad saves back to a .CFG, not only .TXT
-            t.go(40, 43)                    # it opens without the keyboard (#534): a click in
-            key("space")                    # the text takes it. Not the top row, which is read below
+            t.go(160, 30)                   # it opens without the keyboard (#534): a click in
+            key("space")                    # the text takes it. Past the end of the top row's
+                                            # text: the caret goes before its CR+LF (#547)
             key(typed)
             key("Escape")                   # stop typing
             key("Escape")
@@ -324,7 +325,8 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
             key("1")
             def saved(_):
                 data = cfg.read_bytes()     # the text, with one character added at the click
-                return data.count(typed.encode()) == 1 and data.replace(typed.encode(), b"") == TEXT
+                return (data.count(typed.encode()) == 1 and data.replace(typed.encode(), b"") == TEXT
+                        and b"drop" + typed.encode() + b"\r\n" in data)
             def where():
                 data = cfg.read_bytes(); i = data.find(typed.encode())
                 return (f"{len(data)} bytes, {typed!r} at {i} (line {data[:i].count(b'\n') + 1}): "
