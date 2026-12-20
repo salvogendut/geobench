@@ -132,10 +132,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         launch()
         word(40, 0, "System")
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         go(*(c + d for c, d in zip(cell("NPFS"), (16, -24))))
         double_click()
-        word(36, 19, "SD:/NPFS", True)
+        word(36, 19, "Disk C/NPFS", True)
         go(*(c + d for c, d in zip(cell("DRAFT.TXT"), (16, -24))))
         double_click()
         window(("First line", "Second line"), "DRAFT.TXT")
@@ -200,7 +200,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("5")
         word(*PROMPT, "Save", message="File > Exit offered no Save after a cancelled dialog")
         key("1")
-        word(36, 19, "SD:/NPFS", True, message="saving did not close Notepad")
+        word(36, 19, "Disk C/NPFS", True, message="saving did not close Notepad")
         expected = b"First line!\nSecond lineYZw Xnd"
         wait(lambda _: doc.read_bytes() == expected,
              f"{mode}: Save wrote {doc.read_bytes()!r}, not {expected!r}", 15)

@@ -145,23 +145,23 @@ class Session:
         self.launch()
         self.word(40, 0, "System")
         self.key("f")
-        self.word(36, 19, "SD:", True)
+        self.word(36, 19, "Disk C", True)
         cells = [(x, y) for y in (64, 108, 152) for x in (48, 124, 200)]
         cell = self.find("DNDB", cells)
         self.go(cell[0] + 16, cell[1] - 24)
         self.double_click()
-        self.word(36, 19, "SD:/DNDB", True)
+        self.word(36, 19, "Disk C/DNDB", True)
         self.window_to(60, 22, -32)              # x 8 -> 0
-        self.word(4, 19, "SD:/DNDB", True)
+        self.word(4, 19, "Disk C/DNDB", True)
         self.key("o")                            # cascaded at x 11, y 24
-        self.word(48, 27, "SD:", True)
+        self.word(48, 27, "Disk C", True)
         cells2 = [(x + 12, y + 8) for x, y in cells]
         cell = self.find("DNDA", cells2)
         self.go(cell[0] + 16, cell[1] - 24)
         self.double_click()
-        self.word(48, 27, "SD:/DNDA", True)
+        self.word(48, 27, "Disk C/DNDA", True)
         self.window_to(80, 30, -32)              # x 11 -> 3
-        self.word(16, 27, "SD:/DNDA", True)
+        self.word(16, 27, "Disk C/DNDA", True)
         return [(x - 32, y) for x, y in cells2]
 
     @staticmethod
@@ -199,12 +199,12 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         launch()
         t.word(40, 0, "System")
         t.word(edge, bottom + 34, "Trash", blue=True)
-        t.go(24, 32)                          # SD: opens Files on a double click only
+        t.go(24, 32)                          # Disk C opens Files on a double click only
         key("space")
         time.sleep(1.5)                       # past the 1 s double-click time
-        t.gone(36, 19, "SD:", blue=False, selected=True)
+        t.gone(36, 19, "Disk C", blue=False, selected=True)
         double_click()
-        t.word(36, 19, "SD:", True)
+        t.word(36, 19, "Disk C", True)
         t.go(edge + 24, 32)                   # Clock with a guest still open
         key("space")
         t.word(100, 23, "Clock", True)
@@ -212,7 +212,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         t.gone(100, 23, "Clock", blue=False, selected=True)
         t.go(64, 40)
         double_click()
-        t.word(36, 19, "SD:/AA", True)
+        t.word(36, 19, "Disk C/AA", True)
         for x, name, dest in ((124, "TRY.APP", 160), (200, "NOTE.TXT", 72)):
             t.word(x, 64, name, blue=True)
             t.drag(x + 16, 40, dest, bottom + 16)
@@ -281,7 +281,7 @@ def shortcuts(sd, launch, key, run, screen, wait, matches, font, double_click, m
         exit_to_mos(key, wait)
         other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
         layout.unlink()
-        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, SD: double click, labels, Clock, "
+        print(f"Agon shortcuts {t.mode}: embedded/themed pixels, restart, launch, move, Disk C double click, labels, Clock, "
               "Trash, and .SAV/.CFG/.HTM from the desktop and Files OK", flush=True)
 
 
@@ -398,16 +398,16 @@ def other_types(t, sd, folder, layout, at, ist, launch, key, wait, double_click)
     launch()
     t.word(40, 0, "System")
     key("f")
-    t.word(36, 19, "SD:", True)
+    t.word(36, 19, "Disk C", True)
     t.go(64, 40)
     double_click()
-    t.word(36, 19, "SD:/AA", True)
+    t.word(36, 19, "Disk C/AA", True)
     cells = [(x, y) for y in (64, 108, 152) for x in (48, 124, 200)]
     for name, check in (("PAGE.HTM", browser), ("SET.CFG", lambda: notepad(None))):
         t.go(*Session.icon(t.find(name, cells)))
         double_click()
         check()
-        t.word(36, 19, "SD:/AA", True)
+        t.word(36, 19, "Disk C/AA", True)
     key("Escape")
     t.word(40, 0, "System")
     exit_to_mos(key, wait)
@@ -446,10 +446,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.go(x - x % 4 + 3, y)                   # the column's last pixel
         t.held((1, 0))
         key("space")
-        t.word(16, 27, "SD:/DNDA/SUB", True)
+        t.word(16, 27, "Disk C/DNDA/SUB", True)
         t.go(*icon(".."))
         double_click()
-        t.word(16, 27, "SD:/DNDA", True)
+        t.word(16, 27, "Disk C/DNDA", True)
         t.word(*grid["SUB"], "SUB", blue=True)
         # Dragged away and back, a press is a drag: it ends a double-click.
         t.go(*icon("SUB"))
@@ -457,8 +457,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.held((8, 0), (-8, 0))
         time.sleep(1.5)
         shot = screen()
-        assert t.has(shot, 16, 27, "SD:/DNDA", True) and \
-            not t.has(shot, 16, 27, "SD:/DNDA/SUB", True), \
+        assert t.has(shot, 16, 27, "Disk C/DNDA", True) and \
+            not t.has(shot, 16, 27, "Disk C/DNDA/SUB", True), \
             f"{mode}: a drag away and back counted as the second click"
         opens.take()                            # opening SUB and back relisted DNDA
 
@@ -475,10 +475,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
              (b / "COPYME.TXT").read_bytes() == TEXT, f"{mode}: copy into DNDB differs", 30)
         assert not (b / "GBCOPY.TMP").exists()
         key("ctrl+w")
-        t.word(4, 19, "SD:/DNDB", True)
+        t.word(4, 19, "Disk C/DNDB", True)
         t.word(168, 64, "COPYME.TXT", blue=True)  # DNDB: .., CLASH, COPYME
         key("ctrl+w")
-        t.word(16, 27, "SD:/DNDA", True)
+        t.word(16, 27, "Disk C/DNDA", True)
 
         # A name already in DNDB is refused and left as it was.
         t.drag(*icon("CLASH.TXT"), *TARGET)
@@ -534,7 +534,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.word(12, 17, "CLASH.TXT", True)       # Notepad on top
         key("ctrl+w")
         key("ctrl+w")                           # DNDB, then DNDA on top
-        t.word(16, 27, "SD:/DNDA", True)
+        t.word(16, 27, "Disk C/DNDA", True)
         t.drag(*icon("CLASH.TXT"), *drop)
         t.word(56, 87, "Close the open file first")
         key("Escape")
@@ -544,10 +544,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         t.word(12, 17, "CLASH.TXT", True)       # still clean: no " *"
         assert not t.has(screen(), 12 + 6 * 9, 17, " *", True), f"{mode}: document now dirty"
         key("Escape")
-        t.word(16, 27, "SD:/DNDA", True)
+        t.word(16, 27, "Disk C/DNDA", True)
 
         key("Escape")
-        t.word(4, 19, "SD:/DNDB", True)
+        t.word(4, 19, "Disk C/DNDB", True)
         key("Escape")
         t.word(40, 0, "System")
         exit_to_mos(key, wait)
@@ -590,7 +590,7 @@ def free_space(image, launch, key, run, screen, wait, matches, font, double_clic
     fat = "FAT" + fat[-2:]
     kib = free_bytes(image) // 1024
     if not drag:
-        title = f"SD: {kib_text(kib)} free"
+        title = f"Disk C {kib_text(kib)} free"
         launch()
         wait(lambda s: matches(s, font, 40, 0, "System"), "no desktop", 30)
         key("f")
@@ -604,10 +604,10 @@ def free_space(image, launch, key, run, screen, wait, matches, font, double_clic
     grid = dict(zip(("..", "GONE.TXT", "FREE.BIN"), cells))     # text sorts first
 
     def titles(free):
-        top = f"SD:/DNDA {kib_text(free)} free"
+        top = f"Disk C/DNDA {kib_text(free)} free"
         t.word(16, 27, top, True)
         key("ctrl+w")                           # the other window, never relisted
-        t.word(4, 19, f"SD:/DNDB {kib_text(free)} free", True)
+        t.word(4, 19, f"Disk C/DNDB {kib_text(free)} free", True)
         key("ctrl+w")
         t.word(16, 27, top, True)
 

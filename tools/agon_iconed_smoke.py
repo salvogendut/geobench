@@ -169,7 +169,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         launch(command)
         word(40, 0, "System")
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         open_root("MYICONS.IST")
         slot0, slot1 = ist_pens(refined, 0), ist_pens(refined, 1)
         editor(slot0, "IST slot 1 on open")
@@ -227,7 +227,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(116, 92, "Save")
         key("1")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         wait(lambda _: (sd / "NEW1.IST").read_bytes() == new1,
              f"{command}: closing with Save kept the undone pixel")
         open_root("NEW1.IST")
@@ -304,7 +304,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(116, 92, "Save")
         key("2")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         assert (sd / "NEWPTR.SPR").read_bytes() == bytes(expect)
         assert not [p for p in sd.iterdir() if p.name.startswith("GBICON")]
         key("Escape")

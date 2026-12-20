@@ -171,14 +171,14 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         launch()
         word(40, 0, "System")
         key("f")
-        word(36, 19, "SD:", True)
+        word(36, 19, "Disk C", True)
         def gbench(s):
             return next(((cx, cy) for cy in (64, 108, 152) for cx in (48, 124, 200)
                          if has(s, cx, cy, "GBENCH", blue=True)), None)
         cell = gbench(wait(gbench, f"{mode}: GBENCH folder missing from Files"))
         go(cell[0] + 16, cell[1] - 24)
         double_click()
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         # SNDTEST.APP starts the fourth row: scroll one row, as for XAOS.
         word(200, 152, "SHELL.APP", blue=True)
         go(40, 176)
@@ -254,7 +254,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         time.sleep(.3)
         at = (audio.mark() - start) / RATE
         key("ctrl+w")
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         spans = heard(start, 3.0)
         tones = [f for s in spans for _, _, f in s["tones"]]
         assert spans and len(tones) < 8 and spans[-1]["end"] <= at + LEASE + .3, \
@@ -300,7 +300,7 @@ def exercise(sd, recording, launch, key, run, screen, wait, matches, font, doubl
         # Close during the scale: the window goes and the sound with it.
         go((x + w - 2) * 4 + 2, y + 6)        # the close gadget
         cut_short(lambda: key("space"), "closing")
-        word(36, 19, "SD:/GBENCH", True)
+        word(36, 19, "Disk C/GBENCH", True)
         key("Escape")
         word(40, 0, "System")
         exit_to_mos(key, wait)
