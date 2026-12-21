@@ -2014,9 +2014,18 @@ kgk_dirkeys     db    10, 0,1,2,8, 72,73,74,75, 76,77 ; cursor + joystick dirs +
                                               ; (fire = the click; it also buffers a
                                               ; char, e.g. 'Z' - drop it while held)
 
+; k_pad (GB_PAD): the directions held at the last poll, for full-screen games.
+; A = 2 freezes the hidden pointer where it is, so that the keys only steer the
+; game and fire never lands on the top bar; A = 0 gives it back. -> A = bits
+; 0-3 up, down, left, right.
+k_pad
+                ld    (cur_supp),a
+                ld    a,(in_joy_dirs)
+                ret
+
 ; k_vsync (old GB_VSYNC): retired (#274) - apps are frame-paced by the WM loop.
-; The #8048 ABI slot is now GB_PICEDIT under WM_GADGETS (#288); GB_BLITE remains
-; the shared k_ret0 ("no ESC" A=0 return). Addresses stay fixed.
+; The #8048 ABI slot is now GB_PICEDIT under WM_GADGETS (#288). Addresses stay
+; fixed.
 
 ; k_onevent (GB_ONEVENT): retired (#274) - no caller left; apps register their handler
 ; via the gb_win_t descriptor (wm_register/k_wm_managed write APP_HANDLER through

@@ -281,6 +281,7 @@ floppy/card storage, MSX DOS drives, and PCW floppies.
 | Notepad | Bounded root document job | Preemptive builds load/save 512 bytes per frame, serialize storage, clean partial saves, and cap input shifts to two characters per frame. Validate maximum files and deferred save actions. |
 | Icon Editor | Bounded root document job | Loads and saves 512 bytes per frame while preserving borrowed-bank, preview, and active-icon-set reload state. |
 | Mahjong | Root-owned game | Measure deal/shuffle/hint and full-board draws; tile interaction is otherwise event-driven. |
+| Quilt | Root-owned game | One game step per frame, as in the QUILT saver; level setup draws in one frame. |
 | Disk Utility | Root-owned destructive I/O | Formatting remains atomic kernel/module work; enforce modal state and error cleanup. |
 | Nettest | Root-owned network state machine | Verify every transport state has a timeout and performs one bounded operation per frame. |
 | Time Sync | Root-owned serial state machine | Verify bounded polling, timeout, cancellation, and clock-setting completion. |

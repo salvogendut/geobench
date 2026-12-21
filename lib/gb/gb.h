@@ -317,6 +317,17 @@ unsigned char gb_fs_save(char *buf, unsigned int len);   /* save opened file -> 
                                                          /* 1 ok / 0 fail         */
 unsigned char gb_fs_free_kib(unsigned int *kib);          /* free space in KiB; 1 known */
 unsigned char gb_getkey(void);        /* typed char from the keyboard, 0 if none  */
+#ifndef GB_AGON
+/* The directions held at the last poll, for full-screen games: cursor keys and
+ * joystick, except that the CPC kernel reads only the joystick. GB_PAD_ON on
+ * every frame freezes the hidden pointer; call it with 0 before closing. */
+#define gb_pad ((unsigned char (*)(unsigned char))0x8018)
+#define GB_PAD_ON    2
+#endif
+#define GB_PAD_UP    1
+#define GB_PAD_DOWN  2
+#define GB_PAD_LEFT  4
+#define GB_PAD_RIGHT 8
 
 /* Event callback (issue #32): the kernel calls the window's registered handler when
  * an event it owns occurs - e.g. a click in the top bar (GB_MSG_MENU). Registration

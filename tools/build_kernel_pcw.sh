@@ -118,6 +118,9 @@ APPDEFS="-DGB_PCW" DATA_LOC=0x6200 tools/build_capp.sh apps/brsave build/pcw/BRS
 APPDEFS="-DGB_PCW" DATA_LOC=0x7400 tools/build_capp.sh apps/timesync build/pcw/TIMESYNC.RAW
 APP_ICON=apps/shell/icon.asm APPDEFS="-DGB_PCW" DATA_LOC=0x6D00 SCROLL=1 tools/build_capp.sh apps/shell build/pcw/SHELL.RAW
 APP_ICON=apps/mahjong/icon.asm APPDEFS="-DGB_PCW" DATA_LOC=0x7900 DIALOGS=1 tools/build_capp.sh apps/mahjong build/pcw/MAHJONG.RAW
+# QUILT.APP: the board leaves this one only a few bytes of its bank.
+python3 tools/gblib_subset.py lib/gb/gblib.s build/pcw/GBLIBQUILT.s apps/quiltapp/gblib.symbols
+APP_ICON=apps/quiltapp/icon.asm GBLIB_SRC=build/pcw/GBLIBQUILT.s APPDEFS="-DGB_PCW" APP_CFLAGS="--opt-code-size --max-allocs-per-node 20000" DATA_LOC=0x67B0 GBWIN=0 SOUND=1 tools/build_capp.sh apps/quiltapp build/pcw/QUILTAPP.RAW
 APPDEFS="-DGB_PCW" DATA_LOC=0x6800 BUTTON=1 tools/build_capp.sh apps/calculator build/pcw/CALC.RAW
 # savers: the PORTABLE (pure gb_* API) subset - the direct-#C000 ones need a
 # PCW plot path first (follow-up)

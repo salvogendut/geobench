@@ -644,6 +644,10 @@ Hiragana; switching scripts starts a fresh deal. N, U, H, Q and K are also
 available as shortcuts. Both apps use
 movable, fixed-size windows at either resolution.
 
+**QUILT.APP** takes the whole screen. The arrow keys walk the seams; hold Space
+to stitch out into the cloth, and keep it held for double score. **P** pauses,
+**M** turns the sound off and on, and Esc returns to the desktop.
+
 **SNDTEST.APP** plays through VDP audio channel 0. **Scale** (or T) plays
 C4 to C5, **Noise** (N) plays half a second of noise and **Stop** (S)
 silences it, as does closing the window. The app gets frames only while it

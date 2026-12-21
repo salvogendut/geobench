@@ -25,6 +25,7 @@ preempted.
 | basic    | `BASIC.APP` / `BASRUN.APP` | external GB-BASIC editor and GW-BASIC-flavoured runtime, with examples and a graphics overlay |
 | xaos     | `XAOS.APP`     | fractal generator, exports portable `.PIC` files |
 | mahjong  | `MAHJONG.APP`  | Kana Mahjong solitaire with selectable Katakana/Hiragana tiles, solvable Turtle deals, Undo and Hint |
+| quiltapp | `QUILT.APP`    | arcade game: claim the cloth by sewing patches, away from the tangle and the snips; the game the QUILT saver plays by itself — see [below](#quilt) |
 | calculator | `CALC.APP`   | fixed-point desktop calculator with basic arithmetic, percentage and square root |
 | clock    | `CLOCK.APP`    | analog clock widget |
 | settings | `SETTINGS.APP` | control panel — font / icons / cursor / backdrop / wallpaper / desktop colours on CPC/MSX2 / screensaver, friendly 4-colour / 16-colour next-boot selection on MSX2, PCW PerryNet baud, and Return to Defaults; PCW omits palette controls because its display is fixed monochrome; persisted to `GEOBENCH.CFG` |
@@ -63,7 +64,7 @@ The Main CPC boot floppy carries `SQUARES.SAV`; the CPC floppy set carries the
 remaining savers across `COMPANION.DSK` and `EXTRAS.DSK` (`XROACH.SAV`,
 `CATCLK.SAV`, `HELIX.SAV`, `HENON.SAV`, `FOREST.SAV`, and `MOUNTAIN.SAV` with
 its module are on Extras to preserve Companion allocation blocks). `QUILT.SAV`
-does not fit on the CPC floppies. The Albireo/M4 card and MSX2 distributions
+does not fit on the CPC floppies, nor does `QUILT.APP`. The Albireo/M4 card and MSX2 distributions
 carry all 18 savers together.
 
 | Saver | Disk file | Effect |
@@ -89,7 +90,8 @@ carry all 18 savers together.
 
 ### Quilt
 
-`QUILT.SAV` shows somebody playing an arcade game, but nobody is.
+`QUILT.SAV` shows somebody playing an arcade game, but nobody is. `QUILT.APP`
+is the same game with you at the keys.
 
 - **The button** walks along the seams and dashes out into the cloth, sewing a
   thread behind it. When it reaches a seam again, the side without the tangle
@@ -101,6 +103,22 @@ carry all 18 savers together.
   from its start.
 - Slow stitches score double. At 75% the last patches are sewn and the next
   level starts, faster and in new colours. After three lives the title returns.
+
+`QUILT.APP` takes the whole screen:
+
+| Key | |
+|---|---|
+| Arrow keys, joystick | walk along the seams; steer the thread |
+| Space, fire | hold to leave a seam and stitch. Keep it held to the end for fine stitches: half as fast, twice the score |
+| P, M | pause; sound off and on |
+| Esc | back to the desktop |
+
+Every 25000 points earn a new button, up to three in the box. The best score is
+kept until you leave.
+
+Both build from `apps/quilt/quilt.h`, which has the board, the drawing and the
+rules. `apps/quilt/main.c` adds the self-player and `apps/quiltapp/main.c` the
+controls, sound and title page.
 
 The board is a byte per 4×4-pixel cell, sized per target, and seams only run on
 even rows and columns, so two of them never touch. The patches are dithers on

@@ -212,6 +212,11 @@ backdrop, dragging icons, opening apps and menus:
   sets. New deals are assigned along a known legal Turtle-layout removal order,
   guaranteeing a solution. Matching always uses identical Kana; Game provides
   New, Undo, Hint and Quit, while Tiles starts a new deal with either alphabet.
+- **Quilt** — a fullscreen arcade game, played with the arrow keys or a
+  joystick. Sew threads across the cloth to claim it as patches, before the
+  tangle or the snips get to you. It is the game of the QUILT screensaver, with
+  sound. It ships on the CPC card (not the floppies), MSX2, the PCW Companion
+  disk and the Agon.
 - **Screensavers** — self-contained apps shipped with a `.SAV` extension. The
   desktop's idle timer (global, so it fires over any app) launches the configured
   module after the timeout; any pointer move / click / key returns to the desktop.
