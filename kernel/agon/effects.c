@@ -29,12 +29,13 @@ static const char *const colours[]={"Black","Red","Green","Yellow","Blue","Magen
     "Silver","Grey","Bright red","Lime","Gold","Bright blue","Pink","Aqua","White"};
 static const char *const roles[]={"Window","Face","Ink","Accent"};
 static const char *const savers[]={"Squares","Blank","Ant","Cat Clock","Deco","Forest","Fractalic",
-    "Helix","Henon","Lightning","Mountain","Munch","Pyro","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
+    "Helix","Henon","Lightning","Mountain","Munch","Pyro","Quilt","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
 static const char *const savfiles[]={"SQUARES","BLANK","ANT","CATCLK","DECO","FOREST","FRACTALI",
-    "HELIX","HENON","LIGHTN","MOUNTAIN","MUNCH","PYRO","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+    "HELIX","HENON","LIGHTN","MOUNTAIN","MUNCH","PYRO","QUILT","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+typedef char check_savers[sizeof savers/sizeof *savers==NSAVERS && sizeof savfiles/sizeof *savfiles==NSAVERS ? 1 : -1];
 /* The savers with an Options page, by their place in the lists above.
  * Adding a saver before one of them moves it: update these too. */
-enum { SAV_MOUNTAIN=10, SAV_STARFIELD=14, SAV_XMATRIX=16 };
+enum { SAV_MOUNTAIN=10, SAV_STARFIELD=15, SAV_XMATRIX=17 };
 static const char *const icons[]={"DEFAULT","REFINED"}, *const cursors[]={"Agon","Pointer","Thin"};
 static const char *const fonts[]={"DEFAULT","CLASSIC"};
 static const char *const delays[]={"Off","15 seconds","1 minute","2 minutes","5 minutes"};

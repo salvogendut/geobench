@@ -1,6 +1,6 @@
 AGON_FX_DIR := $(AGON_CARD)/GBENCH
 AGON_FX := $(AGON_FX_DIR)/DESKFX.MOD
-AGON_SAVERS := SQUARES:saver ANT:ant CATCLK:catclock DECO:deco FOREST:forest FRACTALI:fractalic HELIX:helix HENON:henon LIGHTN:lightning MOUNTAIN:mountain MUNCH:munch PYRO:pyro RORSCH:rorschach STARFLD:starfield TRUCHET:truchet XMATRIX:xmatrix XROACH:xroach
+AGON_SAVERS := SQUARES:saver ANT:ant CATCLK:catclock DECO:deco FOREST:forest FRACTALI:fractalic HELIX:helix HENON:henon LIGHTN:lightning MOUNTAIN:mountain MUNCH:munch PYRO:pyro QUILT:quilt RORSCH:rorschach STARFLD:starfield TRUCHET:truchet XMATRIX:xmatrix XROACH:xroach
 fx_first = $(word 1,$(subst :, ,$(1)))
 fx_last = $(word 2,$(subst :, ,$(1)))
 FX_DEPS := tools/agon_effect.py kernel/agon/effects.h kernel/agon/fx_keys.h kernel/agon/prefs.h lib/gb/gb.h lib/gb/agon_display.h lib/gb/gbap.h

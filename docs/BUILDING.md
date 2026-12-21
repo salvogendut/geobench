@@ -609,7 +609,7 @@ palette numbers. `NETWORK` is `PERRYNET` or `ESPAT`. Earlier builds kept
 these settings in a binary `/GBENCH/AGON.CFG`. GEOBENCH no longer reads it:
 choose your settings again and Save, then delete the old file.
 
-The general Settings page selects all 17 Agon screensaver executables or the
+The general Settings page selects all 18 Agon screensaver executables or the
 built-in Blank. You can also double-click a shipped `.SAV` in Files.
 **Options** appears for Mountain (peaks, speed, hold),
 Starfield (stars, speed), and XMatrix (glyphs, speed, colour). **Preview**

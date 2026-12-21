@@ -245,7 +245,8 @@ the level of asset reload, storage, and window-manager primitives.
   and the extra screensavers except `XROACH.SAV`, `CATCLK.SAV`, `HELIX.SAV`,
   `HENON.SAV`, and `FOREST.SAV`, and `MOUNTAIN.SAV` with its same-stem configuration module,
   which are kept on Extras to leave enough CF2 blocks for Calculator, Browser's
-  private image/layout module, and bounded saver state.
+  private image/layout module, and bounded saver state. `QUILT.SAV` fits on neither
+  floppy and ships on the card only.
   Built by `kernel/pack_comp{1,2,3,4,5}.asm`. It is meant for **drive B** while the Main floppy
   stays in drive A: the kernel's system loader (`fs_load_sys`, `lib/fs.asm`) tries the boot
   drive (A) first and **falls back to the browse drive** (B), so a Companion app launched

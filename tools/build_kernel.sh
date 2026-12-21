@@ -250,6 +250,9 @@ GBWIN=0 tools/build_capp.sh apps/henon build/HENON.RAW # HENON: multicolour orbi
                                    # Henon map, direct #C000 points. A fullscreen saver needs no
                                    # drag/resize helpers (GBWIN=0): 3 blocks, so it fits on
                                    # EXTRAS.DSK. CARD/EXTRAS -> HENON.SAV
+DATA_LOC=0x6900 GBWIN=0 APP_CFLAGS="--opt-code-size --max-allocs-per-node 5000" \
+    tools/build_capp.sh apps/quilt build/QUILT.RAW # QUILT (#550): an arcade game that plays itself,
+                                   # direct #C000 cells and lines. CARD-ONLY -> QUILT.SAV
 DATA_LOC=0x6700 tools/build_capp.sh apps/catclock build/CATCLK.RAW # CATCLOCK (inspired by X11 catclock):
                                    # Kit-Cat clock - embedded body bitmap (catimg.h, from png2catclock.py) +
                                    # moving pupils + real hour/minute hands (gb_time). CARD/EXTRAS -> CATCLK.SAV

@@ -25,7 +25,7 @@ Clock — all co-resident under the kernel window manager on a V9938.
 - **Ported so far:** Desktop, File Manager, Notepad, Settings, ICONED, Paint,
   Viewer (with portable `.PIC` files translated while drawing), Shell, XAOS,
   Calculator, Mahjong,
-  Clock, Browser, Telnet, NETTEST, WGET, and **all 17 screensavers**.
+  Clock, Browser, Telnet, NETTEST, WGET, and **all 18 screensavers**.
 - **Assets:** icon sets and backdrop tiles stay in canonical Mode-1 bytes and are
   decoded by either MSX video backend. Portable four-colour pictures use the same
   [GBPC v2 format](PIC_FORMAT.md) on every platform. Screen 7 additionally accepts
