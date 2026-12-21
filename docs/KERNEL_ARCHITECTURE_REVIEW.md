@@ -211,8 +211,9 @@ Several old ABI slots are stubs or no longer used:
 - old `GB_LAUNCH` (its retired slot is now `GB_REPAINTTOP`);
 - old `GB_XORFRAME`;
 - old `GB_ONREPAINT`;
-- old `GB_BLITE` (`GB_BLITEFULL`'s table slot has since been repurposed as
-  `GB_FSFREE`, a small free-space query used by File Manager);
+- old `GB_BLITE` (its slot is now `GB_PAD`, the held directions for fullscreen
+  games; `GB_BLITEFULL`'s has been repurposed as `GB_FSFREE`, a small free-space
+  query used by File Manager);
 - old `GB_WMLAUNCH`.
 
 The slots cost only 3 bytes each, so the table itself is not the problem. The

@@ -24,7 +24,7 @@ Clock — all co-resident under the kernel window manager on a V9938.
   joystick port 1 (GTPAD). The clock is 50/60 Hz aware.
 - **Ported so far:** Desktop, File Manager, Notepad, Settings, ICONED, Paint,
   Viewer (with portable `.PIC` files translated while drawing), Shell, XAOS,
-  Calculator, Mahjong,
+  Calculator, Mahjong, Quilt,
   Clock, Browser, Telnet, NETTEST, WGET, and **all 18 screensavers**.
 - **Assets:** icon sets and backdrop tiles stay in canonical Mode-1 bytes and are
   decoded by either MSX video backend. Portable four-colour pictures use the same

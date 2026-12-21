@@ -54,6 +54,8 @@ cm_go
                 ld    (cursor_y),hl
                 jp    cursor_draw
 cm_storeonly
+                cp    2                       ; GB_PAD froze it: a game has the
+                ret   z                       ; directions, the pointer stays put
                 ld    (cursor_x),de
                 ld    (cursor_y),hl
                 ret

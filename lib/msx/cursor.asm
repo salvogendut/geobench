@@ -92,6 +92,9 @@ cursor_move_to
                 cp    h
                 ret   z
 cm_go
+                ld    a,(cur_supp)
+                cp    2                       ; GB_PAD froze it: a game has the
+                ret   z                       ; directions, the pointer stays put
                 ld    (cursor_x),de
                 ld    (cursor_y),hl
                 ld    a,(cur_supp)           ; suppressed (DnD ghost): track, don't draw

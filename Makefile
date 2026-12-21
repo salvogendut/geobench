@@ -17,6 +17,7 @@ AGON_XAOS := $(AGON_CARD)/GBENCH/XAOS.APP
 AGON_VIEWER := $(AGON_CARD)/GBENCH/VIEWER.APP
 AGON_FORM := $(AGON_CARD)/GBENCH/FORMREF.APP
 AGON_GAME := $(AGON_CARD)/GBENCH/MAHJONG.APP
+AGON_QUILT := $(AGON_CARD)/GBENCH/QUILT.APP
 AGON_SHELL := $(AGON_CARD)/GBENCH/SHELL.APP
 AGON_ICONED := $(AGON_CARD)/GBENCH/ICONED.APP
 AGON_SOUND := $(AGON_CARD)/GBENCH/SNDTEST.APP
@@ -35,7 +36,7 @@ $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	cp $< $@
 
 include kernel/agon/effects.mk
-AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_SOUND) 7:$(AGON_NETTEST) 7:$(AGON_ATPROBE) 7:$(AGON_TELNET) 7:$(AGON_BROWSER) 9:$(AGON_CARD)/GBENCH/GBWEB.MOD 9:$(AGON_CARD)/GBENCH/GBWIO.MOD 9:$(AGON_NET_PN) 9:$(AGON_NET_AT) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
+AGON_GUESTS := 0:$(AGON_CARD)/GBENCH/CALC.APP 1:$(AGON_FM) 2:$(AGON_PREVIEW) 3:$(AGON_NOTE) 5:$(AGON_XAOS) 6:$(AGON_VIEWER) 7:$(AGON_FORM) 7:$(AGON_GAME) 7:$(AGON_QUILT) 7:$(AGON_SOUND) 7:$(AGON_NETTEST) 7:$(AGON_ATPROBE) 7:$(AGON_TELNET) 7:$(AGON_BROWSER) 9:$(AGON_CARD)/GBENCH/GBWEB.MOD 9:$(AGON_CARD)/GBENCH/GBWIO.MOD 9:$(AGON_NET_PN) 9:$(AGON_NET_AT) 10:$(AGON_SHELL) 11:$(AGON_ICONED) $(AGON_EFFECT_GUESTS)
 $(AGON_FM) $(AGON_NOTE): lib/gb/gbagon.h
 $(AGON_CAT): tools/agon_catalog.py $(foreach guest,$(AGON_GUESTS),$(word 2,$(subst :, ,$(guest))))
 	python3 $< $@ $(AGON_GUESTS)
@@ -50,6 +51,13 @@ $(AGON_GAME): apps/mahjong/main.c apps/mahjong/agon_tiles.h apps/mahjong/kana.h 
 	APP_ICON=apps/mahjong/icon.asm APPDEFS=-DGB_AGON DATA_LOC=0x7900 DIALOGS=1 GBWIN=0 bash tools/build_capp.sh apps/mahjong build/agon/MAHJONG.APP
 	mkdir -p $(@D)
 	cp build/agon/MAHJONG.APP $@
+
+# The game of the QUILT saver. A cut-down gblib makes room for its board.
+$(AGON_QUILT): apps/quiltapp/main.c apps/quiltapp/agon.h apps/quilt/quilt.h apps/quiltapp/icon.asm apps/quiltapp/gblib_agon.symbols tools/gblib_subset.py Makefile tools/build_capp.sh lib/gb/gb.h lib/gb/gblib.s lib/gb/gbsound.c lib/gb/gbagon.h lib/gb/agon_display.h lib/gb/crt0.s
+	python3 tools/gblib_subset.py lib/gb/gblib.s build/agon/GBLIBQUILT.s apps/quiltapp/gblib_agon.symbols
+	APP_ICON=apps/quiltapp/icon.asm GBLIB_SRC=build/agon/GBLIBQUILT.s APPDEFS=-DGB_AGON APP_CFLAGS='--opt-code-size --max-allocs-per-node 20000' DATA_LOC=0x6960 GBWIN=0 SOUND=1 bash tools/build_capp.sh apps/quiltapp build/agon/QUILT.APP
+	mkdir -p $(@D)
+	cp build/agon/QUILT.APP $@
 
 # Class 7 delivers frames while focused; the VDP backend is linked into this app.
 $(AGON_SOUND): apps/sndtest/main.c lib/gb/gbsound.c lib/gb/agon_display.h Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbwidgets.c lib/gb/gbwin.c lib/gb/gblib.s lib/gb/crt0.s

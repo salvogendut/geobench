@@ -100,8 +100,10 @@ GB_WINDOW       equ   GB_KERNEL+15 ; #800F  draw a window: B=x C=y D=w E=h
 GB_DIR1         equ   GB_KERNEL+18 ; #8012  first dir entry -> CF set, HL=name
                                    ;        (resident, "NAME.EXT", 0-term); NC=empty
 GB_DIRN         equ   GB_KERNEL+21 ; #8015  next dir entry  -> CF set, HL=name; NC=end
-GB_BLITE        equ   GB_KERNEL+24 ; #8018  reserved legacy current-entry icon
-                                   ;        slot; currently a vsync-compatible stub
+GB_PAD          equ   GB_KERNEL+24 ; #8018  directions held at the last poll -> A = bits 0-3
+                                   ;        up, down, left, right, for full-screen games.
+                                   ;        A=2 freezes the hidden pointer, A=0 gives it
+                                   ;        back (was GB_BLITE; older kernels return 0)
 GB_CURSHOW      equ   GB_KERNEL+27 ; #801B  draw the pointer (after drawing UI)
 GB_POLL         equ   GB_KERNEL+30 ; #801E  frame-paced input poll -> B=cursor
                                    ;        byte col, C=cursor line, D bit0=click

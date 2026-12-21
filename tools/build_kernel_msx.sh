@@ -125,6 +125,8 @@ APP_ICON="$PAINT_APP_DIR/icon.asm" APP_ICON16="$PAINT_APP_DIR/icon16.asm" GBLIB_
 APPDEFS="-DGB_MSX2 -DGBDOC_NOFILE" DATA_LOC=0x6800 DOC=1 WIDGETS=1 STEPPER=1 FORM=1 TIMESET=1 tools/build_capp.sh apps/clock build/msx/CLOCK.RAW
 APP_ICON=apps/shell/icon.asm APPDEFS="-DGB_MSX2" DATA_LOC=0x6D00 SCROLL=1 tools/build_capp.sh apps/shell build/msx/SHELL.RAW
 APP_ICON=apps/mahjong/icon.asm APPDEFS="-DGB_MSX2" DATA_LOC=0x7900 DIALOGS=1 tools/build_capp.sh apps/mahjong build/msx/MAHJONG.RAW
+python3 tools/gblib_subset.py lib/gb/gblib.s build/msx/GBLIBQUILT.s apps/quiltapp/gblib.symbols
+APP_ICON=apps/quiltapp/icon.asm GBLIB_SRC=build/msx/GBLIBQUILT.s APPDEFS="-DGB_MSX2" APP_CFLAGS="--opt-code-size --max-allocs-per-node 5000" DATA_LOC=0x6D00 GBWIN=0 SOUND=1 tools/build_capp.sh apps/quiltapp build/msx/QUILTAPP.RAW
 APPDEFS="-DGB_MSX2" DATA_LOC=0x6800 BUTTON=1 tools/build_capp.sh apps/calculator build/msx/CALC.RAW
 APP_ICON=apps/telnet/icon.asm GBLIB_SRC="$TELNET_GBLIB" APPDEFS="-DGB_MSX2 -DGBDOC_NOFILE" DATA_LOC=0x7300 NET=1 DOC=1 tools/build_capp.sh apps/telnet build/msx/TELNET.RAW
 APP_ICON=apps/formref/icon.asm APP_ICON16=apps/formref/icon16.asm APPDEFS="-DGB_MSX2" DATA_LOC=0x6200 WIDGETS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 FORM=1 FORM_SELECT=1 tools/build_capp.sh apps/formref build/msx/FORMREF.RAW
@@ -265,6 +267,7 @@ cp build/msx/PAINT.RAW    QA/MSX/CARD/GBENCH/PAINT.APP
 cp build/msx/PAINT.IST    QA/MSX/CARD/GBENCH/PAINT.IST
 cp build/msx/SHELL.RAW    QA/MSX/CARD/GBENCH/SHELL.APP
 cp build/msx/MAHJONG.RAW  QA/MSX/CARD/GBENCH/MAHJONG.APP
+cp build/msx/QUILTAPP.RAW QA/MSX/CARD/GBENCH/QUILT.APP
 cp build/msx/CALC.RAW     QA/MSX/CARD/GBENCH/CALC.APP
 cp build/msx/TELNET.RAW   QA/MSX/CARD/GBENCH/TELNET.APP
 cp build/msx/BROWSER.RAW  QA/MSX/CARD/GBENCH/BROWSER.APP

@@ -90,6 +90,9 @@ python3 tools/gblib_subset.py \
 ICONED_GBLIB="build/GBLIBICONED.s"
 python3 tools/gblib_subset.py \
     lib/gb/gblib.s "$ICONED_GBLIB" apps/iconed/gblib.symbols
+QUILT_GBLIB="build/GBLIBQUILT.s"
+python3 tools/gblib_subset.py \
+    lib/gb/gblib.s "$QUILT_GBLIB" apps/quiltapp/gblib.symbols
 
 BUILD_COMMIT="$(git rev-parse --short=12 HEAD 2>/dev/null || printf unknown)"
 if ! git diff --quiet --ignore-submodules -- 2>/dev/null \
@@ -165,6 +168,7 @@ APP_ICON=apps/browser/icon.asm GBWIN=0 GBLIB_SRC=lib/gb/gblib_browser.s APP_CFLA
 DATA_LOC=0x6200 tools/build_capp.sh apps/brsave build/BRSAVE.RAW # transient Browser .HTM source writer
 APP_ICON=apps/shell/icon.asm DATA_LOC=0x6D00 SCROLL=1 tools/build_capp.sh apps/shell build/SHELL.RAW # SHELL (#365): portable command shell with streamed cat/cp
 APP_ICON=apps/mahjong/icon.asm DATA_LOC=0x7900 DIALOGS=1 tools/build_capp.sh apps/mahjong build/MAHJONG.RAW # Kana Mahjong: solvable 144-tile Turtle game
+APP_ICON=apps/quiltapp/icon.asm GBLIB_SRC="$QUILT_GBLIB" APP_CFLAGS="--opt-code-size --max-allocs-per-node 5000" DATA_LOC=0x6B40 GBWIN=0 SOUND=1 tools/build_capp.sh apps/quiltapp build/QUILTAPP.RAW # QUILT.APP: the QUILT saver's game with somebody at the keys. CARD-ONLY
 DATA_LOC=0x6800 BUTTON=1 tools/build_capp.sh apps/calculator build/CALC.RAW # CALC (#437): compact fixed-point desktop calculator
 if [ "$PREEMPTIVE" = "1" ]; then
     TASK_ROOT=1 TASK_RUNTIME_RAW=build/GBSCHED.RAW \
