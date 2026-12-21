@@ -62,9 +62,9 @@ System → "Activate screensaver" runs it on demand. Each is a full-screen windo
 The Main CPC boot floppy carries `SQUARES.SAV`; the CPC floppy set carries the
 remaining savers across `COMPANION.DSK` and `EXTRAS.DSK` (`XROACH.SAV`,
 `CATCLK.SAV`, `HELIX.SAV`, `HENON.SAV`, `FOREST.SAV`, and `MOUNTAIN.SAV` with
-its module are on Extras to preserve Companion allocation blocks). The
-Albireo/M4 card and MSX2 distributions carry all 17
-savers together.
+its module are on Extras to preserve Companion allocation blocks). `QUILT.SAV`
+does not fit on the CPC floppies. The Albireo/M4 card and MSX2 distributions
+carry all 18 savers together.
 
 | Saver | Disk file | Effect |
 |-------|-----------|--------|
@@ -79,12 +79,33 @@ savers together.
 | forest   | `FOREST.SAV`   | fractal trees with solid branches and red blossoms; each MSX Screen 7 stand randomly uses one blossom colour, one colour per tree, or mixed blossom colours — ported from xscreensaver |
 | helix    | `HELIX.SAV`    | woven harmonograph curves (sin-table) — ported from xscreensaver |
 | henon    | `HENON.SAV`    | orbits of the area-preserving Hénon map (Q12 fixed point), one colour per orbit — new trio of inks per figure on CPC and MSX Screen 6, rainbow on MSX Screen 7 and Agon, white and half-tones on PCW |
+| quilt    | `QUILT.SAV`    | an arcade game that plays itself: a button sews patches onto dark cloth while a shape-shifting tangle and a pair of snips try to cut its thread — see [below](#quilt) |
 | catclock | `CATCLK.SAV`   | Kit-Cat Klock — embedded body bitmap (from `assets/catclockbody.png` via `tools/png2catclock.py`) with sliding pupils + real hour/minute hands from `gb_time()` |
 | munch    | `MUNCH.SAV`    | "munching squares" XOR moiré sweeping a power-of-two square — ported from xscreensaver |
 | rorschach | `RORSCH.SAV`  | 4-fold-symmetric random-walk ink-blots — ported from xscreensaver |
 | truchet  | `TRUCHET.SAV`  | random diagonal-tile maze, re-tiled every few seconds — ported from xscreensaver |
 | ant      | `ANT.SAV`      | Langton's ant on an 80×50 grid (4-state rule, all four pens) — inspired by xscreensaver |
 | lightning | `LIGHTN.SAV`  | midpoint-displacement forked lightning bolts that flash and re-strike — ported from xscreensaver |
+
+### Quilt
+
+`QUILT.SAV` shows somebody playing an arcade game, but nobody is.
+
+- **The button** walks along the seams and dashes out into the cloth, sewing a
+  thread behind it. When it reaches a seam again, the side without the tangle
+  becomes a patch with its own colours and pattern.
+- **The tangle** wanders over the open cloth and keeps changing its shape. If it
+  touches the unfinished thread, or the button beside it, a life is lost.
+- **The snips** patrol the seams, one pair at first and up to three later.
+- **The fray:** a button that dawdles with a thread hanging sees it come undone
+  from its start.
+- Slow stitches score double. At 75% the last patches are sewn and the next
+  level starts, faster and in new colours. After three lives the title returns.
+
+The board is a byte per 4×4-pixel cell, sized per target, and seams only run on
+even rows and columns, so two of them never touch. The patches are dithers on
+the CPC, textures on the PCW, and use all the colours of MSX Screen 7 and the
+Agon.
 
 The Settings **Module** picker lists every `.SAV` in the system media folder for
 the selected drive, so a new screensaver appears there automatically once it is

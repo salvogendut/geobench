@@ -184,6 +184,7 @@ benefit while the desktop is intentionally hidden.
 | PYRO | 40 particles per frame with three compensated physics steps and O(1) free-slot allocation | Converted | Test maximum active-particle frame and burst reuse. |
 | HELIX | Four curve segments per frame | Converted | Persistent curve state; CPC/MSX lifecycle test remains. |
 | HENON | 24 map points per frame (48 on Agon) | Ready | Palette restoration on CPC/MSX; cross-target wake/exit test. |
+| QUILT | One game step: at most one flood-fill or sewing slice, or the tangle, snips and button moves; level setup draws in one frame | Ready | Palette restoration on CPC/MSX; cross-target wake/exit test. |
 | XROACH | Six roaches, updated every second frame | Ready | Cross-target movement, collision, and wake/exit test. |
 | CATCLK | Fixed bitmap and hand/pupil update | Ready | Verify time, palette, and fullscreen restoration. |
 

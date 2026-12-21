@@ -31,6 +31,7 @@ static void shape(int x,int y,int r,int b,u8 pen,u8 op)
     p[0]=x; p[1]=x>>8; p[2]=y; p[3]=y>>8; p+=4;
     *p++=25; *p++=op; p[0]=r; p[1]=r>>8; p[2]=b; p[3]=b>>8;
 }
+#ifndef SAV_NATIVE          /* 320x200 drawing, scaled to the mode */
 static int sav_y(int y) { return (y*6/5)<<ag_vga; }
 static void rect(int x,int y,int w,int h,u8 pen)
 {
@@ -69,6 +70,11 @@ static void sav_blit(u8 x,u8 y,u8 w,u8 h,const u8 *src)
         rect(x*4+start,y,n-start,1,old); src+=w; ++y;
     }
 }
+#define gb_fill sav_fill
+#define gb_restorerect sav_blit
+#define vram_line sav_line
+#define vram_pixel sav_pixel
+#endif
 #define WM_FS wm
 #define gb_flags() 0
 #define gb_getkey() 0
@@ -78,11 +84,8 @@ static void sav_blit(u8 x,u8 y,u8 w,u8 h,const u8 *src)
 #define gb_curhide() ((void)0)
 #define gb_wm_add(d) ((void)(d))
 #define gb_wm_close() ((void)0)
-#define gb_fill sav_fill
-#define gb_restorerect sav_blit
-#define vram_line sav_line
-#define vram_pixel sav_pixel
 #define GBCFG_H
+#ifndef SAV_NATIVE          /* the Options page */
 static u8 option(const char *key,u8 def,u8 lo,u8 hi)
 {
     Appearance *a=FX.previewing?&FX.edit:&FX.saved;
@@ -100,6 +103,7 @@ static void sav_matrix_palette(void) {
     sav_pens[0]=0; sav_pens[1]=15; sav_pens[3]=FX.previewing?FX.edit.colour:FX.saved.colour; sav_pens[2]=sav_pens[3]&7;
     if(!sav_pens[2]) sav_pens[2]=8;
 }
+#endif
 #define main saver_start
 #include SAVER_SOURCE
 #undef main
