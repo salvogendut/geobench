@@ -134,6 +134,7 @@ APPDEFS="-DGB_PCW" tools/build_savercfg.sh apps/mountain build/pcw/MOUNTAINCFG.R
 APPDEFS="-DGB_PCW" GBWIN=0 tools/build_capp.sh apps/henon build/pcw/HENON.RAW
 APPDEFS="-DGB_PCW" DATA_LOC=0x6720 GBWIN=0 APP_CFLAGS="--opt-code-size --max-allocs-per-node 5000" \
     tools/build_capp.sh apps/quilt build/pcw/QUILT.RAW
+APPDEFS="-DGB_PCW" DATA_LOC=0x7000 GBWIN=0 tools/build_capp.sh apps/horizon build/pcw/HORIZON.RAW
 
 # --- shared paged C modules (platform-neutral, low-RAM marshalled) -----------
 tools/build_cfgmod.sh                            # -> build/GBCFG.RAW
@@ -254,6 +255,7 @@ EXTRAS_ADDS=(
     --add "build/pcw/MOUNTAINCFG.RAW=MOUNTAIN.MOD"
     --add "build/pcw/HENON.RAW=HENON.SAV"
     --add "build/pcw/QUILT.RAW=QUILT.SAV"
+    --add "build/pcw/HORIZON.RAW=HORIZON.SAV"
 )
 for tbr in build/titlebars/*.TBR; do
     name=$(basename "$tbr")

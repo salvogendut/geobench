@@ -64,8 +64,8 @@ The Main CPC boot floppy carries `SQUARES.SAV`; the CPC floppy set carries the
 remaining savers across `COMPANION.DSK` and `EXTRAS.DSK` (`XROACH.SAV`,
 `CATCLK.SAV`, `HELIX.SAV`, `HENON.SAV`, `FOREST.SAV`, and `MOUNTAIN.SAV` with
 its module are on Extras to preserve Companion allocation blocks). `QUILT.SAV`
-does not fit on the CPC floppies, nor does `QUILT.APP`. The Albireo/M4 card and MSX2 distributions
-carry all 18 savers together.
+and `HORIZON.SAV` do not fit on the CPC floppies, nor does `QUILT.APP`. The Albireo/M4 card and MSX2 distributions
+carry all 19 savers together.
 
 | Saver | Disk file | Effect |
 |-------|-----------|--------|
@@ -81,12 +81,33 @@ carry all 18 savers together.
 | helix    | `HELIX.SAV`    | woven harmonograph curves (sin-table) — ported from xscreensaver |
 | henon    | `HENON.SAV`    | orbits of the area-preserving Hénon map (Q12 fixed point), one colour per orbit — new trio of inks per figure on CPC and MSX Screen 6, rainbow on MSX Screen 7 and Agon, white and half-tones on PCW |
 | quilt    | `QUILT.SAV`    | an arcade game that plays itself: a button sews patches onto dark cloth while a shape-shifting tangle and a pair of snips try to cut its thread — see [below](#quilt) |
+| horizon  | `HORIZON.SAV`  | a wireframe flight: a green grid types "GEOBENCH", tips back into a floor, sinks into a gravity well and drops the camera down its throat into the stars — see [below](#horizon) |
 | catclock | `CATCLK.SAV`   | Kit-Cat Klock — embedded body bitmap (from `assets/catclockbody.png` via `tools/png2catclock.py`) with sliding pupils + real hour/minute hands from `gb_time()` |
 | munch    | `MUNCH.SAV`    | "munching squares" XOR moiré sweeping a power-of-two square — ported from xscreensaver |
 | rorschach | `RORSCH.SAV`  | 4-fold-symmetric random-walk ink-blots — ported from xscreensaver |
 | truchet  | `TRUCHET.SAV`  | random diagonal-tile maze, re-tiled every few seconds — ported from xscreensaver |
 | ant      | `ANT.SAV`      | Langton's ant on an 80×50 grid (4-state rule, all four pens) — inspired by xscreensaver |
 | lightning | `LIGHTN.SAV`  | midpoint-displacement forked lightning bolts that flash and re-strike — ported from xscreensaver |
+
+### Horizon
+
+`HORIZON.SAV` flies over a green wireframe grid, after the wireframe titles of
+late-1970s films. Seen from above, the grid types "GEOBENCH" with a block
+cursor, then tips back into a floor that runs to the horizon. The camera banks
+and glides, the floor sinks into a well off to one side, and the camera turns,
+dives down the well's throat past its rings, and comes out among the stars.
+Every pass picks a new side and bearing for the well.
+
+The flight is one 16-bit integer engine (`apps/horizon/scene.h`, with shared
+Z80 maths in `z80math.h` and `z80seg.h`); each machine draws it its own way:
+
+- **CPC** and **MSX2**: two bit planes, one shown by the palette while the next
+  frame is drawn into the other. The CPC and MSX Screen 6 are all green;
+  MSX Screen 7 types the line in red. The MSX2 draws with the V9938's LINE
+  command.
+- **PCW** and **Agon**: XOR. Just before a line of the new frame goes in, the
+  same line of the old frame goes out, so nothing blinks. The Agon types the
+  line in red, with white stars, at 320×240 or doubled at 640×480.
 
 ### Quilt
 

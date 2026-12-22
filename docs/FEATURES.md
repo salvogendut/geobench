@@ -222,7 +222,7 @@ backdrop, dragging icons, opening apps and menus:
   module after the timeout; any pointer move / click / key returns to the desktop.
   The Main CPC boot floppy carries the default **SQUARES** saver; the Companion
   and Extras floppies together, the Albireo/M4 card distribution, and the MSX2
-  distribution carry the full set (QUILT is not on the CPC floppies): **SQUARES** (random squares), **DECO**
+  distribution carry the full set (QUILT and HORIZON are not on the CPC floppies): **SQUARES** (random squares), **DECO**
   (Art-Deco panels), **XMATRIX**
   (configurable binary/Kana "Matrix" rain), **MOUNTAIN** (isometric 3D terrain), **FRACTALI**
   (Sierpinski + Koch), **STARFLD** (3D star-field), **XROACH** (scattering
@@ -230,7 +230,8 @@ backdrop, dragging icons, opening apps and menus:
   **TRUCHET** (tile maze), **ANT** (Langton's ant), **LIGHTN** (forked lightning),
   **PYRO** (fireworks), **FOREST** (fractal trees), **HELIX** (harmonograph),
   **HENON** (multicolour orbits of the area-preserving Hénon map),
-  **QUILT** (an arcade game that plays itself, sewing patches onto dark cloth), and
+  **QUILT** (an arcade game that plays itself, sewing patches onto dark cloth),
+  **HORIZON** (a wireframe flight over a grid and down a gravity well), and
   **CATCLK** (a Kit-Cat Klock with sliding pupils + real hour/minute hands). The
   Settings **Module** picker lists every `.SAV` in the system folder (scrolling
   when there are more than fit), so new ones appear automatically. **Configure**

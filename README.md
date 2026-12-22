@@ -98,8 +98,8 @@ passive receive support, which the original 2016 AT firmware lacks.
   **`QA/CPC/Floppies/COMPANION.DSK`** (the larger apps and extra savers) to the
   working disk set. **`QA/CPC/Floppies/EXTRAS.DSK`** holds the complete picture
   gallery, Disk Utility, and the XRoach, Cat Clock, Helix, Henon, Forest, and Mountain
-  savers (plus Mountain's configuration module). The Quilt saver has no room
-  there and comes on the card only. The Extras disk is an extended 80-track
+  savers (plus Mountain's configuration module). The Quilt and Horizon savers
+  have no room there and come on the card only. The Extras disk is an extended 80-track
   data image for a Gotek/emulator or compatible drive because the gallery does
   not fit a 180K CF2. Boot with `RUN"GB` (or `RUN"GBKERN`).
 - **Live disks** — test the CPC distribution directly in the
