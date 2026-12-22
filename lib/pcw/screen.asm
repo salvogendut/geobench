@@ -223,6 +223,35 @@ fbk_row
                 jr    nz,fbk_loop
                 ret
 
+; xor_block: invert a D x E byte rectangle at (B, C), no clip - the GB_XOR frame
+; edges (k_xframe). CPL swaps pens 0<->3 and 1<->2 (also through the permuted PCW
+; pen encoding), and a second pass restores the screen.
+xor_block
+                ld    a,b
+                ld    (xbk_x+1),a
+                ld    a,d
+                ld    (xbk_w+1),a
+xbk_loop
+                push  de                      ; E = rows left
+                push  bc                      ; C = this line
+xbk_x           ld    d,0
+                ld    e,c
+                call  pcw_addr                ; HL = screen (clobbers A, BC)
+xbk_w           ld    b,0
+                ld    de,8                    ; x-neighbours are 8 bytes apart
+xbk_col
+                ld    a,(hl)
+                cpl
+                ld    (hl),a
+                add   hl,de
+                djnz  xbk_col
+                pop   bc
+                pop   de
+                inc   c
+                dec   e
+                jr    nz,xbk_loop
+                ret
+
                 if BACKDROP_TILE
 ; fill_pattern: select the 16x16 backdrop tile at absolute screen phase.
 fill_pattern

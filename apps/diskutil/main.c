@@ -15,6 +15,10 @@
  *   system (boot sector + 2 FATs + root dir) with absolute-sector writes (BDOS
  *   WRABS, fn 0x30) into an empty native 720K disk. A real physical / geometry-
  *   changing format needs the interface-specific disk-ROM DSKFMT (deferred).
+ *   WRABS writes whatever drive it is given, and on a Nextor machine A: is usually
+ *   the SD/IDE boot partition and the floppy has a later letter, so the window
+ *   formats the drive that is a floppy (msx_pick) and refuses one the kernel
+ *   classified as SD/IDE/RAM.
  */
 #include "gb.h"
 
@@ -41,7 +45,112 @@ static const fmt_t formats[] = {
     { "FAT12 720K (native)", 80, 2, 9, 0 },
 };
 #define N_FMT 1
-static unsigned char drive = 0;     /* MSX: format drive A */
+static unsigned char drive = 0;     /* DOS drive to format: 0 = A: (set by msx_pick) */
+#define MSX_DRIVE_MAP   ((volatile unsigned char *)0xC022)  /* kernel: slot -> DOS drive */
+#define MSX_DRIVE_TYPE  ((volatile unsigned char *)0xC025)  /* slot -> media, 0 = floppy */
+#define MSX_DRIVE_COUNT (*(volatile unsigned char *)0xC028)
+#define GDLI_BUF        ((volatile unsigned char *)0x2200)  /* gb_copybuf: 64-byte _GDLI result */
+
+/* BDOS from page 0. This app runs in page 1, and a DOS call can come back with
+   another segment there (a failed write did: the app vanished and the machine
+   hung), so every call goes through tramp, copied to DOS_T: it saves the app's
+   segment (GET_P1), calls BDOS and puts the segment back (PUT_P1). +31 and +34 are
+   the kernel's fsmx_trap_errors pair - disk error: abort; abort: resume after the
+   call - so a failed write returns its error code. DOS_T is in gb_copybuf past the
+   512-byte DTA the format builds its sectors in. */
+#define DOS_T 0x3200
+static const unsigned char tramp[41] = {
+    0xF5, 0xE5,             /* +0  push af / push hl                  */
+    0x2A, 0x16, 0xC0,       /* +2  ld hl,(MSX_GETP1)                  */
+    0xCD, 0x1E, 0x32,       /* +5  call DOS_T+30                      */
+    0x32, 0x28, 0x32,       /* +8  ld (DOS_T+40),a  - the app segment */
+    0xE1, 0xF1,             /* +11 pop hl / pop af                    */
+    0xCD, 0x05, 0x00,       /* +13 call 5                             */
+    0xF5, 0xE5,             /* +16 push af / push hl                  */
+    0x3A, 0x28, 0x32,       /* +18 ld a,(DOS_T+40)                    */
+    0x2A, 0x14, 0xC0,       /* +21 ld hl,(MSX_PUTP1)                  */
+    0xCD, 0x1E, 0x32,       /* +24 call DOS_T+30                      */
+    0xE1, 0xF1,             /* +27 pop hl / pop af                    */
+    0xC9,                   /* +29 ret                                */
+    0xE9,                   /* +30 jp (hl)                            */
+    0x3E, 0x01, 0xC9,       /* +31 ld a,1 / ret  - disk error: abort  */
+    0xE1, 0xC9,             /* +34 pop hl / ret  - abort: resume      */
+    0, 0, 0, 0, 0           /* +36 .. +40 saved segment               */
+};
+static void tramp_put(void)
+{
+    unsigned char i;
+    for (i = 0; i < sizeof(tramp); i++) ((unsigned char *)DOS_T)[i] = tramp[i];
+}
+
+/* msx_trap: on = route disk errors to the tramp's abort/resume pair, 0 = DOS default. */
+static void msx_trap(unsigned char on) __naked
+{
+    (void)on;
+__asm
+    push ix
+    ei
+    ld   de,#0
+    or   a
+    jr   z,00001$
+    ld   de,#0x321F       ; DOS_T+31
+00001$:
+    push af
+    ld   c,#0x64          ; _DEFER
+    call 0x3200
+    pop  af
+    ld   de,#0
+    or   a
+    jr   z,00002$
+    ld   de,#0x3222       ; DOS_T+34
+00002$:
+    ld   c,#0x63          ; _DEFAB
+    call 0x3200
+    pop  ix
+    ret
+__endasm;
+}
+/* msx_fixed: 1 if DOS drive d is one the kernel found to be SD/IDE/RAM/other media.
+   A floppy drive with no readable disk is not in the kernel's table: allowed. */
+static unsigned char msx_fixed(unsigned char d)
+{
+    unsigned char s;
+    for (s = 0; s < MSX_DRIVE_COUNT; s++)
+        if (MSX_DRIVE_MAP[s] == d) return MSX_DRIVE_TYPE[s] != 0;
+    return 0;
+}
+
+/* msx_gdli: Nextor _GDLI (0x79) drive-letter information for DOS drive A into
+   GDLI_BUF. Returns the BDOS error (non-zero on plain MSX-DOS 2: no such call). */
+static unsigned char msx_gdli(unsigned char d) __naked
+{
+    (void)d;
+__asm
+    push ix
+    ei
+    ld   hl,#0x2200
+    ld   c,#0x79
+    call 0x3200           ; DOS_T
+    pop  ix
+    ret
+__endasm;
+}
+
+/* msx_pick: the floppy to format - the first floppy the kernel found with a readable
+   disk, else the first drive Nextor reports as a legacy drive-based unit (a floppy
+   with a blank disk), else A: unless A: is known SD/IDE/RAM. 0xFF = no floppy. */
+static unsigned char msx_pick(void)
+{
+    unsigned char d;
+    for (d = 0; d < MSX_DRIVE_COUNT; d++)
+        if (MSX_DRIVE_TYPE[d] == 0) return MSX_DRIVE_MAP[d];
+    tramp_put();
+    for (d = 0; d < 8; d++) {
+        if (msx_gdli(d)) break;                     /* no Nextor */
+        if (GDLI_BUF[0] == 1 && GDLI_BUF[3] != 0xFF && !msx_fixed(d)) return d;
+    }
+    return msx_fixed(0) ? 0xFF : 0;
+}
 #else
 static const fmt_t formats[] = {
     { "AMSDOS Data 178K",    40, 1, 9, 0xC1 },  /* native default */
@@ -313,14 +422,14 @@ __asm
     ei
     ld   c,#0x1A          ; _SETDTA
     ld   de,#0x2200       ; gb_copybuf
-    call 0x0005
+    call 0x3200           ; DOS_T
     ld   c,#0x30          ; _WRABS
     ld   de,(_w_sec)      ; sector number
     ld   a,(_w_drive)
     ld   l,a              ; L = drive
     ld   a,(_w_count)
     ld   h,a              ; H = sector count
-    call 0x0005
+    call 0x3200           ; DOS_T
     ld   (_w_err),a       ; A = error code (0 = ok)
     pop  ix
     ret
@@ -358,8 +467,7 @@ static void build_boot(void)
     b[510] = 0x55; b[511] = (char)0xAA;
 }
 
-/* result: 0=fail, 1=ok (MSX quick-format has no per-track progress; it is fast) */
-static unsigned char run_format(void)
+static unsigned char fmt_sectors(void)
 {
     unsigned char i;
     w_drive = drive;
@@ -387,6 +495,17 @@ static unsigned char run_format(void)
     for (i = 8; i <= 13; i++) { w_sec = i; msx_wrabs(); if (w_err) return 0; }
     return 1;
 }
+
+/* result: 0=fail, 1=ok (MSX quick-format has no per-track progress; it is fast) */
+static unsigned char run_format(void)
+{
+    unsigned char ok;
+    tramp_put();
+    msx_trap(1);
+    ok = fmt_sectors();
+    msx_trap(0);
+    return ok;
+}
 #endif  /* MSX backend */
 
 /* ---- window drawing --------------------------------------------------------- */
@@ -401,7 +520,8 @@ static void d_draw(void)
     t[0]='D';t[1]='r';t[2]='i';t[3]='v';t[4]='e';t[5]=':';t[6]=0;
     gb_textbw((unsigned char)(win_x + 1), DRV_Y, t);
 #ifdef GB_MSX2
-    gb_textbw((unsigned char)(win_x + 8), DRV_Y, "A");
+    t[0] = drive == 0xFF ? '-' : (char)('A' + drive); t[1] = 0;
+    gb_textbw((unsigned char)(win_x + 8), DRV_Y, t);
 #else
     if (drive == 0) gb_textrev((unsigned char)(win_x + 8),  DRV_Y, "A");
     else            gb_textbw ((unsigned char)(win_x + 8),  DRV_Y, "A");
@@ -424,6 +544,9 @@ static void do_format(void)
 {
     unsigned char r, ok;
 
+#ifdef GB_MSX2
+    if (drive == 0xFF || msx_fixed(drive)) { set_status("No floppy drive."); return; }
+#endif
     r = gb_popup((unsigned char)(win_x + 2), BTN_Y, confirm_lbl, 2);
     gb_curhide(); d_draw(); gb_curshow();
     if (r != 0) { set_status("Cancelled."); return; }
@@ -492,6 +615,9 @@ static const gb_mwin_t dmw = {
 void main(void)
 {
     unsigned char n;
+#ifdef GB_MSX2
+    drive = msx_pick();                               /* on Nextor A: is the SD/IDE disk */
+#endif
     gb_wm_managed(&dmw);                              /* register FIRST (no draw) */
     for (n = 64; n; n--) if (!gb_getkey()) break;     /* drain the launch keystrokes */
     gb_restore_parent();                              /* first paint: WM chrome + d_draw */

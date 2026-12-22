@@ -79,3 +79,31 @@ vs_ny           dw    0                       ; R42-43 NY
                 db    0                       ; R44 CLR (unused by HMMM)
                 db    0                       ; R45 ARG: right/down, VRAM to VRAM
                 db    #D0                     ; R46 HMMM
+
+; xor_block: invert a D x E byte rectangle at (B, C) with one LMMV in XOR mode, no
+; clip - the GB_XOR frame edges (k_xframe). Colour 3 swaps pens 0<->3 and 1<->2 like
+; the CPC's CPL, and a second pass restores the pixels.
+xor_block
+                ld    l,b
+                ld    h,0
+                add   hl,hl
+                add   hl,hl
+                ld    (vc_dx),hl
+                ld    l,c
+                ld    h,0
+                ld    (vc_dy),hl
+                ld    l,d
+                ld    h,0
+                add   hl,hl
+                add   hl,hl
+                ld    (vc_nx),hl
+                ld    l,e
+                ld    h,0
+                ld    (vc_ny),hl
+                ld    a,3
+                ld    (vc_clr),a
+                xor   a
+                ld    (vc_arg),a
+                ld    a,#83                   ; LMMV, logical operation XOR
+                ld    (vc_cmd),a
+                jp    vdp_hmmv

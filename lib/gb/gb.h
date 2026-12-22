@@ -89,6 +89,12 @@ void gb_backdrop(unsigned char col, unsigned char line,
 void gb_reload(void);
 void gb_frame(unsigned char col, unsigned char line,     /* rectangle outline    */
               unsigned char w, unsigned char h, unsigned char pen);
+#ifndef GB_AGON
+/* gb_frame pen GB_XOR (CPC/MSX2/PCW): invert the outline instead of painting it, so the
+ * same call again restores the screen exactly - a rubber band for drags. Not clipped:
+ * keep it on screen, and bracket it with gb_curhide/gb_curshow. */
+#define GB_XOR 4
+#endif
 
 /* ---- Reusable widgets -------------------------------------------------------
  * Opt in with WIDGETS=1 (buttons/fields), SCROLL=1 (byte-range vertical

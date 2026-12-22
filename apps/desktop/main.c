@@ -83,11 +83,28 @@ static unsigned char timesync_tries;         /* one visible boot sync attempt */
 #define DRIVE_TOP  20         /* drive icons stack down the left column, packed */
 #define DRIVE_STEP 46         /* (BOX_H 44 + 2 gap), in detection order */
 
+#ifndef GB_MSX2
+/* drives: the drive mask from the last probe (boot, Refresh Media, a shortcut launch).
+   On the CPC and PCW gb_drives() spins up and recalibrates each floppy drive (about half
+   a second per drive), and paint() re-reads the config on every repaint, so probing
+   there stalled every window move, resize and close by seconds. */
+static unsigned char drv_mask = 0xFF;          /* 0xFF = not probed yet */
+static unsigned char drives(void)
+{
+    if (drv_mask == 0xFF) drv_mask = gb_drives();
+    return drv_mask;
+}
+#endif
+
 /* drive_poll: probe the drives, show an icon per present one and pack them down
    the left column in detection order (C, A, B) - no gaps for absent drives (#65). */
 static void drive_poll(void)
 {
+#ifdef GB_MSX2
     unsigned char d = gb_drives(), i, n = 0;
+#else
+    unsigned char d = (drv_mask = gb_drives()), i, n = 0;
+#endif
 #ifdef GB_MSX2
     (void)d;
     for (i = 0; i < 3; i++) {
@@ -196,7 +213,7 @@ static unsigned char boot_drive(void)
 #ifdef GB_MSX2
     return gb_boot_drive;
 #else
-    return (gb_drives() & GB_DRV_C) ? GB_DRIVE_C : GB_DRIVE_A;
+    return (drives() & GB_DRV_C) ? GB_DRIVE_C : GB_DRIVE_A;
 #endif
 }
 
@@ -205,7 +222,7 @@ static unsigned char drive_present(unsigned char d)
 #ifdef GB_MSX2
     return (unsigned char)(d < GB_MSX_DRIVE_COUNT);
 #else
-    unsigned char m = gb_drives();
+    unsigned char m = drives();
     if (d == GB_DRIVE_A) return (unsigned char)((m & GB_DRV_A) != 0);
     if (d == GB_DRIVE_B) return (unsigned char)((m & GB_DRV_B) != 0);
     return (unsigned char)((m & GB_DRV_C) != 0);
@@ -771,6 +788,18 @@ static void paint(void)
        callers (System menu, boot) gb_curshow themselves. */
 }
 
+/* box_repaint: repaint the box of an icon at x,y - glyph, label plate and selection
+   frame - and the windows over it. A moved icon needs only its old and new boxes
+   back, not the whole screen. BOX_W covers the widest label (12 chars = 18 cols),
+   which label_box pulls left at the right edge; YMAX keeps y + BOX_H on screen. */
+#define BOX_W 18
+static void box_repaint(unsigned char x, unsigned char y)
+{
+    if (x > GB_COLS - BOX_W) x = GB_COLS - BOX_W;
+    gb_wm_damage(x, y, BOX_W, BOX_H);
+    gb_restore_parent();
+}
+
 /* select_icon: move the red selection frame to icon (NONE clears it), erasing the
    previous one in place so we never leave a stray frame behind (#153). */
 static void select_icon(unsigned char icon)
@@ -864,11 +893,13 @@ static void bar_draw(void)
     /* The desktop loses focus when a window is clicked, and its on_frame stops
        running - but this bar hook runs every frame in the desktop's page regardless
        of focus. on_frame (above) sets desk_active when the desktop is focused; if it
-       did NOT run this frame, a window has focus, so clear a left-over selection
-       (reset the clip first so the erase isn't clipped to some window's rect, #153). */
+       did NOT run this frame, a window has focus, so clear a left-over selection (#153).
+       Repaint its box through the WM: the window that just took focus may cover the
+       icon, and erasing the frame in place painted the icon on top of that window. */
     if (!desk_active && sel_idx != NONE) {
-        gb_wm_damage(0, 0, GB_COLS, GB_LINES);
-        select_icon(NONE);
+        i = sel_idx;
+        sel_idx = NONE;
+        box_repaint(ic_x[i], ic_y[i]);
     }
     if (!desk_active)
         menu_refresh = 1;                     /* another window had focus this frame */
@@ -914,8 +945,11 @@ static unsigned char hit_icon(unsigned char mx, unsigned char my)
     return NONE;
 }
 
-/* dragstart: lift the icon (paint its box in the backdrop) and show a red
-   outline at its position; remember where in the icon we grabbed it. */
+/* dragstart: show an outline at the icon's position and remember where in the
+   icon we grabbed it. The icon stays drawn until the drop repaints the desktop:
+   the outline is a GB_XOR band, so moving it never damages the icons, wallpaper or
+   windows it crosses (lifting the icon and erasing the outline to the backdrop
+   used to cut through all three). */
 static void dragstart(unsigned char idx, unsigned char mx, unsigned char my)
 {
     drag_idx = idx;
@@ -925,10 +959,7 @@ static void dragstart(unsigned char idx, unsigned char mx, unsigned char my)
     grab_dy = my - out_y;
     drag_active = 1;
     gb_curhide();
-    wp_backdrop(out_x, out_y, idx >= FIRST_LINK ? LINK_W : IC_W + 2, BOX_H);
-    label_box(idx);                            /* and a label wider than that box */
-    wp_backdrop(lbl_x, (unsigned char)(out_y + 34), lbl_w, 8);
-    gb_frame(out_x, out_y, IC_W, IC_H, 3);     /* red outline */
+    gb_frame(out_x, out_y, IC_W, IC_H, GB_XOR);
     gb_curshow();
 }
 
@@ -943,29 +974,39 @@ static void dragmove(unsigned char mx, unsigned char my)
     if (ny > YMAX) ny = YMAX;
     if (nx == out_x && ny == out_y) return;    /* nothing moved */
     gb_curhide();
-    wp_backdrop(out_x, out_y, IC_W, IC_H);     /* erase old outline to the backdrop (#128) */
+    gb_frame(out_x, out_y, IC_W, IC_H, GB_XOR);   /* take the old band off */
     out_x = nx;
     out_y = ny;
-    gb_frame(out_x, out_y, IC_W, IC_H, 3);     /* draw new outline */
+    gb_frame(out_x, out_y, IC_W, IC_H, GB_XOR);   /* band at the new spot */
     gb_curshow();
 }
 
 static void drop(void)
 {
+    unsigned char i = drag_idx, ox = ic_x[i], oy = ic_y[i];
     drag_active = 0;
     dc_timer = 0;
-    if (drag_idx >= FIRST_LINK) {
-        gb_link *s = &links[drag_idx - FIRST_LINK];
+    gb_curhide();
+    gb_frame(out_x, out_y, IC_W, IC_H, GB_XOR);   /* take the band off */
+    gb_curshow();
+    if (i >= FIRST_LINK) {
+        gb_link *s = &links[i - FIRST_LINK];
         sel_idx = NONE;
-        if (hit_icon(gb_mx(), gb_my()) == IDX_TRASH) s->name[0] = 0;
-        else place_link(s, out_x, out_y);
-        save_links();
-        return;
+        if (hit_icon(gb_mx(), gb_my()) == IDX_TRASH) {
+            s->name[0] = 0;                        /* a removal can shorten another */
+            save_links();                          /* shortcut's NAME.EXT label */
+            repaint_stack();
+            return;
+        }
+        place_link(s, out_x, out_y);
+    } else {
+        ic_x[i] = out_x;
+        ic_y[i] = out_y;
+        positioned |= 1 << i;
     }
-    ic_x[drag_idx] = out_x;
-    ic_y[drag_idx] = out_y;
-    positioned |= 1 << drag_idx;
-    save_links();
+    save_links();                                  /* (syncs ic_x/ic_y for a shortcut) */
+    box_repaint(ox, oy);
+    box_repaint(ic_x[i], ic_y[i]);
 }
 
 /* One static title: use the same popup as gb_doc without linking document I/O. */
@@ -1001,6 +1042,7 @@ static void tidy_icons(void)
     positioned = 0;
     tidy_links(n);
     save_links();
+    repaint_stack();
 }
 
 /* System menu actions. */
