@@ -13,11 +13,43 @@
 ; instead of three (GB_UI + GB_NET + the floppy-write stub) - reclaims the resident
 ; bytes the net hook needs.
 run_data_module
+                ifdef PLATFORM_MSX
+                ; MSX: the File Manager runs GBAPICK once per visible APP icon, and each
+                ; disk load costs ~0.25 s on Nextor. Keep it while nothing else has
+                ; replaced it in PAGE_DATA: it rebuilds its buffers on every call.
+                push  hl
+                ld    de,gbapick_modname
+                ld    b,11
+rdm_cmp         ld    a,(de)
+                cp    (hl)
+                jr    nz,rdm_other
+                inc   de
+                inc   hl
+                djnz  rdm_cmp
+                pop   de                      ; DE = name, as below
+                ld    a,(rdm_apick)
+                or    a
+                jr    z,rdm_apload
+                ld    a,(bank_cur)
+                push  af
+                LD_A_PAGE_DATA
+                call  bank_set
+                jr    rdm_call
+rdm_other       pop   de
+                xor   a
+                ld    (rdm_apick),a           ; another module takes PAGE_DATA
+                jr    rdm_go
+rdm_apload      inc   a
+                ld    (rdm_apick),a           ; cleared again below if the load fails
+rdm_go
+                endif
                 if STORAGE_ALBIREO+STORAGE_M4
                 xor   a                       ; all non-network users replace the overlay
 rdm_net         ld    d,a                     ; zero or a fixed network module name tag
                 else
+                ifndef PLATFORM_MSX
                 ex    de,hl
+                endif
                 endif
                 ld    a,(bank_cur)
                 ifdef CPC_NET_SELECT
@@ -77,6 +109,10 @@ rdm_miss        xor   a                       ; a failed load may have written a
                 scf
                 ret
 rdm_miss
+                ifdef PLATFORM_MSX
+                xor   a
+                ld    (rdm_apick),a           ; a failed load may have left a prefix
+                endif
                 pop   af
                 call  bank_set
                 or    a                       ; NC = missing
@@ -103,6 +139,10 @@ kui_run
                 ld    c,a
                 ret
 gbui_modname    db    "GBUI    MOD"
+                ifdef PLATFORM_MSX
+gbapick_modname db    "GBAPICK MOD"
+rdm_apick       db    0                       ; 1 = GBAPICK is loaded at DATA_MODTOP
+                endif
 
 ; k_net (GB_NET #80BD): the paged networking module. Apps marshal an op + args
 ; into the GBNET_* low-RAM block; the kernel loads the module matching the card

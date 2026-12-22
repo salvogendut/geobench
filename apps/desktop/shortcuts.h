@@ -196,8 +196,10 @@ static void save_links(void)
     ok = gb_get_drive() == layout_drive && gb_fs_save(gb_copybuf, LAYOUT_SIZE);
     guard_dir(1);
     gb_set_drive(drive);
-    if (!ok) gb_alert("Shortcuts not saved", "Check the boot disk.");
-    repaint_stack();
+    if (!ok) {
+        gb_alert("Shortcuts not saved", "Check the boot disk.");
+        repaint_stack();
+    }
 }
 
 static void place_link(gb_link *s, unsigned char x, unsigned char y)
@@ -226,6 +228,7 @@ static void pin_link(void)
     place_link(free_slot, gb_mx(), gb_my());
     load_link_icons();
     save_links();
+    repaint_stack();
 }
 
 /* Re-resolve every component: neither cached directory entry numbers nor FAT
@@ -266,6 +269,9 @@ static void open_link(const gb_link *s)
 {
     const char *app = link_handler(s->name);
     unsigned char old = gb_get_drive();
+#ifndef GB_MSX2
+    drv_mask = 0xFF;                           /* re-probe: a floppy may have gone in since */
+#endif
     guard_dir(0);
     if (!app || !locate_link(s)) goto missing;
     if (*app) gb_wm_launch_as(app);

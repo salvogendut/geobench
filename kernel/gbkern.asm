@@ -236,8 +236,11 @@ app_load_bounds_set
                 endif
 
 ; k_frame (GB_FRAME): draw a 1px rectangle outline. B=x C=y D=w E=h (screen
-; byte/line), A=pen (0..3). Screen only (no banked buffer), so no page swap.
+; byte/line), A=pen (0..3), or 4 (GB_XOR) for an inverted outline (k_xframe).
+; Screen only (no banked buffer), so no page swap.
 k_frame
+                bit   2,a
+                jr    nz,k_xframe
                 ld    (gf_pen),a             ; save params FIRST: pen_to_byte below
                 ld    a,b                     ; clobbers E (height), so capture it now
                 ld    (gf_x),a
@@ -290,6 +293,47 @@ k_frame
                 ld    a,(gf_h)
                 ld    e,a
                 jp    fill_xywh
+
+; k_xframe: GB_FRAME with pen 4 (GB_XOR). Invert the outline instead of painting it,
+; so drawing the same frame again puts the screen back exactly: the window, resize and
+; icon drags use it as a rubber band that never damages what lies under it. The sides
+; skip the corner rows (inverting a byte twice would cancel it). Not clipped: callers
+; keep the frame on screen. B=x C=y D=w E=h.
+k_xframe
+                push  bc
+                push  de
+                ld    e,1
+                call  xor_block              ; top: (x, y, w, 1)
+                pop   de
+                pop   bc
+                ld    a,e
+                cp    2
+                ret   c                      ; h = 1: the top row was the whole frame
+                push  bc
+                push  de
+                add   a,c
+                dec   a
+                ld    c,a
+                ld    e,1
+                call  xor_block              ; bottom: (x, y+h-1, w, 1)
+                pop   de
+                pop   bc
+                dec   e
+                dec   e
+                ret   z                      ; h = 2: no rows between top and bottom
+                inc   c
+                push  bc
+                push  de
+                ld    d,1
+                call  xor_block              ; left: (x, y+1, 1, h-2)
+                pop   de
+                pop   bc
+                ld    a,b
+                add   a,d
+                dec   a
+                ld    b,a
+                ld    d,1
+                jp    xor_block              ; right: (x+w-1, y+1, 1, h-2)
 gf_x            equ   #14CD        ; #202: relocated to low RAM (was resident db) to reclaim 5
 gf_y            equ   #14CE        ; resident bytes for the backdrop_init tile-scratch fix.
 gf_w            equ   #14CF        ; gb_frame writes all five before reading them (#188 pattern).

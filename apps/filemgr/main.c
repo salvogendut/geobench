@@ -385,17 +385,28 @@ static void draw_scrollbar(void)
                GB_WIDGET_ARROWS);
 }
 
-/* Draw a name truncated to the current icon cell. Calculate the dynamic limit
-   once: expanding NAME_MAX in the loop condition makes SDCC run two signed
-   divisions per character and corrupts the longest CPC label. */
+/* CPC/MSX2/PCW: draw a name centred under its icon, one character short of the cell so that
+   neighbouring labels never run together; a name cut short ends in '~' (keeping the
+   extension too costs ~150 bytes no target has spare). Calculate the
+   dynamic limit once: expanding NAME_MAX in the loop condition makes SDCC run two
+   signed divisions per character and corrupts the longest CPC label. */
 static void draw_name(unsigned char col, gb_scan_t line, char *name)
 {
     static char tmp[14];
     unsigned char i, limit = NAME_MAX;
     if (limit > 13) limit = 13;
+#ifndef GB_AGON
+    limit--;
+#endif
     for (i = 0; i < limit && name[i]; i++) tmp[i] = name[i];
+#ifdef GB_AGON
     tmp[i] = 0;
     gb_text(col, line, tmp);
+#else
+    if (name[i]) tmp[i - 1] = '~';
+    tmp[i] = 0;
+    gb_text((unsigned char)(col + (unsigned char)(limit + 1 - i) * 3 / 4), line, tmp);
+#endif
 }
 
 /* name83: format an 11-byte space-padded 8.3 name as "NAME.EXT". */

@@ -292,6 +292,35 @@ fp_off          defb  0                        ; tile offset for the current row
 ; 1-2 rows) finishes too fast for that, so the composite then read firmware bytes
 ; as the sprite = garbage on the pointer's top rows near the screen bottom.
 
+; xor_block: invert a D x E byte rectangle at (B, C), no clip - the GB_XOR frame
+; edges (k_xframe). CPL swaps pens 0<->3 and 1<->2, so a second pass restores the
+; screen. Reads screen RAM, so the upper ROM is paged out around it as in save_block.
+xor_block
+                ld    a,e
+                ld    (scr_rows),a
+                ld    a,d
+                ld    (xb_w+1),a
+                ld    d,b
+                ld    e,c
+                call  scr_addr               ; HL = screen
+                di
+                ld    bc,#7F8D               ; upper ROM off + lower ROM off (mode 1)
+                out   (c),c
+xb_row          push  hl
+xb_w            ld    b,0
+xb_col          ld    a,(hl)
+                cpl
+                ld    (hl),a
+                inc   hl
+                djnz  xb_col
+                pop   hl
+                call  row_next
+                jr    nz,xb_row
+                ld    bc,#7F85               ; upper ROM back on (lower ROM stays off)
+                out   (c),c
+                ei
+                ret
+
 save_block
                 di
                 ld    bc,#7F8D               ; upper ROM off + lower ROM off (mode 1)

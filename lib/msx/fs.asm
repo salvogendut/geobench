@@ -95,6 +95,7 @@ fs_set_drive
 ; layout (slot 0=GB_DRV_C, slot 1=GB_DRV_A, slot 2=GB_DRV_B). On MSX these are
 ; slot bits only; letters and media types live in MSX_DRIVE_MAP/TYPE.
 fsmx_drive_poll
+                call  fsmx_free_drop          ; Refresh Media: a card may have been swapped
                 ld    a,(MSX_DRIVE_COUNT)
                 or    a
                 ret   z
@@ -582,8 +583,16 @@ fs_load_file
 fsload_start
                 ld    hl,(fs_load_dst)
                 ld    (fsmx_dst),hl
-                ld    hl,(fs_load_max)
-                ld    (fsmx_rem),hl
+                ld    de,(fs_load_max)
+                ld    (fsmx_rem),de
+                add   hl,de                   ; a target wholly in page 0 (gb_copybuf: copy
+                ld    a,0                     ; chunks, icon probes) is not behind DOS's page-1
+                jr    c,fsload_mode           ; switching, so _READ it in one call instead of
+                ld    bc,#4001                ; 512-byte bounces: each _READ costs ~9 ms on
+                sbc   hl,bc                   ; Nextor however few bytes it moves
+                jr    nc,fsload_mode
+                inc   a
+fsload_mode     ld    (fsmx_direct),a
                 ld    hl,0
                 ld    (fsmx_total),hl
 fsload_loop
@@ -591,6 +600,11 @@ fsload_loop
                 ld    a,h
                 or    l
                 jr    z,fsload_maxed
+                ld    de,(fsmx_dst)
+                ld    a,(fsmx_direct)
+                or    a
+                jr    nz,fsload_short         ; direct: the whole remainder at once
+                ld    de,FSMX_IOBUF
                 ld    a,h
                 cp    2
                 jr    c,fsload_short
@@ -600,21 +614,23 @@ fsload_short
                 ld    a,(fsmx_handle)
                 ld    b,a
                 ld    c,_READ
-                ld    de,FSMX_IOBUF
-                ld    hl,(fsmx_chunk)
-                call  BDOS
+                call  BDOS                    ; DE = buffer, HL = byte count
                 or    a
-                jr    nz,fsload_readfail
+                jp    nz,fsload_readfail
                 ld    (fsmx_actual),hl
                 ld    a,h
                 or    l
                 jr    z,fsload_success       ; EOF
+                ld    a,(fsmx_direct)
+                or    a
+                jr    nz,fsload_placed
                 push  hl
                 call  fsmx_restore_page      ; copy from resident buffer into the mapped caller page
                 pop   bc
                 ld    hl,FSMX_IOBUF
                 ld    de,(fsmx_dst)
                 ldir
+fsload_placed
                 ld    hl,(fsmx_dst)
                 ld    de,(fsmx_actual)
                 add   hl,de
@@ -704,6 +720,7 @@ fs_load_sys
 ; the current directory. _CREATE truncates an existing file (the CPC contract
 ; only promised overwrite-in-place; BDOS handles grow/shrink). CF set = saved.
 fs_save_file
+                call  fsmx_free_drop
                 ei
                 push  ix
                 call  fsmx_name_to_path
@@ -774,6 +791,7 @@ fsave_return    push  af
 
 ; fs_delete_file: delete fs_req_name from the current directory. CF = deleted.
 fs_delete_file
+                call  fsmx_free_drop
                 ei
                 push  ix
                 call  fsmx_name_to_path
@@ -788,7 +806,24 @@ fs_delete_file
 ; fs_free_kib: HL = free KiB on the current drive, CF set (known).
 ; _ALLOC: A = sectors/cluster (power of 2), BC = sector size (512),
 ; HL = free clusters -> KiB = free * spc / 2, clamped to #FFFF.
+; Nextor's _ALLOC counts the free clusters by reading the whole FAT: about a second
+; on a 32 MB volume and several on a large SD card, and the File Manager asks after
+; every listing. Fixed media keep the answer per drive slot (fsmx_free_cache: valid,
+; KiB lo, KiB hi) until GEOBENCH writes or deletes a file or the drives are polled
+; (Refresh Media) - fsmx_free_drop; floppies are always asked, as a disk can be swapped.
 fs_free_kib
+                call  fsmx_free_cell          ; HL = this slot's cache record
+                ld    a,(hl)
+                or    a
+                jr    z,ffk_ask
+                inc   hl
+                ld    a,(hl)
+                inc   hl
+                ld    h,(hl)
+                ld    l,a
+                scf
+                ret
+ffk_ask
                 ei
                 push  ix
                 ld    c,_ALLOC
@@ -807,7 +842,39 @@ ffk_half        srl   h                       ; /2: two 512-byte sectors per KiB
                 rr    l
                 pop   ix
                 call  fsmx_restore_page
+                ex    de,hl                   ; DE = KiB
+                ld    a,(fs_cur_drive)
+                ld    c,a
+                ld    b,0
+                ld    hl,MSX_DRIVE_TYPE
+                add   hl,bc
+                ld    a,(hl)
+                cp    FSMX_MEDIA_FLOPPY
+                jr    z,ffk_done
+                call  fsmx_free_cell
+                ld    (hl),1
+                inc   hl
+                ld    (hl),e
+                inc   hl
+                ld    (hl),d
+ffk_done        ex    de,hl
                 scf
+                ret
+
+fsmx_free_cell  ld    a,(fs_cur_drive)        ; HL = fsmx_free_cache + slot * 3
+                ld    l,a
+                add   a,a
+                add   a,l
+                ld    l,a
+                ld    h,0
+                ld    bc,fsmx_free_cache
+                add   hl,bc
+                ret
+
+fsmx_free_drop  xor   a                       ; a write or delete: ask DOS again next time
+                ld    (fsmx_free_cache),a
+                ld    (fsmx_free_cache+3),a
+                ld    (fsmx_free_cache+6),a
                 ret
 
 ; --- GB_CHDIR / GB_BACK --------------------------------------------------------
@@ -917,6 +984,8 @@ fsmx_probe      db    0
 fsmx_dst        dw    0
 fsmx_rem        dw    0
 fsmx_chunk      dw    0
+fsmx_direct     db    0
+fsmx_free_cache defs  9                       ; 3 slots x (valid, KiB lo, KiB hi)
 fsmx_actual     dw    0
 fsmx_total      dw    0
 fsmx_cwdsl      db    92                      ; "\" prefix, falls into the CWD buffer
