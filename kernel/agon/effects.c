@@ -25,21 +25,36 @@ typedef char tiles_fit[(128+TILES<=sizeof(buf)-640 && sizeof(original)==TILES)?1
 static unsigned wallw,wallh;
 static const u8 rgba16[]={0xc0,0xc2,0xc8,0xca,0xe0,0xe2,0xe8,0xea,
                           0xd5,0xc3,0xcc,0xcf,0xf0,0xf3,0xfc,0xff};
-static const char *const colours[]={"Black","Red","Green","Yellow","Blue","Magenta","Cyan",
-    "Silver","Grey","Bright red","Lime","Gold","Bright blue","Pink","Aqua","White"};
+/* The paper names are colour names too: one copy each (SDCC doesn't always merge them). */
+static const char n_black[]="Black", n_red[]="Red", n_green[]="Green", n_blue[]="Blue",
+    n_cyan[]="Cyan", n_white[]="White";
+static const char *const colours[]={n_black,n_red,n_green,"Yellow",n_blue,"Magenta",n_cyan,
+    "Silver","Grey","Bright red","Lime","Gold","Bright blue","Pink","Aqua",n_white};
 static const char *const roles[]={"Window","Face","Ink","Accent"};
-static const char *const savers[]={"Squares","Blank","Ant","Cat Clock","Deco","Forest","Fractalic",
-    "Helix","Henon","Lightning","Mountain","Munch","Pyro","Quilt","Rorschach","Starfield","Truchet","XMatrix","XRoach"};
 static const char *const savfiles[]={"SQUARES","BLANK","ANT","CATCLK","DECO","FOREST","FRACTALI",
-    "HELIX","HENON","LIGHTN","MOUNTAIN","MUNCH","PYRO","QUILT","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+    "HELIX","HENON","HORIZON","LIGHTN","MOUNTAIN","MUNCH","PYRO","QUILT","RORSCH","STARFLD","TRUCHET","XMATRIX","XROACH"};
+/* A saver's name is its file name in title case, unless it is given here:
+ * the page has no room to spell out the rest. */
+static const char *const savers[]={0,0,0,"Cat Clock",0,0,"Fractalic",
+    0,0,0,"Lightning",0,0,0,0,"Rorschach","Starfield",0,"XMatrix","XRoach"};
 typedef char check_savers[sizeof savers/sizeof *savers==NSAVERS && sizeof savfiles/sizeof *savfiles==NSAVERS ? 1 : -1];
+static char savname[9];
+static const char *saver_name(u8 i)
+{
+    const char *s=savfiles[i]; char *d=savname;
+    if(savers[i]) return savers[i];
+    *d++=*s++;
+    while(*s) *d++=*s++|32;
+    *d=0;
+    return savname;
+}
 /* The savers with an Options page, by their place in the lists above.
  * Adding a saver before one of them moves it: update these too. */
-enum { SAV_MOUNTAIN=10, SAV_STARFIELD=15, SAV_XMATRIX=17 };
+enum { SAV_MOUNTAIN=11, SAV_STARFIELD=16, SAV_XMATRIX=18 };
 static const char *const icons[]={"DEFAULT","REFINED"}, *const cursors[]={"Agon","Pointer","Thin"};
 static const char *const fonts[]={"DEFAULT","CLASSIC"};
 static const char *const delays[]={"Off","15 seconds","1 minute","2 minutes","5 minutes"};
-static const char *const papers[]={"Blue","Black","Green","Cyan","Red","White"};
+static const char *const papers[]={n_blue,n_black,n_green,n_cyan,n_red,n_white};
 static const u8 bgbytes[]={0xe0,0xc0,0xc8,0xe8,0xc2,0xff};
 static const char *const fields[]={"Title bar","Gadgets","Backdrop","Wallpaper","Icons","Cursor","Paper","Font"};
 /* GEOBENCH.CFG values of the other list keys (geocfg.h): the idle timeout in
@@ -335,7 +350,7 @@ static void settings(void) {
         chrome(12); gb_textrev(X+1,Y+3,"Settings");
     }
     if(!FX.tab) {
-        setting_row(0,"Screensaver",savers[A.basic.saver]); setting_row(1,"Idle timeout",delays[A.basic.timeout]);
+        setting_row(0,"Screensaver",saver_name(A.basic.saver)); setting_row(1,"Idle timeout",delays[A.basic.timeout]);
         setting_row(2,"Show seconds",A.basic.flags&1?"On":"Off"); setting_row(3,"Resolution",A.basic.flags&2?"640x480":"320x240");
         setting_row(4,"Network",FX.network_edit?"ESP-AT":"PerryNet");
     } else if(FX.tab<3) {

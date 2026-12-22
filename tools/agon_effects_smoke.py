@@ -66,7 +66,7 @@ def exercise(sd, launch, key, move, screen, wait, matches, font, double_click):
     (sd/"PICS/MYWALL.PIC").write_bytes((sd/"PICS/464.PIC").read_bytes())
     (sd/"DIRECT.SAV").write_bytes((sd/"GBENCH/ANT.SAV").read_bytes())
     names = ("Squares", "Blank", "Ant", "Cat Clock", "Deco", "Forest", "Fractalic",
-             "Helix", "Henon", "Lightning", "Mountain", "Munch", "Pyro", "Quilt", "Rorschach",
+             "Helix", "Henon", "Horizon", "Lightning", "Mountain", "Munch", "Pyro", "Quilt", "Rorschach",
              "Starfield", "Truchet", "XMatrix", "XRoach")
     for command, w, h in (("geobench",320,240),("gbvga",640,480)):
         pos=[16,16]

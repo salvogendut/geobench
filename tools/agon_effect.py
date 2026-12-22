@@ -14,7 +14,7 @@ fx = source == "desktop"
 asm = "fx_entry" if fx else "saver_entry"
 cmd("sdasz80", "-o", work/"entry.rel", f"kernel/agon/{asm}.s")
 flags = ["-DGB_AGON"] if fx else ["-DGB_AGON_SAVER", f'-DSAVER_SOURCE="../../apps/{source}/main.c"']
-if source in {"quilt"}:         # draws native pixels with shape() alone, and needs the room
+if source in {"quilt", "horizon"}:  # draw native pixels with their own VDU, and need the room
     flags.append("-DSAV_NATIVE")
 if fx:
     # System > About and Ram Usage, as the shared GBUI module shows them

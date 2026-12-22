@@ -9,7 +9,7 @@ record the port's history, not the current work queue.
 
 ## What to keep
 
-At the original baseline the Agon card had three guest binaries and two resident savers. The [current Agon card](../QA/AGON/CARD) supports both resolutions, portable window and desktop themes, and all 18 Agon-native saver binaries plus Blank. Settings provides options for Mountain, XMatrix and Starfield; it does not execute MSX configuration modules. See the [current build and controls](BUILDING.md#agonlight2-target) for the shipped apps, file operations and preference pages.
+At the original baseline the Agon card had three guest binaries and two resident savers. The [current Agon card](../QA/AGON/CARD) supports both resolutions, portable window and desktop themes, and all 19 Agon-native saver binaries plus Blank. Settings provides options for Mountain, XMatrix and Starfield; it does not execute MSX configuration modules. See the [current build and controls](BUILDING.md#agonlight2-target) for the shipped apps, file operations and preference pages.
 
 Use the MSX Screen 7 feature set (four desktop pens, sixteen-colour artwork), but keep Agon's working 320x240 layout. Do not copy 512x212 coordinates, V9938 commands, BIOS work-area addresses, DOS drive letters, UNAPI calls or MSX mapper ports. Reuse app sources, file formats, algorithms, menus and tests. Translate at the GEOBENCH service boundary. Calculator running unchanged is a useful ABI test, not a general compatibility guarantee.
 

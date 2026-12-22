@@ -183,7 +183,7 @@ def main() -> None:
     pcw_required = {
         "PAINT.APP", "PAINT.IST", "BASIC.APP", "BASRUN.APP", "BASRUN2.BIN",
         "ANT.SAV", "DECO.SAV", "XMATRIX.SAV", "XMATRIX.MOD",
-        "MOUNTAIN.SAV", "MOUNTAIN.MOD", "HENON.SAV", "QUILT.SAV",
+        "MOUNTAIN.SAV", "MOUNTAIN.MOD", "HENON.SAV", "QUILT.SAV", "HORIZON.SAV",
         "ART.BAS", "CHASE.BAS", "GUESS.BAS", "HELLO.BAS", "PRIMES.BAS",
     }
     missing = pcw_required - set(pcw_extras)

@@ -155,6 +155,7 @@ APPDEFS="-DGB_MSX2" tools/build_capp.sh apps/helix build/msx/HELIX.RAW
 APPDEFS="-DGB_MSX2" GBWIN=0 tools/build_capp.sh apps/henon build/msx/HENON.RAW
 APPDEFS="-DGB_MSX2" DATA_LOC=0x6900 GBWIN=0 APP_CFLAGS="--opt-code-size --max-allocs-per-node 5000" \
     tools/build_capp.sh apps/quilt build/msx/QUILT.RAW
+APPDEFS="-DGB_MSX2" DATA_LOC=0x7000 GBWIN=0 tools/build_capp.sh apps/horizon build/msx/HORIZON.RAW
 APPDEFS="-DGB_MSX2" tools/build_capp.sh apps/xroach build/msx/XROACH.RAW
 APPDEFS="-DGB_MSX2" tools/build_capp.sh apps/catclock build/msx/CATCLK.RAW
 
@@ -311,6 +312,7 @@ cp build/msx/PYRO.RAW QA/MSX/CARD/GBENCH/PYRO.SAV
 cp build/msx/HELIX.RAW QA/MSX/CARD/GBENCH/HELIX.SAV
 cp build/msx/HENON.RAW QA/MSX/CARD/GBENCH/HENON.SAV
 cp build/msx/QUILT.RAW QA/MSX/CARD/GBENCH/QUILT.SAV
+cp build/msx/HORIZON.RAW QA/MSX/CARD/GBENCH/HORIZON.SAV
 cp build/msx/XROACH.RAW   QA/MSX/CARD/GBENCH/XROACH.SAV
 cp build/msx/CATCLK.RAW   QA/MSX/CARD/GBENCH/CATCLK.SAV
 cp assets/WELCOME.TXT     QA/MSX/CARD/WELCOME.TXT

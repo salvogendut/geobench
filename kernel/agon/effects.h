@@ -37,5 +37,5 @@ enum { FX_LOAD=1, FX_SAVE, FX_SETTINGS, FX_CLICK, FX_CHROME, FX_BACKGROUND,
 #define DESK_CLOCK 12
 #define DESK_CHANGED 13
 #define effects ((fxbyte (*)(fxbyte))0x000f)
-#define NSAVERS 19
+#define NSAVERS 20
 #endif

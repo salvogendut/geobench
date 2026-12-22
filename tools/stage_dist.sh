@@ -94,6 +94,7 @@ cp build/FOREST.RAW   "$SYS/FOREST.SAV"     # fractal-trees screensaver (xscreen
 cp build/HELIX.RAW    "$SYS/HELIX.SAV"      # harmonograph screensaver (xscreensaver port) - CARD ONLY
 cp build/HENON.RAW    "$SYS/HENON.SAV"      # Henon-map screensaver - card and EXTRAS.DSK
 cp build/QUILT.RAW    "$SYS/QUILT.SAV"      # self-playing sewing game (#550) - CARD ONLY
+cp build/HORIZON.RAW  "$SYS/HORIZON.SAV"    # wireframe flight into a gravity well (#554) - CARD ONLY
 cp build/CATCLK.RAW   "$SYS/CATCLK.SAV"     # Kit-Cat clock screensaver (inspired by X11 catclock) - CARD ONLY
 cp build/GBCFG.RAW "$SYS/GBCFG.MOD"          # #234: kernel modules use .MOD (.BIN = native runnable)
 cp build/GBFAT.RAW "$SYS/GBFAT.MOD"
