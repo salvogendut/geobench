@@ -108,7 +108,7 @@ else
     APPDEFS="-DGB_MSX2" DATA_LOC=0x7400 GBWIN=0 DIALOGS=1 TITLEBAR=1 \
         tools/build_capp.sh apps/desktop build/msx/DESKTOP.RAW
 fi
-APPDEFS="-DGB_MSX2 -DGBDOC_NOFILE" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7960 DOC=1 SCROLL=1 REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/msx/FILEMGR.RAW
+APPDEFS="-DGB_MSX2 -DGBDOC_NOFILE" APP_CFLAGS="--opt-code-size --max-allocs-per-node 30000" DATA_LOC=0x7980 DOC=1 SCROLL=1 REPAINTTOP=1 tools/build_capp.sh apps/filemgr build/msx/FILEMGR.RAW
 APP_ICON=apps/notepad/icon.asm GBLIB_SRC="$NOTEPAD_GBLIB" APPDEFS="-DGB_MSX2 $NOTEPAD_APPDEFS" APP_CFLAGS="$NOTEPAD_CFLAGS" DATA_LOC="$NOTEPAD_DATA_LOC" DOC=1 REPAINTTOP="$NOTEPAD_SCROLL" tools/build_capp.sh apps/notepad build/msx/NOTEPAD.RAW
 APPDEFS="-DGB_MSX2" APP_CFLAGS="--opt-code-size --max-allocs-per-node 100000" DATA_LOC=0x7C40 DIALOGS=1 STEPPER=1 SELECTOR=1 ACTIONS=1 TITLEBAR=1 tools/build_capp.sh apps/settings build/msx/SETTINGS.RAW
 APPDEFS="-DGB_MSX2" DIALOGS=1 BUTTON=1 tools/build_capp.sh apps/diskutil build/msx/DISKUTIL.RAW  # FAT12 quick-format (WRABS)
@@ -211,7 +211,20 @@ make -C "$GB_BASIC_DIR" raws-msx GEOBENCH="$GEOBENCH_ROOT"
 # RASM exits 0 even on assembly errors, so stale outputs would silently ship:
 # remove them first and require fresh files after each pass.
 rm -f build/msx/GBKERNM.RAW build/msx/GBKERN6.RAW build/msx/GBKERN7.RAW \
-      build/msx/GBMSX.COM build/msx/GBMSX6.COM build/msx/GBMSX7.COM
+      build/msx/GBMSX.COM build/msx/GBMSX6.COM build/msx/GBMSX7.COM \
+      build/msx/MSXRUN0.BIN build/msx/MSXRUN1.BIN
+
+# The .COM run monitor (#559), assembled at #0000 and #0100: the kernel relocates
+# it by page from the difference, so every differing byte must differ by one.
+( cd build/msx && "$RASM" ../../kernel/msx_run.asm -DMR_ORG=0 >/dev/null \
+               && "$RASM" ../../kernel/msx_run.asm -DMR_ORG=256 >/dev/null )
+python3 - build/msx/MSXRUN0.BIN build/msx/MSXRUN1.BIN <<'PY'
+import sys
+a, b = (open(f, "rb").read() for f in sys.argv[1:])
+assert a and len(a) == len(b), "MSXRUN images missing or of different sizes"
+bad = [i for i in range(len(a)) if (b[i] - a[i]) & 255 not in (0, 1)]
+assert not bad, "msx_run.asm: not relocatable by page at offsets %s" % bad
+PY
 
 # Compatibility backend: Screen 6, four native colours.
 ( cd build/msx && "$RASM" ../../kernel/gbkern.asm -DPLATFORM_MSX=1 -s -o gbkernm ${EXTRA_RASM:-} $TITLEBAR_RASM )

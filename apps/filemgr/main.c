@@ -1511,6 +1511,28 @@ static void run_native(void)
 }
 #endif
 
+#ifdef GB_MSX2
+/* run_com (#559): an MSX-DOS program runs with GEOBENCH closed, which then
+   starts again, once the user answers Yes to exiting GEOBENCH. GB_EXIT sees the
+   name in MSX_RUN_NAME and hands over to kernel/msx_run.asm, which runs it from
+   the current folder - this window's, as the entry was just found there. Only
+   this window may be open, so no document is lost. */
+#define MSX_RUN_NAME ((char *)0xc040)                    /* glue, 13 bytes */
+#define WM_NWIN (*(volatile unsigned char *)0x1350)
+static const char *const ask_rows[] = { "Do you want to exit GEOBENCH?", "Yes", "No" };
+static void run_com(void)
+{
+    if (WM_NWIN != 2) {                                 /* the desktop and this one */
+        gb_alert("Close other windows", "to run a program.");
+        return;
+    }
+    if (gb_popup((GB_COLS - 47) / 2, 89, ask_rows, 3) != 1) return;  /* centred */
+    use_dir();
+    strcpy(MSX_RUN_NAME, fullname());
+    gb_exit();                                          /* does not return */
+}
+#endif
+
 /* open_entry: a directory descends in place (gb_chdir + re-list, same window); a
    file opens a co-resident app chosen here by extension (#70 - the routing that
    used to live in the kernel's app_for_ext is now app-level C):
@@ -1522,6 +1544,7 @@ static void run_native(void)
      .BAS             a GB-BASIC program -> opens in BASIC.APP
      .BIN             a native binary -> an info note (exec unimplemented, #236);
                       on Agon a MOS program, run with GEOBENCH closed
+     .COM             on MSX2 an MSX-DOS program, run with GEOBENCH closed (#559)
      anything else    no associated GEOBENCH application */
 static void open_entry(const char *name)
 {
@@ -1538,6 +1561,9 @@ static void open_entry(const char *name)
 #ifdef GB_AGON
     if(ext_is(gb_entname(),'S','A','V')) { gb_wm_open(gb_entname()); return; }
     if(ext_is(gb_entname(),'B','I','N')) { run_native(); return; }
+#endif
+#ifdef GB_MSX2
+    if(ext_is(gb_entname(),'C','O','M')) { run_com(); return; }
 #endif
     if (gb_wm_full()) {            /* every app bank is taken - say so, don't dead-click (#153) */
         gb_alert("Sorry, not enough RAM", "to run more apps.");

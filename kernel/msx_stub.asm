@@ -51,6 +51,7 @@ tpa_ok
                 ; tail at #0080 is length-prefixed; scan it for 'M'/'m'.
                 xor   a
                 ld    (MSX_MOUSE),a
+                ld    (MSX_RUN_NAME),a       ; #559: no .COM to run at GB_EXIT
                 ld    hl,#0080
                 ld    b,(hl)                  ; tail length
                 inc   b
