@@ -28,6 +28,8 @@
         jp _ag_frame16
         jp _ag_grip16
         jp _ag_pointer_line
+        jp _ag_run_prepare      ; 8842: Files runs a MOS program
+        jp lil_out              ; 8845: boot names itself to LAUNCH.MOD
 _managed_path:: jp 0xa036
 _send_vdu::
         ld b,d
@@ -49,3 +51,51 @@ mos:
         ret
 _file_key::
         jp 0x0003               ; AG_WAIT_INPUT in the bootstrap
+
+; A MOS program from Files (kernel/agon/launch.asm): load LAUNCH.MOD at its
+; moslet address and give it the path after Files' marker in DESK_PATH. Returns
+; A = 0 when the launcher is ready: GEOBENCH must then close at once, because
+; the run action is set. Loading it again under a running launcher is safe.
+_ag_run_prepare::
+        ld hl,#run_load
+        ld a,#0x10
+        .db 0x49
+        rst 0x08                ; mos_oscli
+        or a
+        ret nz
+        .db 0x5b,0x2a,4,0,0x0b  ; LD.LIL HL,(&B0004): "GB"
+        ld de,#0x4247
+        sbc hl,de
+        ld a,h
+        or l
+        ret nz
+        .db 0x5b,0x3a,8,0,0x0b  ; LD.LIL A,(&B0008): version 1
+        dec a
+        ret nz
+        ld hl,#0x3a21           ; DESK_PATH+1
+        ld de,#0x0320           ; PROG
+        ld bc,#256
+        call lil_out
+        inc a
+        .db 0x5b,0x32,13,0,0x0b ; LD.LIL (&B000D),A: run
+        xor a
+        ret
+; Copy BC bytes from HL in GEOBENCH's segment to &B0000+DE.
+lil_out:
+        ld (lil_src),hl
+        ld (lil_dst),de
+        ld (lil_len),bc
+        .db 0xed,0x6e           ; LD A,MB
+        ld (lil_src+2),a
+        .db 0x5b,0x21
+lil_src: .db 0,0,0
+        .db 0x5b,0x11
+lil_dst: .db 0,0,0x0b
+        .db 0x5b,0x01
+lil_len: .db 0,0,0
+        .db 0x5b,0xed,0xb0      ; LDIR.LIL
+        xor a
+        ret
+run_load:
+        .ascii "load /GBENCH/LAUNCH.MOD &B0000"
+        .db 0

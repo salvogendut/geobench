@@ -331,6 +331,21 @@ to the same folder and selection. Alternatively, open
 to the same directory. Double-click **..** to go up; **Esc** or the window's
 **X** closes File Manager.
 
+**Running MOS programs:** double-click a `.BIN` in Files to run it, like a
+game or tool you would start at the MOS prompt. Files first asks **Do you
+want to exit GEOBENCH?**: **Y** or **Yes** runs it; **N**, **No** or **Esc**
+keeps Files open. GEOBENCH closes while it runs (Files must be the only window, as for Exit to MOS) and starts again
+when the program returns to MOS. The program starts in its own folder.
+`/GBENCH/LAUNCH.MOD` does this: GEOBENCH loads it into MOS's moslet area
+(`&B0000`), which programs normally leave alone, and it loads the program at
+`&40000`. If the program cannot be loaded, or ends with an error, MOS's
+message stays on screen until you press a key. Files refuses a file without
+a MOS header, and a moslet (a program built for `&B0000`; run those at the
+MOS prompt). A program that resets the Agon when it quits, as some games do
+on **Esc**, comes back to the MOS prompt instead: put `geobench` in
+`/autoexec.txt` to start GEOBENCH after every reset. A program that runs a
+moslet, or uses memory from `&B0000`, also stops GEOBENCH coming back.
+
 **Choosing a resolution:** copy the contents of `QA/AGON/CARD/` to the SD
 card and run `geobench` at MOS. In Settings, click **Resolution**, then
 **Save**. The desktop switches immediately when only Files windows are open
@@ -622,7 +637,7 @@ invalid saver executable falls back to Blank. Do not copy MSX, CPC or PCW
 
 `make agon` stages `QA/AGON/CARD/GEOBENCH.BIN`, the sample `PICS/` directory,
 and `GBENCH/` with the guest apps, `DESKFX.MOD`, `GBWEB.MOD`, `GBWIO.MOD`,
-`GBNETPN.MOD`, `GBNETAT.MOD`, `AGON.CAT`, the saver
+`GBNETPN.MOD`, `GBNETAT.MOD`, `LAUNCH.MOD`, `AGON.CAT`, the saver
 executables, and the portable theme assets. Copy **all three** to a board.
 The card has no `GEOBENCH.CFG`, so updating keeps your settings. `make test-agon-effects`
 exercises the full saver list, display restoration and themed desktop at

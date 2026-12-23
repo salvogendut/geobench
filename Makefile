@@ -28,8 +28,14 @@ AGON_BROWSER := $(AGON_CARD)/GBENCH/BROWSER.APP
 AGON_NET_PN := $(AGON_CARD)/GBENCH/GBNETPN.MOD
 AGON_NET_AT := $(AGON_CARD)/GBENCH/GBNETAT.MOD
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
+AGON_LAUNCH := $(AGON_CARD)/GBENCH/LAUNCH.MOD
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
-agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
+agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT $(AGON_LAUNCH)
+
+# Files runs MOS programs (.BIN) through this ADL launcher at &B0000.
+$(AGON_LAUNCH): kernel/agon/launch.asm
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
 
 $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	mkdir -p $(@D)
@@ -174,7 +180,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-sysmenu test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-sysmenu test-agon-native test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -382,6 +388,12 @@ test-agon-shell: agon-vga
 .PHONY: test-agon-iconed
 test-agon-iconed: agon-vga
 	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-native
+# AGON_FIRMWARE=console8 runs it on Fab's MOS 2.x. AGON_NATIVE_GAME=path runs
+# only a reset-on-exit game from /GAMES, with an autoexec; add AGON_NATIVE_IMG=1
+# for a real FAT card, which lists a long file name by its 8.3 alias.
+test-agon-native: agon
+	AGON_NATIVE_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sysmenu
 test-agon-sysmenu: agon-vga
 	AGON_SYSMENU_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
@@ -413,7 +425,7 @@ build/agon/system.bin build/agon/drop.bin &: Makefile tools/agon_sections.py ker
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 30000 --codeseg DROP -DGB_AGON -Ilib/gb -c kernel/agon/drop.c -o $(@D)/drop.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(addprefix $(@D)/,system_entry.rel sys.rel saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
 	python3 -c 'import re; s=open("$(@D)/system.map").read(); assert all(0xe700<=int(a,16) and int(a,16)+int(n,16)<=0xeb00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Agon system data outside e700..eb00"'
-	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A093\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a093)"; assert re.search(r"0000A098\s+key_off\b",m), "Agon key_off is not at AG_KEY_OFF (a098)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
+	python3 -c 'import re; m=open("$(@D)/system.map").read(); q=[int(re.search(r,open(f).read()).group(1),16) for f,r in (("kernel/agon/input.inc",r"AG_KEYQ\s+equ\s+#(\w+)"),("kernel/agon/system_entry.s",r"AG_KEYQ = 0x(\w+)"))]; assert re.search(r"0000A093\s+key_stub\b",m), "Agon key_stub is not at AG_KEY_EVENT (a093)"; assert re.search(r"0000A098\s+key_off\b",m), "Agon key_off is not at AG_KEY_OFF (a098)"; assert re.search(r"0000A0A5\s+choose_export\b",m), "Agon choose_export is not at a0a5 (Files: apps/filemgr)"; assert q[0]==q[1], "AG_KEYQ differs between input.inc and system_entry.s"'
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
 	# The drag handler sits above the gestures; keep 1 KiB below SP for the stack.
 	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
