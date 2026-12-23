@@ -30,6 +30,86 @@ AGON_NET_AT := $(AGON_CARD)/GBENCH/GBNETAT.MOD
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
 AGON_LAUNCH := $(AGON_CARD)/GBENCH/LAUNCH.MOD
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
+.PHONY: test-agon-session
+test-agon-session: build/agon/test_session build/agon/test_session_mos build/agon/test_session_live
+	build/agon/test_session
+	build/agon/test_session_mos
+	build/agon/test_session_live
+
+build/agon/test_session: tools/test_agon_session.c kernel/agon/session.c kernel/agon/session.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Ikernel/agon tools/test_agon_session.c kernel/agon/session.c -o $@
+
+build/agon/test_session_mos: tools/test_agon_session_mos.c kernel/agon/session_mos.c kernel/agon/session_mos.h kernel/agon/session.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Ikernel/agon tools/test_agon_session_mos.c kernel/agon/session_mos.c -o $@
+
+build/agon/test_session_live: tools/test_agon_session_live.c tools/agon_session_live.c kernel/agon/session_mos.h kernel/agon/session.h
+	mkdir -p $(@D)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -Ikernel/agon tools/test_agon_session_live.c tools/agon_session_live.c -o $@
+
+# Destructive RAM diagnostic, deliberately excluded from the shipping card.
+.PHONY: agon-session-diag test-agon-session-mos
+agon-session-diag: build/agon/session/SUPTEST.BIN build/agon/session/CLOBBER.BIN build/agon/session/GUARD.BIN
+
+build/agon/session/SUPTEST.BIN: kernel/agon/session.c kernel/agon/session.h kernel/agon/session_mos.c kernel/agon/session_mos.h kernel/agon/session_entry.s tools/agon_session_diag.c tools/agon_sections.py Makefile
+	mkdir -p $(@D)
+	sdasz80 -o $(@D)/entry.rel kernel/agon/session_entry.s
+	sdcc -mz80 --std-c99 --opt-code-size -Ikernel/agon -c kernel/agon/session.c -o $(@D)/session.rel
+	sdcc -mz80 --std-c99 --opt-code-size -Ikernel/agon -c kernel/agon/session_mos.c -o $(@D)/mos.rel
+	sdcc -mz80 --std-c99 --opt-code-size -Ikernel/agon -c tools/agon_session_diag.c -o $(@D)/diag.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0 --data-loc 0x6000 $(addprefix $(@D)/,entry.rel session.rel mos.rel diag.rel) -o $(@D)/supervisor.ihx
+	python3 -c 'import re; s=open("$(@D)/supervisor.map").read(); assert all(0x6000<=int(a,16) and int(a,16)+int(n,16)<=0x7c00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Supervisor data overlaps stack"; assert not re.search(r"^_INITIALIZER\s+\w+\s+0*[1-9a-fA-F]",s,re.M), "Supervisor needs initialized-data startup"'
+	makebin -s 65536 -p $(@D)/supervisor.ihx $(@D)/supervisor.flat
+	python3 tools/agon_sections.py $(@D)/supervisor CODE:0:0x6000:SUPTEST
+	mv $(@D)/SUPTEST.bin $@
+
+build/agon/session/CLOBBER.BIN: tools/agon_session_clobber.asm
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
+
+build/agon/session/GUARD.BIN: tools/agon_session_misload.asm
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
+
+test-agon-session-mos: agon-session-diag
+	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_session_mos.py build/agon/session $(AGON_TEST_HOST)
+
+.PHONY: agon-session-live test-agon-session-live
+agon-session-live: agon agon-session-diag build/agon/session/SUPLIVE.BIN build/agon/session/GEOBENCH.BIN build/agon/session/SCREEN.BIN
+	mkdir -p build/agon-session-card/mos
+	cp -R $(AGON_CARD)/. build/agon-session-card/
+	cp build/agon/session/GEOBENCH.BIN build/agon-session-card/
+	cp build/agon/session/SCREEN.BIN build/agon-session-card/CLOBBER.BIN
+	cp build/agon/session/SUPLIVE.BIN build/agon-session-card/mos/
+
+build/agon/session/SUPLIVE.BIN: build/agon/session/SUPTEST.BIN kernel/agon/session_live_entry.s tools/agon_session_live.c
+	sdasz80 -o $(@D)/live_entry.rel kernel/agon/session_live_entry.s
+	sdcc -mz80 --std-c99 --opt-code-size -Ikernel/agon -c tools/agon_session_live.c -o $(@D)/live.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0 --data-loc 0x6000 $(addprefix $(@D)/,live_entry.rel session.rel mos.rel live.rel) -o $(@D)/live.ihx
+	makebin -s 65536 -p $(@D)/live.ihx $(@D)/live.flat
+	python3 tools/agon_sections.py $(@D)/live CODE:0:0x6000:SUPLIVE
+	python3 -c 'import re; s=open("$(@D)/live.map").read(); assert all(0x6000<=int(a,16) and int(a,16)+int(n,16)<=0x7c00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M))'
+	mv $(@D)/SUPLIVE.bin $@
+
+build/agon/session/SCREEN.BIN: tools/agon_session_clobber.asm
+	mkdir -p $(@D)
+	$(RASM) $< -DCLOBBER_SCREEN=1 -ob $@
+
+build/agon/session/system.bin build/agon/session/drop.bin &: build/agon/system.bin kernel/agon/session_workspace_entry.s kernel/agon/system_entry.s kernel/agon/system.c
+	mkdir -p $(@D)
+	sdasz80 -o $(@D)/workspace_entry.rel kernel/agon/session_workspace_entry.s
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -DAGON_SESSION_TEST -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(@D)/workspace_entry.rel $(@D)/sys.rel $(addprefix build/agon/,saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
+	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
+	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
+
+build/agon/session/GEOBENCH.BIN: $(AGON_CARD)/GEOBENCH.BIN build/agon/session/system.bin build/agon/session/drop.bin
+	$(RASM) kernel/agon/boot.asm -DAGON_SESSION_TEST=1 -ob $@
+
+test-agon-session-live: agon-session-live
+	AGON_SESSION_LIVE=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py build/agon-session-card $(AGON_TEST_HOST)
+
 agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT $(AGON_LAUNCH)
 
 # Files runs MOS programs (.BIN) through this ADL launcher at &B0000.
@@ -652,6 +732,7 @@ titlebar-editor:
 
 check:
 	git diff --check
+	$(MAKE) test-agon-session
 	$(MAKE) test-desktop-links
 	$(MAKE) test-pcw-net
 	$(MAKE) test-msx-net

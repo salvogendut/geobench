@@ -155,7 +155,34 @@ dialog:
         ld c,a
         ld b,#0
         ret
-_ws_input::  jp 0x0003
+_ws_input::
+        .ifdef SESSION_TEST
+        jp session_input
+        .area _DROP
+session_input:
+        call 0x0003
+        cp #25                  ; Ctrl-Y: private supervisor test card only
+        ret nz
+        .db 0x5b
+        push ix
+        call key_off
+        .db 0x5b,0xcd,8,0,0x0b
+        ld a,#8
+        .db 0x49
+        rst 0x08
+        .db 0x5b
+        ld a,0x19(ix)
+        call 0x3b33             ; restore keyboard callback, not the desktop
+        .globl _sys_session_resume
+        call _sys_session_resume
+        .db 0x5b
+        pop ix
+        ld a,#253
+        ret
+        .area _CODE
+        .else
+        jp 0x0003
+        .endif
 _ws_entry::  jp 0x4000
 _ws_chrome:: jp 0x80c0
 _ws_footer:: jp 0x80c3

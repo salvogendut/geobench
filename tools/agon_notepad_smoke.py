@@ -24,7 +24,8 @@ LINE = 10
 PROMPT = (116, 92)              # "Save" in the Save/Discard/Cancel prompt
 
 
-def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches):
+def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches,
+             session=False):
     from agon_effects_smoke import exit_to_mos
     from agon_viewer_smoke import config, POINTER
     folder = sd / "NPFS"
@@ -33,6 +34,9 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     cfg = sd / "GEOBENCH.CFG"
     capture = os.environ.get("AGON_CAPTURE_DIR")
     for vga in (False, True):
+        if session:
+            for name in ("LIVE.TMP", "LIVE.OK", "LIVE.FAIL"):
+                (sd / name).unlink(missing_ok=True)
         doc.write_bytes(b"First line\nSecond line")
         cfg.write_bytes(config(vga))
         W, H = (640, 480) if vga else (320, 240)
@@ -170,6 +174,29 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(40, 0, "File", message="Esc did not leave fullscreen")
         window(("First line!", "Second lineY Xnd"), "DRAFT.TXT *")
+        if session:
+            key("ctrl+y")
+            erased = [False]
+            def restored(s):
+                # The child clears to black before the slow RAM restore.
+                # Prove the redraw was needed, not just an intact old frame.
+                colors = native(s).getdata()
+                if sum(pixel == (0, 0, 0) for pixel in colors) > W * H * .98:
+                    erased[0] = True
+                assert not (sd / "LIVE.FAIL").exists(), f"supervisor failed stage {(sd / 'LIVE.FAIL').read_bytes()!r}"
+                return (sd / "LIVE.OK").exists()
+            wait(restored,
+                 f"{mode}: supervisor did not finish restoration", 600)
+            assert (sd / "LIVE.OK").read_bytes() == b"restored"
+            assert erased[0], "native child did not visibly erase the desktop"
+            checkpoint = (sd / "LIVE.TMP").read_bytes()
+            assert len(checkpoint) == 263244
+            memory = b"".join(checkpoint[64+i*1028:1088+i*1028] for i in range(256))
+            assert memory[0x1350] >= 2, "checkpoint did not preserve both windows"
+            assert b"First line!\nSecond lineY Xnd" in memory, "unsaved text absent from snapshot"
+            assert doc.read_bytes() == b"First line\nSecond line", "test accidentally saved the document"
+            window(("First line!", "Second lineY Xnd"), "DRAFT.TXT *")
+            print(f"Agon supervisor {mode}: live Files and unsaved Notepad restored", flush=True)
         typed("Z")
         window(("First line!", "Second lineYZ Xnd"), "DRAFT.TXT *")
         park()
@@ -183,6 +210,10 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             wait(outside, f"{mode}: leaving fullscreen changed the screen outside Notepad", 30)
         except AssertionError:
             d = ImageChops.difference(native(screen()), before)
+            if capture:
+                Path(capture).mkdir(parents=True, exist_ok=True)
+                before.save(Path(capture, f"notepad-{W}-before.png"))
+                native(screen()).save(Path(capture, f"notepad-{W}-after.png"))
             raise AssertionError(f"{mode}: leaving fullscreen changed the screen outside "
                                  f"Notepad at {d.getbbox()}")
 

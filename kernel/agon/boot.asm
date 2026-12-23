@@ -555,7 +555,12 @@ runtime_image   incbin "../../build/agon/runtime.bin"
 runtime_end
 files_image     incbin "../../build/agon/files.bin"
 files_end
-system_image    incbin "../../build/agon/system.bin"
+system_image
+                ifdef AGON_SESSION_TEST
+                incbin "../../build/agon/session/system.bin"
+                else
+                incbin "../../build/agon/system.bin"
+                endif
 system_end
 probe_image
                 ifdef AGON_TASK_PROBE
@@ -566,7 +571,12 @@ probe_image
 probe_end
 gesture_image   incbin "../../build/agon/gesture.bin"
 gesture_end
-drop_image      incbin "../../build/agon/drop.bin"
+drop_image
+                ifdef AGON_SESSION_TEST
+                incbin "../../build/agon/session/drop.bin"
+                else
+                incbin "../../build/agon/drop.bin"
+                endif
 drop_end
                 assert drop_end < GB_KERNEL
                 assert gesture_end < GB_KERNEL

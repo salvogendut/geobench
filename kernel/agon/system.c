@@ -230,6 +230,41 @@ void sys_init(void)
     ag_bar_owner=BAR_SYSTEM; bar();
 }
 
+#ifdef AGON_SESSION_TEST
+/* Keep the experimental helper out of the nearly full resident CODE area. */
+void sys_session_resume(void) __naked
+{
+    /* Time spent in the child is not idle desktop time. Keep focus intact. */
+    __asm
+        jp session_resume_body
+        .area _DROP
+session_resume_body:
+        ld a,#1
+        ld (_first_event),a
+        ld a,(_ag_ybase)
+        push af
+        xor a
+        ld (_ag_ybase),a
+        ld hl,#session_video
+        ld bc,#5
+        xor a
+        .db 0x49
+        rst 0x18
+        ld a,#8
+        call 0x000f             ; FX_ASSETS, preserves the active guest
+        call _bar
+        pop af
+        ld (_ag_ybase),a
+        ld a,#2
+        ld (0x1e4f),a           ; FX.repaint
+        ret
+session_video:
+        .db 17,132,17,7,12     ; restore desktop text colours and clear margins
+        .area _CODE
+    __endasm;
+}
+#endif
+
 /* gb_agon_fullscreen (gbagon.h). The guest's loop holds the input as a
  * modal does, which also keeps the saver from starting meanwhile. The flag
  * makes input_wait hand the guest arrow keys and leave the pointer still;
