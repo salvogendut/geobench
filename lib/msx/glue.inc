@@ -33,6 +33,10 @@ GLINE_Y0        equ   #C032        ; (screen pixels, top-left origin) + pen byte
 GLINE_X1        equ   #C034        ; Page-3 cells so the clock's inline asm can fill
 GLINE_Y1        equ   #C036        ; them whatever segment its window has mapped.
 GLINE_PEN       equ   #C038
+MSX_RUN_NAME    equ   #C040        ; #559: "NAME.COM",0 (13 bytes) for Files' Run - a
+                                   ; non-empty name makes GB_EXIT run that .COM from
+                                   ; the current folder, then start GEOBENCH again
+                                   ; (kernel/msx_run.asm). The stub clears it.
 MSX_ROWBUF      equ   #C080        ; 256-byte Screen-7 row buffer (#C080..#C17F)
 ; NOTE (#287 M1 debugging): DOS 2 / Nextor's kernel data occupies page 3 well
 ; below #F380 (the mapper jump table itself sits around #F200, jumping into

@@ -10,6 +10,11 @@
 ; --- MSX-DOS 2 (BDOS entry + function numbers used) ------------------------
 BDOS            equ   #0005        ; jp into the DOS kernel dispatcher
 _TERM0          equ   #00          ; program terminate (CP/M style)
+_SETDTA         equ   #1A          ; set the CP/M disk transfer address: DE
+_FORK           equ   #60          ; start a child process -> B = parent id
+_JOIN           equ   #61          ; rejoin parent B: close the child's files, free its RAM
+_GENV           equ   #6B          ; get environment item: HL=name DE=buffer B=size
+_SENV           equ   #6C          ; set environment item: HL=name DE=value
 _SELDSK         equ   #0E          ; select current drive: E=0 for A:, etc.
 _LOGIN          equ   #18          ; assigned drive bit vector in HL
 _CURDRV         equ   #19          ; current drive: L=0 for A:, etc.

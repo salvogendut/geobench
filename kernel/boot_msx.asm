@@ -43,6 +43,9 @@ kernel_main
                 call  msx_fstest             ; save GBTEST.TXT, then _TERM so the host can
                 jp    km_finish              ; mount the image and check it - no desktop.
                 endif
+                ifdef GB_RUNTEST             ; #559: run PROBE.COM once through the real
+                call  msx_runtest            ; GB_EXIT path (for emulators with no pointer)
+                endif
                 ifdef GB_COPYTEST            ; chunked-copy self-test (any-size DnD, Phase A):
                 call  msx_copytest           ; BIG.PIC -> COPYOUT.TST via the REAL fs_load_file
                 jp    km_finish              ; (chunk-read) + fs_save_file (append); host compares.
@@ -88,8 +91,52 @@ km_finish                                      ; reached by k_exit's longjmp
                 ei
                 call  msx_free_segments      ; hand every ALL_SEG segment back to DOS
                 call  msx_text_restore       ; text mode + stock palette for the DOS prompt
+                ld    a,(MSX_RUN_NAME)       ; #559: Files asked to run a .COM first
+                or    a
+                jr    nz,msx_run_launch
                 ld    c,_TERM0               ; clean exit to COMMAND2
                 jp    BDOS
+
+; msx_run_launch (#559): copy the run monitor (kernel/msx_run.asm) to the
+; MR_PAGES pages just below the BDOS entry page and enter it. The first image
+; was assembled at #0000 and the second at #0100: where their bytes differ, the
+; byte is the high half of one of the monitor's own addresses and gets the page
+; added. IRQs stay off until the monitor has its own stack - the old one lies
+; under the top page.
+MR_PAGES        equ   3                       ; as in kernel/msx_run.asm
+msx_run_launch
+                di
+                ld    a,(#0007)
+                sub   MR_PAGES
+                ld    (mr_page),a
+                ld    d,a
+                ld    e,0
+                ld    hl,mr_img0
+                ld    ix,mr_img1
+                ld    bc,mr_img1-mr_img0
+mrl_next        ld    a,(ix+0)
+                sub   (hl)
+                jr    z,mrl_copy
+                ld    a,(mr_page)
+mrl_copy        add   a,(hl)
+                ld    (de),a
+                inc   hl
+                inc   ix
+                inc   de
+                dec   bc
+                ld    a,b
+                or    c
+                jr    nz,mrl_next
+                ld    a,(mr_page)
+                ld    h,a
+                ld    l,9                     ; +9: jp mr_setup
+                jp    (hl)
+mr_page         db    0
+mr_img0         incbin "../build/msx/MSXRUN0.BIN"
+mr_img1         incbin "../build/msx/MSXRUN1.BIN"
+mr_img_end
+                assert mr_img1-mr_img0==mr_img_end-mr_img1,"MSXRUN0/1.BIN differ in size"
+                assert mr_img1-mr_img0<=MR_PAGES*256-64,"msx_run image reaches the old stack"
 
                 ifdef GB_FSTEST
 ; msx_fstest (#287): exercise the BDOS write path exactly as gb_fs_save/the
@@ -199,6 +246,38 @@ ct_dst          db    "COPYOUT TST"
 ct_ofs          ds    3
 ct_got          dw    0
 ct_first        db    0
+                endif
+
+                ifdef GB_RUNTEST
+; msx_runtest (#559): on the first boot only (environment item GBRUNT unset),
+; queue PROBE.COM from the boot folder and leave by GB_EXIT, as Files does. The
+; GEOBENCH that comes back finds GBRUNT=1 and shows the desktop.
+msx_runtest
+                ei
+                ld    hl,rt_env
+                ld    de,MSX_ROWBUF
+                ld    b,8
+                ld    c,_GENV
+                call  BDOS
+                ld    a,(MSX_ROWBUF)
+                or    a
+                ret   nz
+                ld    hl,rt_env
+                ld    de,rt_one
+                ld    c,_SENV
+                call  BDOS
+                ld    hl,rt_name
+                ld    de,MSX_RUN_NAME
+                ld    bc,10
+                ldir
+                if PREEMPTIVE_CONTEXT
+                ld    a,#C9                   ; the desktop installs the scheduler, and
+                ld    (SCHED_IRQ_UNINSTALL_ENTRY),a ; it has not run yet: nothing to undo
+                endif
+                jp    k_exit
+rt_env          db    "GBRUNT",0
+rt_one          db    "1",0
+rt_name         db    "PROBE.COM",0
                 endif
 
 ; k_exit (GB_EXIT): longjmp out of the nested WM call chain, then unwind.
