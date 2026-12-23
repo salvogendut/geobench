@@ -69,25 +69,40 @@ keyboard vector, stops workers, switches to the supervisor stack and saves
 the live desktop. The fixed child runs, RAM is restored, and execution returns
 through the original workspace call stack. There is no desktop restart.
 
-The live card now uses a stronger child: `SCREEN.BIN`, staged as `CLOBBER.BIN`.
-It resets the text viewport, clears the framebuffer to black, overwrites RAM
-and returns. It leaves the video mode, palette and VDP buffers intact.
+`AGON_SESSION_CHILD` picks the child staged as `CLOBBER.BIN`:
 
-The test-only `sys_session_resume` helper restores desktop text colours,
-clears margins, reloads appearance assets, redraws the full top bar, and asks
-the workspace to rebuild windows and their save-unders in stacking order.
-It preserves typing focus and resets the idle-time baseline so the long
-suspension does not immediately start the screensaver.
+- `SCREEN` (default): resets the text viewport, clears the framebuffer to
+  black, overwrites RAM and returns. It leaves the video mode, palette and
+  VDP buffers intact.
+- `VDP`: also selects mode 3, clears every VDP buffer, resets all bitmaps and
+  sprites, and turns the text cursor on, as a game's exit does.
+
+The test-only `sys_session_resume` helper resets the idle-time baseline, so
+the long suspension does not immediately start the screensaver, then jumps to
+`session_rebuild` (`kernel/agon/session_resume.c`, DROP). That rebuilds the
+display as a resolution switch would, for the same mode: mode, logo, pointer
+image, Files caches, theme assets, desktop and top bar, with no window layers.
+Stale save-unders are never plotted. It closes every MOS file first, keeps
+each window's rectangle and maximize state, the pointer position, the bar
+owner and typing focus, sends every guest key 250 in stacking order, then
+recaptures its save-under and paints it. Files drops its icon pens on 250;
+the Viewer forgets its old file handle (its number may have been reused),
+reopens its picture by path (zoom and scroll kept) and rebuilds its bitmap at
+once on the next draw.
 
 ### D. Acceptance Coverage
 
-The live test opens Files and a scratch Notepad document, edits without saving,
-then suspends. It observes the erased framebuffer, checks the checkpoint
-contains both windows and unsaved bytes, and confirms the disk document has
-not changed. After resume it checks title, text, geometry and surrounding
-desktop pixels, types at the restored caret, cancels an exit/save dialog,
-types again, saves exact expected bytes, closes both windows and returns to
-MOS. It runs at both 320x240 and 640x480.
+The live test opens Files, a Viewer on `LOGO.PIC` (then raises Files over it)
+and a scratch Notepad document, edits without saving, then suspends. It
+observes the erased framebuffer, checks the checkpoint contains the three
+windows and unsaved bytes, and confirms the disk document has not changed.
+After resume it checks title, text, geometry and surrounding desktop pixels,
+including the strip of the Viewer's picture below Files, types at the
+restored caret, cancels an exit/save dialog, types again, saves exact
+expected bytes and closes Notepad. Closing Files then shows the Viewer, not
+raised since the resume, with the same picture pixels as before suspension;
+zooming in and out streams it again from the reopened file to the same
+pixels. It then returns to MOS. It runs at both 320x240 and 640x480.
 
 ## 3. File Map
 
@@ -99,11 +114,14 @@ MOS. It runs at both 320x240 and 640x480.
 | `kernel/agon/session_live_entry.s` | Enables live supervisor entry in shared assembly |
 | `kernel/agon/session_workspace_entry.s` | Enables test-only workspace input hook |
 | `kernel/agon/system_entry.s` | Conditional Ctrl-Y handoff and keyboard restoration |
-| `kernel/agon/system.c` | Conditional display/idle-time resume helper |
+| `kernel/agon/system.c` | Conditional idle-time resume helper, jumps to `session_rebuild` |
+| `kernel/agon/session_resume.c` | Test build only (DROP): display rebuild after a mode/buffer-clearing child |
+| `kernel/agon/workspace.c` | `WS_SHARED`: helpers exported to `session_resume.c` in the test build only |
+| `apps/viewer/agon_bitmap.h` | Key 250: reopen the picture by path, rebuild the bitmap at once |
 | `kernel/agon/boot.asm` | Conditional inclusion of experimental system/drop images |
 | `tools/agon_session_diag.c` | Standalone destructive diagnostic |
 | `tools/agon_session_live.c` | Test-only save/child/restore lifecycle and result markers |
-| `tools/agon_session_clobber.asm` | RAM-only and screen-erasing child variants |
+| `tools/agon_session_clobber.asm` | RAM-only, screen-erasing and mode/VDP-clearing child variants |
 | `tools/agon_session_misload.asm` | Wrong-load-address refusal test |
 | `tools/test_agon_session.c` | Core corruption and I/O failure tests |
 | `tools/test_agon_session_mos.c` | Host adapter tests |
@@ -127,6 +145,15 @@ MOS. It runs at both 320x240 and 640x480.
   standalone diagnostic, including the wrong-placement refusal.
 - Compiling `system.c` without `AGON_SESSION_TEST` produced a byte-identical
   `sys.rel` to the pre-existing shipping build.
+- Continuation (same branch, after the handover): with the `VDP` child, the
+  previous repaint-only resume failed at 320x240 (plain blue screen, no
+  window title). With `session_resume.c` the full acceptance passed at both
+  resolutions, and still passed with the `SCREEN` child. Adding the Viewer,
+  the three-window acceptance passed at both resolutions with the `VDP`
+  child; run with the previous `VIEWER.APP` it failed, on the blank strip of
+  the picture below Files. `make test-agon-viewer` and `make test-agon-notepad`
+  passed with the new Viewer. The shipping `GEOBENCH.BIN` was byte-identical
+  after the `workspace.c` change. All of this is Fab only.
 - No real-board supervisor test, arbitrary-game test or BASIC launch test.
 - The full `test-agon-features` gate has not been run for this supervisor work.
 - ASan/UBSan builds were unavailable because the installed toolchain could
@@ -138,9 +165,10 @@ Current size observations, not permanent budgets:
 | --- | --- |
 | Live supervisor code | 3464 bytes |
 | Live supervisor static data | 1614 bytes |
-| Experimental GEOBENCH.BIN | 32480 bytes |
+| Experimental GEOBENCH.BIN | 32640 bytes |
 | Experimental system CODE | 18164 / 18176 bytes |
-| Experimental system DROP | 838 / 1024 bytes |
+| Experimental system DROP | 998 / 1024 bytes |
+| VIEWER.APP | 11548 bytes (was 11459) |
 
 The kernel is tight. Keep checking linker bounds, and do not silently move
 sections into stacks or guest RAM to make a build fit.
@@ -280,6 +308,16 @@ path unchanged while strengthening the existing test.
 7. Keep unsupported live resource owners refused explicitly until safe. Stopping
    a worker is not the same as restoring it, and UART/network/audio state is
    not included in the CPU checkpoint.
+
+Progress: steps 1-3 and 5 are done for Files, Notepad and the Viewer (see
+section 4). The step 5 test checks the picture, text, caret, geometry,
+surrounding pixels and a later zoom, but not yet window moves or a reopened
+window after the resume. Step 4's inventory is in the implementation doc
+(Display Resource Ownership): Browser, ICONED, Mahjong, Picview, Telnet,
+saver/modal captures and audio are not rebuilt. Steps 6 and 7 are open: a
+failed logo or asset load during the rebuild is not detected, and the
+Ctrl-Y test hook does not refuse those guests. DROP has 26 bytes left, so
+step 6/7 code may need another home; do not move sections to make it fit.
 
 Exit gate: deterministic normal-return child can overwrite RAM and VDP state;
 the three-window session is restored and remains usable without a reboot.

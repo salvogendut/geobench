@@ -76,11 +76,14 @@ test-agon-session-mos: agon-session-diag
 	xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_session_mos.py build/agon/session $(AGON_TEST_HOST)
 
 .PHONY: agon-session-live test-agon-session-live
-agon-session-live: agon agon-session-diag build/agon/session/SUPLIVE.BIN build/agon/session/GEOBENCH.BIN build/agon/session/SCREEN.BIN
+# The live card's child: SCREEN erases the framebuffer only; VDP also changes
+# the screen mode and clears every VDP buffer, bitmap and sprite.
+AGON_SESSION_CHILD ?= SCREEN
+agon-session-live: agon agon-session-diag build/agon/session/SUPLIVE.BIN build/agon/session/GEOBENCH.BIN build/agon/session/SCREEN.BIN build/agon/session/VDP.BIN
 	mkdir -p build/agon-session-card/mos
 	cp -R $(AGON_CARD)/. build/agon-session-card/
 	cp build/agon/session/GEOBENCH.BIN build/agon-session-card/
-	cp build/agon/session/SCREEN.BIN build/agon-session-card/CLOBBER.BIN
+	cp build/agon/session/$(AGON_SESSION_CHILD).BIN build/agon-session-card/CLOBBER.BIN
 	cp build/agon/session/SUPLIVE.BIN build/agon-session-card/mos/
 
 build/agon/session/SUPLIVE.BIN: build/agon/session/SUPTEST.BIN kernel/agon/session_live_entry.s tools/agon_session_live.c
@@ -96,11 +99,19 @@ build/agon/session/SCREEN.BIN: tools/agon_session_clobber.asm
 	mkdir -p $(@D)
 	$(RASM) $< -DCLOBBER_SCREEN=1 -ob $@
 
-build/agon/session/system.bin build/agon/session/drop.bin &: build/agon/system.bin kernel/agon/session_workspace_entry.s kernel/agon/system_entry.s kernel/agon/system.c
+build/agon/session/VDP.BIN: tools/agon_session_clobber.asm
+	mkdir -p $(@D)
+	$(RASM) $< -DCLOBBER_VDP=1 -ob $@
+
+# The resume (session_resume.c) lives in DROP and reuses workspace.c's
+# helpers, which only this build exports.
+build/agon/session/system.bin build/agon/session/drop.bin &: build/agon/system.bin kernel/agon/session_workspace_entry.s kernel/agon/system_entry.s kernel/agon/system.c kernel/agon/workspace.c kernel/agon/session_resume.c
 	mkdir -p $(@D)
 	sdasz80 -o $(@D)/workspace_entry.rel kernel/agon/session_workspace_entry.s
 	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -DAGON_SESSION_TEST -Ilib/gb -c kernel/agon/system.c -o $(@D)/sys.rel
-	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(@D)/workspace_entry.rel $(@D)/sys.rel $(addprefix build/agon/,saver_screen.rel workspace.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -DAGON_SESSION_TEST -Ilib/gb -c kernel/agon/workspace.c -o $(@D)/workspace.rel
+	sdcc -mz80 --opt-code-size --max-allocs-per-node 100000 -DGB_AGON -DAGON_SESSION_TEST -Ilib/gb --codeseg DROP -c kernel/agon/session_resume.c -o $(@D)/resume.rel
+	sdcc -mz80 --no-std-crt0 --code-loc 0xa000 --data-loc 0xe700 -Wl-b_DROP=0xf700 $(@D)/workspace_entry.rel $(@D)/sys.rel $(@D)/workspace.rel $(@D)/resume.rel $(addprefix build/agon/,saver_screen.rel document.rel storage.rel fileops.rel guest.rel clock.rel maximize.rel syswin.rel syslib.rel drop.rel) -o $(@D)/system.ihx
 	makebin -s 65536 -p $(@D)/system.ihx $(@D)/system.flat
 	python3 tools/agon_sections.py $(@D)/system CODE:0xa000:0xe700:system DROP:0xf700:0xfb00:drop
 

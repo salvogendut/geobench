@@ -22,6 +22,11 @@ TEXT = (16, 30)                 # first text row in the window, from TX_COL/TX_Y
 FS_TEXT = (8, 16)               # the same in fullscreen: the window is the screen
 LINE = 10
 PROMPT = (116, 92)              # "Save" in the Save/Discard/Cancel prompt
+# The session test's Viewer (apps/viewer: column 9, line 17) on LOGO.PIC,
+# its title, the middle of its picture, and a spot only Files covers.
+VIEW_TITLE = (40, 20)
+VIEW_PICTURE = (48, 40, 212, 180)
+FILES_ONLY = (256, 60)
 
 
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move, close_matches,
@@ -38,6 +43,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             for name in ("LIVE.TMP", "LIVE.OK", "LIVE.FAIL"):
                 (sd / name).unlink(missing_ok=True)
         doc.write_bytes(b"First line\nSecond line")
+        if session:
+            (folder / "LOGO.PIC").write_bytes((sd / "PICS/LOGO.PIC").read_bytes())
         cfg.write_bytes(config(vga))
         W, H = (640, 480) if vga else (320, 240)
         mode = f"{W}x{H}"
@@ -140,6 +147,25 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         go(*(c + d for c, d in zip(cell("NPFS"), (16, -24))))
         double_click()
         word(36, 19, "Disk C/NPFS", True)
+        if session:
+            # A Viewer under Files and Notepad: its picture is a VDP bitmap,
+            # and a game destroys those. Crop it once it has streamed.
+            go(*(c + d for c, d in zip(cell("LOGO.PIC"), (16, -24))))
+            double_click()
+            word(*VIEW_TITLE, "LOGO.PIC", True, message="Viewer did not open LOGO.PIC")
+            park()
+            last = [None]
+            def streamed(s):
+                crop = native(s).crop(VIEW_PICTURE)
+                same = last[0] is not None and ImageChops.difference(crop, last[0]).getbbox() is None
+                last[0] = crop
+                time.sleep(1)
+                return same
+            wait(streamed, f"{mode}: the Viewer's picture did not settle", 30)
+            picture = last[0]
+            assert len(picture.getcolors(256)) > 2, f"{mode}: the Viewer shows no picture"
+            click(*FILES_ONLY)                           # raise Files over it
+            word(36, 19, "Disk C/NPFS", True, message="a click did not raise Files")
         go(*(c + d for c, d in zip(cell("DRAFT.TXT"), (16, -24))))
         double_click()
         window(("First line", "Second line"), "DRAFT.TXT")
@@ -192,11 +218,12 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             checkpoint = (sd / "LIVE.TMP").read_bytes()
             assert len(checkpoint) == 263244
             memory = b"".join(checkpoint[64+i*1028:1088+i*1028] for i in range(256))
-            assert memory[0x1350] >= 2, "checkpoint did not preserve both windows"
+            assert memory[0x1350] == (3 if session else 2), "checkpoint lost a window"
             assert b"First line!\nSecond lineY Xnd" in memory, "unsaved text absent from snapshot"
             assert doc.read_bytes() == b"First line\nSecond line", "test accidentally saved the document"
             window(("First line!", "Second lineY Xnd"), "DRAFT.TXT *")
-            print(f"Agon supervisor {mode}: live Files and unsaved Notepad restored", flush=True)
+            print(f"Agon supervisor {mode}: live Files, Viewer and unsaved Notepad restored",
+                  flush=True)
         typed("Z")
         window(("First line!", "Second lineYZ Xnd"), "DRAFT.TXT *")
         park()
@@ -237,6 +264,32 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
              f"{mode}: Save wrote {doc.read_bytes()!r}, not {expected!r}", 15)
         park()                            # off the bar, where the File menu left it
         key("Escape")
+        if session:
+            # The Viewer was never raised after the resume: closing Files
+            # shows what it painted then. Zooming in and out streams the
+            # picture again from the file it reopened.
+            word(*VIEW_TITLE, "LOGO.PIC", True, message="the Viewer is not on top after Files")
+            def same_picture(what):
+                def same(s):
+                    return ImageChops.difference(native(s).crop(VIEW_PICTURE), picture).getbbox() is None
+                try:
+                    wait(same, f"{mode}: the Viewer's picture differs {what}", 30)
+                except AssertionError:
+                    if capture:
+                        Path(capture).mkdir(parents=True, exist_ok=True)
+                        picture.save(Path(capture, f"viewer-{W}-before.png"))
+                        native(screen()).crop(VIEW_PICTURE).save(Path(capture, f"viewer-{W}-after.png"))
+                    raise
+            same_picture("after the resume")
+            typed("+")
+            time.sleep(3)
+            assert ImageChops.difference(native(screen()).crop(VIEW_PICTURE), picture).getbbox(), \
+                f"{mode}: + did not zoom the Viewer"
+            typed("-")
+            same_picture("after zooming in and out")
+            key("Escape")
+            print(f"Agon supervisor {mode}: the Viewer's picture came back, and zooms from "
+                  "its reopened file", flush=True)
         word(40, 0, "System")
         exit_to_mos(key, wait)
         print(f"Agon Notepad {mode}: fullscreen hides the bar and window, types text and "
@@ -246,4 +299,5 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
               "at once is saved", flush=True)
     cfg.unlink()
     doc.unlink()
+    (folder / "LOGO.PIC").unlink(missing_ok=True)
     folder.rmdir()

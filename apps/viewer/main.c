@@ -921,7 +921,8 @@ static void v_proc(void)
     case GB_MSG_CLICK: v_click(); break;
     case GB_MSG_FRAME:
         k=gb_getkey();
-        if(have_pic() && (k=='+' || k=='=' || k=='-')) change_zoom(k!='-');
+        if(k==250) agon_reopen();      /* VDP objects gone; repainted next */
+        else if(have_pic() && (k=='+' || k=='=' || k=='-')) change_zoom(k!='-');
         else if((k|0x20)=='f') fullscreen();
         else agon_tick();
         break;

@@ -136,15 +136,40 @@ keyboard vector and stops workers, then enters the supervisor on its private
 stack. It saves RAM, runs the fixed test `CLOBBER.BIN`, restores RAM and
 returns through the original workspace call stack. It does not restart the
 desktop or reopen the document. The keyboard callback is reinstalled on return.
-The live card now stages `SCREEN.BIN` under the child name: in addition to
-overwriting RAM it resets the text viewport and clears the framebuffer to
-black. The standalone MOS diagnostic retains its RAM-only child.
-On resume, a test-only system helper rebuilds theme assets and the complete
-top bar, restores text colours and clears the margins, then requests the
-workspace redraw the desktop and recreate window save-unders in stacking
-order. This does not reset typing focus. The helper
-also resets the idle-time baseline: time spent in the child must not start a
-screensaver immediately on return.
+The live card stages one of two children under the child name, chosen by
+`AGON_SESSION_CHILD` (default `SCREEN`):
+
+- `SCREEN.BIN` overwrites RAM, resets the text viewport and clears the
+  framebuffer to black, leaving the mode and VDP buffers intact.
+- `VDP.BIN` does what a game's exit does (Steady Eddy's: clear all buffers,
+  then MODE): it selects mode 3 (640x240, 64 colours, used by neither
+  desktop resolution), clears every VDP buffer (`VDU 23,0,&A0,65535;2`),
+  resets all bitmaps and sprites (`VDU 23,27,16`), shows the text cursor and
+  clears the screen, then overwrites RAM. Against the earlier resume it
+  leaves a plain blue screen: the colours come back, every bitmap does not.
+
+The standalone MOS diagnostic retains its RAM-only child.
+
+On resume, `kernel/agon/session_resume.c` (test build only, in DROP) rebuilds
+the display as a resolution switch does, but for the same mode: the screen
+mode, logo, pointer image, Files' glyph and icon caches, theme assets, desktop
+and the complete top bar, with no window layers. The old save-unders are not
+plotted. Before that it closes every MOS file (`fclose(0)`): the child's, and
+any a guest kept open, whose numbers may since have been reused. It then
+sends each guest, in stacking order, key 250 ("your VDP objects and open
+files are gone") and recreates its save-under and paint. Unlike
+`workspace.c`'s `rebuild(1)` it keeps every window's rectangle and maximize
+state, the pointer position, the bar owner and typing focus. The helper also
+resets the idle-time baseline: time spent in the child must not start a
+screensaver immediately on return. Only the session build exports the
+`workspace.c` helpers it reuses; the shipping kernel is byte-identical.
+
+Guests that own VDP objects or keep a file open must handle key 250. Files
+drops its opaque icon pens. The Viewer forgets its old handle without closing
+it, reopens its picture by path, keeping zoom and scroll, and builds its
+bitmap at once on the next draw: a window under others gets no frame ticks, and those above
+capture it as their background. Browser, ICONED, Mahjong, Picview and Telnet
+do not yet (see Display Resource Ownership).
 
 The supervisor starts GEOBENCH through its own mixed-mode trampoline, not a
 nested MOS RUN: MOS's internal executable trampoline is shared with the child
@@ -156,11 +181,15 @@ partially restored RAM.
 
 This remains a constrained experiment, not general native-program support:
 
-- The child may erase the framebuffer, but must retain the screen mode,
-  palette, VDP buffers and other external resources. Games and BASIC are not
-  enabled yet. Repainting is not equivalent to restoring arbitrary VDP state.
-- Test with Files and Notepad, without active workers, audio or network apps.
-  Suspending arbitrary MOS handles and restoring devices is still outstanding.
+- The child may change the screen mode and clear every VDP buffer, bitmap
+  and sprite, but not other VDP state: a redefined system font, keyboard
+  layout, audio channels or a VDP reset. Games and BASIC are not enabled yet.
+- Test with Files, Notepad and the Viewer, without active workers, audio or
+  network apps. Other guests with VDP objects are not refused yet by the
+  test hook; do not suspend them. Suspending arbitrary MOS handles and
+  restoring devices is still outstanding.
+- Resume does not yet detect a failed rebuild. If `/PICS/LOGO.PIC` cannot
+  be read, the video change keeps the child's display and shows its error.
 - Start the experimental card through `suplive`. Its Ctrl-Y handoff requires
   the resident supervisor; do not invoke it after launching GEOBENCH directly.
 - One checkpoint per supervisor invocation; `LIVE.TMP` is CREATE_NEW, never
@@ -171,12 +200,19 @@ This remains a constrained experiment, not general native-program support:
   transactional publication are still required for production.
 
 `make test-agon-session-live` extends the existing Notepad emulator acceptance
-test. It pauses with Files and an unsaved Notepad open, checks the checkpoint
-contains both windows and unsaved bytes while the on-disk document remains
-unchanged, resumes, checks text/title/geometry, types at the restored caret,
-and completes the existing cancel/save/exit checks at both resolutions.
-It also requires observing the black framebuffer during restoration, so an
-unchanged old display cannot make the redraw test pass accidentally.
+test. It opens a Viewer on `LOGO.PIC`, crops its picture once streamed, then
+raises Files over it and opens an unsaved Notepad on top. It pauses with the
+three open, checks the checkpoint contains all three windows and the unsaved
+bytes while the on-disk document remains unchanged, resumes, checks
+text/title/geometry, types at the restored caret, compares the whole screen
+outside Notepad with its pre-suspension pixels, and completes the existing
+cancel/save/exit checks. Closing Files then shows the Viewer, never raised
+since the resume, with exactly the cropped picture; zooming in and out
+streams it again from the reopened file to the same pixels. All of this runs
+at both resolutions. It also requires observing the black framebuffer during
+restoration, so an unchanged old display cannot make the redraw test pass
+accidentally. `make test-agon-session-live AGON_SESSION_CHILD=VDP` runs it
+against the mode- and buffer-clearing child.
 Host lifecycle tests exercise failed create/save/reopen/check, child errors,
 missing overwrite and failed restore; only a verified restore permits resume
 after a child has run.
@@ -185,21 +221,30 @@ after a child has run.
 
 ### Display Resource Ownership
 
-- `system.c` owns the top bar; `workspace.c` rebuilds guests in stacking order.
-  The resume helper reuses their renderers without reinitializing guest state
-  or keyboard focus. Settings' deferred refresh path is not a resume API.
-- `window.c` owns the `46xx` save-under bitmaps. These must be discarded and
-  recaptured after a destructive child, not trusted as a desktop checkpoint.
-- `effects.c` can reload theme assets, font, backdrop, wallpaper and pointer
-  from the card. `boot.asm` separately owns the logo and mode setup.
-- Files has glyph/icon caches; other guests also own VDP objects, including
-  Browser's image and Viewer's bitmap. Their RAM cache flags must be invalidated
-  or their assets recreated before redraw after buffers are destroyed.
-- Saver/modal captures also reside in the VDP. General launch must occur only
-  after modal callbacks have unwound, not with a live modal capture to restore.
+Rebuilt by `session_resume.c` after a mode- and buffer-clearing child:
 
-The framebuffer-only experiment deliberately preserves these objects. A
-mode-changing/buffer-clearing child is the next stronger acceptance case.
+- `boot.asm`: mode setup, logo bitmap `4742`, pointer bitmap `4744` and
+  sprite (`input_init`), through `change_video`, which also resets the
+  pointer; the resume puts the pointer back and replots it.
+- `window.c`: the `46xx` save-unders. The video change starts with no layers
+  (`win_init`); the stale ones are never plotted, and each window's is
+  captured again in stacking order.
+- `effects.c`: theme bitmaps `4bxx`, backdrop, wallpaper, font and custom
+  pointer, reloaded from the card (`FX_ASSETS`).
+- `icons.c` (the Files module): glyph and icon caches, released and
+  reinitialised by `change_video`; each Files window drops its icon pens on
+  key 250.
+- The Viewer's picture bitmap `47xx`: reopened and rebuilt on key 250.
+- `system.c`'s top bar and `workspace.c`'s menu titles and footer.
+
+Not rebuilt yet, so guests that own these must be refused before a launch:
+
+- Browser's images (`4751`...), ICONED's document bitmaps, Mahjong's tiles,
+  Picview's preview and anything Telnet keeps in the VDP.
+- Saver and modal captures. General launch must occur only after modal
+  callbacks have unwound, not with a live modal capture to restore.
+- Audio channels, a redefined system font or keyboard layout, and any other
+  VDP state a child changes beyond mode, buffers, bitmaps and sprites.
 
 ### BBC BASIC Launch Contract
 
@@ -282,15 +327,26 @@ Verified during this milestone:
 - Compiling `system.c` without `AGON_SESSION_TEST` produces a byte-identical
   object to the existing shipping build.
 - The live supervisor links to 3464 bytes of code and 1614 bytes of static
-  data. With the framebuffer-refresh hook, the experimental kernel is 32480
-  bytes; its workspace DROP section uses 838 of 1024 bytes. Shipping builds
-  do not enable the test handoff.
+  data. With the display rebuild, the experimental kernel is 32640 bytes;
+  its workspace DROP section uses 998 of 1024 bytes. Shipping builds do not
+  enable the test handoff, and the shipping `GEOBENCH.BIN` is byte-identical
+  to the one built before `session_resume.c`.
+- With the mode- and buffer-clearing child (`AGON_SESSION_CHILD=VDP`), the
+  resume that only repainted (theme assets, bar, desktop, windows) failed at
+  320x240: a plain blue screen with no window title. With `session_resume.c`
+  the full sequence passed at both resolutions, and the framebuffer-only
+  child still passed with it.
+- The acceptance with a Viewer on `LOGO.PIC` under Files and Notepad then
+  passed at both resolutions with the VDP child: the picture was the same
+  pixels after the resume, before the Viewer was raised again, and again after
+  zooming in and out. Run against the previous `VIEWER.APP`, the same test
+  failed at 320x240: the only change outside Notepad was the strip of the
+  Viewer's picture below Files, now blank. `make test-agon-viewer` and
+  `make test-agon-notepad` passed with the new Viewer.
 - Host lifecycle failure tests and Python syntax checks passed.
 - An additional ASan/UBSan host build was unavailable: the installed compiler
   could not link the required runtime libraries. Normal host tests passed.
 
-End-to-end acceptance will use Files, an edited unsaved Notepad and Viewer open
-together; run a child that overwrites the desktop's old memory, return, and
-verify the same windows, document bytes, caret, focus and pictures. Repeat at
-both resolutions, with repeated launches and with load/save failures. Test
-reset recovery independently from normal-return execution.
+Still to cover: repeated launches in one session, load/save failures and a
+failed display rebuild. Test reset recovery independently from normal-return
+execution.

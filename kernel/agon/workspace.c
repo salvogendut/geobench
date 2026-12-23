@@ -26,7 +26,14 @@ extern void sys_saver_file(const char *);
 extern void sys_open(u8);
 Guest guests[MAX_GUESTS];
 u8 order[MAX_GUESTS], count;
-static u8 dirty, closing, pending_key, want;
+/* The session test build's resume (session_resume.c) reuses these; the
+ * shipping build keeps them private, and its code is unchanged. */
+#ifdef AGON_SESSION_TEST
+#define WS_SHARED
+#else
+#define WS_SHARED static
+#endif
+WS_SHARED u8 dirty, closing, pending_key, want;
 /* Bits 0-2: that Files window's folder changed, so it relists (252).
  * Bits 4-6: Files copied or deleted elsewhere: it only retitles (251). */
 static u8 refresh;
@@ -119,19 +126,19 @@ static void top_bar(void)
     ws_footer(); ag_bar_owner=BAR_GUEST; ag_typing=0; ag_bar();
 }
 
-static void bind(u8 id)
+WS_SHARED void bind(u8 id)
 {
     slot=id; live=guests[id].rect; mode=guests[id].kind; ag_ybase=guests[id].base; ag_hhi=guests[id].hhi;
     docpath=guests[id].path;
     if (guests[id].desc) titleptr=&guests[id].desc->title;
 }
 
-static void store_active(void)
+WS_SHARED void store_active(void)
 {
     guests[slot].rect=live; guests[slot].base=ag_ybase; guests[slot].hhi=ag_hhi; ws_store(slot);
 }
 
-static void activate(u8 id)
+WS_SHARED void activate(u8 id)
 {
     if (slot==id) return;
     if (slot!=NONE) store_active();
@@ -150,13 +157,13 @@ void ws_register(const gb_mwin_t *d)
     dirty=1;
 }
 
-static void message(u8 type)
+WS_SHARED void message(u8 type)
 {
     gb_msg.type=type;
     guests[slot].desc->proc();
 }
 
-static void paint(void)
+WS_SHARED void paint(void)
 {
     u8 bit=1<<slot;
     dirty=0;

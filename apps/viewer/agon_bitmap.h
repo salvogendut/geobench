@@ -7,7 +7,7 @@ static u8 handle;
 #define VIEW_PATH (*(const char * volatile *)0x17fd)
 static u8 palette[16], pixels[640], packed6[256];
 static unsigned build_row,bmp_rows;
-static u8 bmp_zoom,ready;
+static u8 bmp_zoom,ready,at_once;
 static unsigned bmp_w,bmp_x,bmp_y,first_row,cached_rows;
 static unsigned long offset;
 static u8 clear_b[]={23,0,0xa0,0,0x47,2};
@@ -76,6 +76,21 @@ static void agon_open(void)
     }
     agon_close(); invalid_pic=1;
 }
+/* Key 250: a native program ran meanwhile (the Agon session supervisor).
+ * The VDP bitmap is gone, and the supervisor closed every file: the old
+ * handle's number may belong to someone else by now, so forget it rather
+ * than close it. Reopen the same file by path, keeping zoom and scroll.
+ * The next draw builds the whole bitmap at once: a window under others gets
+ * no frame ticks, and those above capture it as their background. A
+ * missing or changed file shows as invalid. */
+static void agon_reopen(void)
+{
+    u8 z=zoom; unsigned x=scroll_x,y=scroll_y;
+    ready=0;                           /* no queued plot of a bitmap to fence */
+    handle=0;
+    agon_open();
+    if(have_pic()) { zoom=z; scroll_x=x; scroll_y=y; at_once=1; }
+}
 static u8 *source_row(unsigned y)
 {
     unsigned n;
@@ -98,6 +113,7 @@ static void agon_plot(void)
     plot_b[8]=x; plot_b[9]=x>>8; plot_b[10]=AG_PHYS_Y(view_y); plot_b[11]=AG_PHYS_Y(view_y)>>8;
     send(plot_b,sizeof plot_b);
 }
+static void agon_tick(void);
 static void agon_view(u8 cols,unsigned lines)
 {
     unsigned w=(unsigned)cols*4;
@@ -109,6 +125,8 @@ static void agon_view(u8 cols,unsigned lines)
     agon_clear();
     bmp_w=w; bmp_rows=lines; bmp_zoom=zoom; bmp_x=scroll_x; bmp_y=scroll_y;
     append_b[6]=w; append_b[7]=w>>8; build_row=0;
+    while(at_once && bmp_w && !ready) agon_tick();   /* after agon_reopen */
+    at_once=0;
 }
 static void agon_tick(void)
 {

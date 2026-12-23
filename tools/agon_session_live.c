@@ -1,4 +1,5 @@
-/* Test-only handoff: child preserves VDP assets/mode; no active network/workers. */
+/* Test-only handoff: the child may change the mode and clear VDP buffers
+ * (session_resume.c rebuilds them); no active network/workers. */
 #include "session_mos.h"
 extern uint8_t sup_desktop(void);
 static const uint8_t tag[16]={'L','I','V','E','-','T','E','S','T','-','O','N','L','Y',0,1};
