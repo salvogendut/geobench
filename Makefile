@@ -79,14 +79,15 @@ test-agon-session-mos: agon-session-diag
 # The live card's child: SCREEN erases the framebuffer only; VDP also changes
 # the screen mode and clears every VDP buffer, bitmap and sprite.
 AGON_SESSION_CHILD ?= SCREEN
-agon-session-live: agon agon-session-diag build/agon/session/SUPLIVE.BIN build/agon/session/GEOBENCH.BIN build/agon/session/SCREEN.BIN build/agon/session/VDP.BIN
+agon-session-live: agon agon-session-diag build/agon/session/SUPLIVE.BIN build/agon/session/GEOBENCH.BIN build/agon/session/SCREEN.BIN build/agon/session/VDP.BIN build/agon/session/RESET.BIN
 	mkdir -p build/agon-session-card/mos
 	cp -R $(AGON_CARD)/. build/agon-session-card/
 	cp build/agon/session/GEOBENCH.BIN build/agon-session-card/
+	printf 'suplive resume\r\n' > build/agon-session-card/autoexec.txt
 	cp build/agon/session/$(AGON_SESSION_CHILD).BIN build/agon-session-card/CLOBBER.BIN
 	cp build/agon/session/SUPLIVE.BIN build/agon-session-card/mos/
 
-build/agon/session/SUPLIVE.BIN: build/agon/session/SUPTEST.BIN kernel/agon/session_live_entry.s tools/agon_session_live.c
+build/agon/session/SUPLIVE.BIN: build/agon/session/SUPTEST.BIN kernel/agon/session_live_entry.s kernel/agon/session_entry.s kernel/agon/session_mos.h kernel/agon/session.h tools/agon_session_live.c
 	sdasz80 -o $(@D)/live_entry.rel kernel/agon/session_live_entry.s
 	sdcc -mz80 --std-c99 --opt-code-size -Ikernel/agon -c tools/agon_session_live.c -o $(@D)/live.rel
 	sdcc -mz80 --no-std-crt0 --code-loc 0 --data-loc 0x6000 $(addprefix $(@D)/,live_entry.rel session.rel mos.rel live.rel) -o $(@D)/live.ihx
@@ -102,6 +103,10 @@ build/agon/session/SCREEN.BIN: tools/agon_session_clobber.asm
 build/agon/session/VDP.BIN: tools/agon_session_clobber.asm
 	mkdir -p $(@D)
 	$(RASM) $< -DCLOBBER_VDP=1 -ob $@
+
+build/agon/session/RESET.BIN: tools/agon_session_clobber.asm
+	mkdir -p $(@D)
+	$(RASM) $< -DCLOBBER_VDP=1 -DCLOBBER_RESET=1 -ob $@
 
 # The resume (session_resume.c) lives in DROP and reuses workspace.c's
 # helpers, which only this build exports.

@@ -3,6 +3,15 @@
 Updated: 2026-12-23. Start here, then read [AGON_SUPERVISOR.md](AGON_SUPERVISOR.md)
 for the checkpoint format, memory map and implementation details.
 
+**Shelved (2026-12-23).** After the first board test the user stopped this
+experiment: saving the desktop took about 50 s on the board (up to 5 s would
+be acceptable), and Steady Eddy showed its initialising screen briefly, then
+crashed to MOS; the slow resume prompt followed. In Fab the same card
+passes. The branch is kept as a record, not for merging. Revisit only with a
+save of 5 s or less and an explanation of the board crash. The save time is
+the supervisor's own code (256 KiB through 512-byte Z80-mode chunks, a CRC
+per byte, save plus verify plus restore passes), not the SD card.
+
 ## 1. User Goal and Branch
 
 The user wants to run external Agon programs from GEOBENCH and return to the
@@ -27,8 +36,8 @@ Useful original inputs, if still available:
   `/var/home/salvogendut/Downloads/External Binary Support_files` contain the
   user's saved design discussion.
 - `/var/home/salvogendut/Downloads/steady_eddy_V2.3.bin` is the user's example
-  game. Earlier investigation found its exit resets rather than returns.
-  The new supervisor has NOT yet demonstrated session recovery around it.
+  game. Its exit resets rather than returns. In Fab the start-up recovery
+  brings the session back after it; on the board the game crashed early.
 - `../fab-agon-emulator` contains emulator sources and bundled BASIC docs.
 
 ## 2. What Is Implemented
@@ -96,6 +105,18 @@ the Viewer forgets its old file handle (its number may have been reused),
 reopens its picture by path (zoom and scroll kept) and rebuilds its bitmap at
 once on the next draw.
 
+Reset recovery (Stage 3): before the child runs, the supervisor also writes
+and verifies `/LIVE.RUN`, a 128-byte commit record holding what it otherwise
+keeps only in RAM (the desktop's SPS and its frames on SPL, at most 64
+bytes), paired with that `LIVE.TMP` and tagged with CRC-32s of
+`SUPLIVE.BIN` and `GEOBENCH.BIN`. The live card's `autoexec.txt` runs
+`suplive resume`. After a child resets the Agon, that asks "Resume it?
+(Y/N)". Y deletes the record first (no boot loop), restores RAM, rebuilds the
+stack frames under a new supervisor entry and returns into the desktop as a
+child's return does. N, Esc, a damaged or unpaired record, or another
+build discards both files. With no record it prints nothing. Layout and rules
+are in the implementation doc's Reset Recovery section.
+
 ### D. Acceptance Coverage
 
 The live test opens Files, a Viewer on `LOGO.PIC` (then raises Files over it)
@@ -126,7 +147,7 @@ pixels. It then returns to MOS. It runs at both 320x240 and 640x480.
 | `apps/viewer/agon_bitmap.h` | Key 250: reopen the picture by path, rebuild the bitmap at once |
 | `kernel/agon/boot.asm` | Conditional inclusion of experimental system/drop images |
 | `tools/agon_session_diag.c` | Standalone destructive diagnostic |
-| `tools/agon_session_live.c` | Test-only save/child/restore lifecycle and result markers |
+| `tools/agon_session_live.c` | Test-only save/child/restore lifecycle, commit record, start-up resume and result markers |
 | `tools/agon_session_clobber.asm` | RAM-only, screen-erasing and mode/VDP-clearing child variants |
 | `tools/agon_session_misload.asm` | Wrong-load-address refusal test |
 | `tools/test_agon_session.c` | Core corruption and I/O failure tests |
@@ -162,12 +183,21 @@ pixels. It then returns to MOS. It runs at both 320x240 and 640x480.
   after the `workspace.c` change. All of this is Fab only.
 - Steady Eddy as the child (Fab, with `AGON_VDP=build/fabvdp/vdp_fixed.so`):
   the checkpoint is saved, the game plays, and Esc resets the Agon to MOS,
-  leaving the session only in `/LIVE.TMP`. Stock Fab 1.2.6 hangs it at
+  leaving the session in `/LIVE.TMP` and `/LIVE.RUN`. Stock Fab 1.2.6 hangs it at
   "Loading the Magic...": a Fab VDP bug (a mode change's new display
   controller keeps a stale busy flag, so activating sprites spins), fixed by
   `tools/fab_vdp_init.patch`. Stock Fab can hang a resume the same way, so
   use the fixed VDP for session tests. See the implementation doc.
-- No real-board supervisor test, arbitrary-game test or BASIC launch test.
+- Stage 3 reset recovery (Fab, fixed VDP): the `RESET` child's full
+  acceptance passed at both resolutions through the start-up prompt, and
+  Steady Eddy's at 320x240, each quitting to a clean MOS prompt; the `VDP`
+  child's normal return still passed at both. Host tests cover the record
+  lifecycle and every refusal. Run the reset variant with
+  `make agon-session-live AGON_SESSION_CHILD=RESET`, then the live harness
+  with `AGON_SESSION_RESET=1` and `AGON_VDP=build/fabvdp/vdp_fixed.so`.
+- Board (2026-12-23, the user, Steady Eddy as the child): the save took
+  about 50 s; the game crashed to MOS after its initialising screen, and the
+  resume was slow too. No arbitrary-game or BASIC launch test.
 - The full `test-agon-features` gate has not been run for this supervisor work.
 - ASan/UBSan builds were unavailable because the installed toolchain could
   not link their runtime libraries. Normal host tests passed.
@@ -176,8 +206,8 @@ Current size observations, not permanent budgets:
 
 | Item | Size |
 | --- | --- |
-| Live supervisor code | 3542 bytes |
-| Live supervisor static data | 1616 bytes |
+| Live supervisor code | 5539 bytes |
+| Live supervisor static data | 2466 bytes |
 | Experimental GEOBENCH.BIN | 32640 bytes |
 | Experimental system CODE | 18164 / 18176 bytes |
 | Experimental system DROP | 998 / 1024 bytes |
@@ -246,21 +276,25 @@ earlier incremental debugging used them only with already-built prerequisites.
 
 ### Marker Interpretation
 
-`LIVE.OK` contains `restored`. `LIVE.FAIL` contains one binary stage byte:
+`LIVE.OK` contains `restored` after a child's return, or `resumed.` after a
+resume at start-up. `LIVE.FAIL` contains one binary stage byte:
 
 | Stage | Meaning | Resume allowed by current lifecycle |
 | --- | --- | --- |
-| 1 | Cannot create checkpoint | Yes, child was not launched |
+| 1 | Cannot create checkpoint, build files unreadable or stack slice over 64 bytes | Yes, child was not launched |
 | 2 | Save or first reopen failed | Yes, child was not launched |
 | 3 | Prelaunch validation failed | Yes, child was not launched |
 | 4 | Cannot reopen after child | No |
 | 5 | Restore failed | No |
 | 6 | Child failed or expected overwrite absent, but restore succeeded | Yes |
+| 7 | Commit record `LIVE.RUN` failed to write or read back | Yes, child was not launched |
+
+After stages 4 and 5 the record stays, so `suplive resume` can still try.
 
 `LIVE.OK` is a test marker, not a transactional session commit. Missing markers
 can also mean a crash or marker-write failure; do not equate absence with a
-specific restore outcome. The current CREATE_NEW policy allows one checkpoint
-per supervisor invocation; a stale `LIVE.TMP` refuses the next launch.
+specific restore outcome. Each Ctrl-Y deletes the old `LIVE.TMP` and
+`LIVE.RUN` before creating them (CREATE_NEW), so a card holds one session.
 
 ## 6. Important Pitfalls Already Found
 
@@ -291,6 +325,13 @@ per supervisor invocation; a stale `LIVE.TMP` refuses the next launch.
 12. `B0000` is a convention, not protected memory. An arbitrary child can erase
     the supervisor, change interrupt state, leave a VDU command incomplete or
     reset MOS. Compatibility rules are essential.
+13. MOS does not reset SPS after an eZ80 reset; the program's value stays. MOS's
+    return address for the next moslet can then sit inside the supervisor's
+    own stack at `B7Exx`. The entry keeps it in a variable; on the stack, quitting a
+    resumed desktop jumped to `0000`. Fab's debugger (`-d`, breakpoints
+    at the entry and final `RET.LIS`) found it.
+14. Fab's folder-backed card does not enforce CREATE_NEW: an existing file is
+    overwritten. A real FAT card refuses. Delete before creating.
 
 ## 7. Remaining Work: Three Delivery Stages
 
@@ -375,6 +416,11 @@ tests pass. Run the broader Agon regression gate before proposing a merge.
 
 ### Stage 3: Reset Recovery and Steady Eddy
 
+Status: start-up recovery is implemented on the live card (section 2C and the
+implementation doc) and passes in Fab; see section 4. On the board the save
+took about 50 s and Steady Eddy crashed early; the work is shelved.
+The original plan follows.
+
 1. Treat reset-on-exit as a distinct feature. A resident user program cannot
    guarantee interception of a hardware/MOS reset.
 2. Choose between persistent recovery at MOS startup and a verified adaptation
@@ -402,8 +448,9 @@ the old session, not if it simply starts a fresh GEOBENCH desktop.
    code and `saver_screen.c`; create a resource-by-resource recovery checklist.
 4. Implement Stage 1's mode/buffer-destroying child and its failing acceptance
    case, then implement reconstruction incrementally.
-5. Keep milestone claims precise: CPU restore and framebuffer redraw work;
-   arbitrary games, reset recovery and `.BBC` launching do not work yet.
+5. Keep milestone claims precise: CPU restore, display rebuild and start-up
+   recovery after a reset work in Fab; arbitrary games, board behaviour and
+   `.BBC` launching are not established.
 
 The user asked for this handover and for the current branch to be committed
 and pushed. They did not request a merge. Continue on this branch unless they

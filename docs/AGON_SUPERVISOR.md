@@ -3,8 +3,9 @@
 For continuation order, commands and known pitfalls, read
 [the AI handover](AGON_SUPERVISOR_HANDOVER.md).
 
-Development branch: `feat/agon-session-supervisor`, based on
-`feat/agon-native-bin`. This is not yet a replacement launcher or a board-test
+Shelved on 2026-12-23 after a board test (a 50 s save, and Steady Eddy
+crashing early); see the handover. Development branch:
+`feat/agon-session-supervisor`, based on `feat/agon-native-bin`. This is not yet a replacement launcher or a board-test
 card. Files still uses the old close/run/reload behaviour on this branch.
 
 ## Goal
@@ -196,12 +197,73 @@ This remains a constrained experiment, not general native-program support:
   be read, the video change keeps the child's display and shows its error.
 - Start the experimental card through `suplive`. Its Ctrl-Y handoff requires
   the resident supervisor; do not invoke it after launching GEOBENCH directly.
-- One checkpoint per supervisor invocation; `LIVE.TMP` is CREATE_NEW, never
-  overwritten. The test removes its own previous checkpoint before each run.
-- Resume context is resident, not persisted in the checkpoint. Reset recovery
-  and startup recovery remain unsupported.
-- The checkpoint tag is test-only; an exact release/module build tag and
-  transactional publication are still required for production.
+- One suspended session per card: each Ctrl-Y deletes the previous
+  `LIVE.TMP` and `LIVE.RUN`, then creates them again (CREATE_NEW).
+- Recovery after a reset needs the card's `autoexec.txt` to run
+  `suplive resume` (see Reset Recovery).
+- The checkpoint's own tag is test-only. The commit record's tag covers
+  `SUPLIVE.BIN` and `GEOBENCH.BIN`, not the guests' `.APP` files or the
+  modules: replacing one of those between suspend and resume goes unnoticed.
+
+### Reset Recovery
+
+Many MOS games quit by resetting the Agon (Steady Eddy's Esc does), so they
+never return to the supervisor. The live card brings the old session back at
+MOS start-up instead.
+
+The resident supervisor holds two things only in RAM: the desktop's short
+stack pointer, and the "slice", GEOBENCH's frames on MOS's long stack
+between its Ctrl-Y call and the supervisor's own entry. Before the child
+runs, they go into a 128-byte commit record, `/LIVE.RUN`:
+
+| Offset | Contents |
+| --- | --- |
+| 0 | `GBRESUM1` |
+| 8 | Build tag: `GBLV`, CRC-32 of `/mos/SUPLIVE.BIN`, CRC-32 of `/GEOBENCH.BIN`, version 2 |
+| 24 | CRC-32 of the checkpoint header, pairing the record with that `LIVE.TMP` |
+| 28 | Short stack pointer (3 bytes) |
+| 32 | Slice length, at most 64 (a longer slice refuses the launch) |
+| 36 | Slice |
+| 124 | CRC-32 of bytes 0..123 |
+
+On Ctrl-Y the supervisor puts the VDP back in MOS's mode and prints
+"GEOBENCH: saving the desktop...", deletes any old `LIVE.RUN` and
+`LIVE.TMP`, saves and checks the checkpoint, then writes the record and reads
+it back. Only a matching readback lets the child start; anything else is
+failure stage 7, with the desktop resumed untouched. A child that returns is
+restored as before, then `LIVE.RUN` is deleted and `LIVE.OK` reads
+`restored`.
+
+After a reset, MOS runs `autoexec.txt`. Its line `suplive resume` starts the
+supervisor in recovery mode:
+
+- No record: it prints nothing and returns to MOS's prompt.
+- A valid record: it asks "GEOBENCH: a desktop was suspended for a program
+  that reset the Agon. Resume it? (Y/N)". N or Esc deletes both files and
+  returns to MOS's prompt.
+- Y deletes `LIVE.RUN` first, so a crash during the restore cannot repeat at
+  every boot, then restores RAM from `LIVE.TMP` and writes `LIVE.OK`
+  `resumed.`. It rebuilds the slice under a new supervisor entry, and
+  returns into the desktop exactly as a child's return does.
+  `session_resume.c` then rebuilds the display.
+- A record from another build (either file changed), a damaged record, or
+  one whose checkpoint is missing or different, is reported; both files are
+  deleted and MOS's prompt returns. So does a restore that fails here.
+
+A child that returns but whose restore then fails (stages 4 and 5) abandons
+the desktop and keeps the record, so `suplive resume` can still try it.
+
+Plain `suplive` ignores a record and starts a new desktop; the next Ctrl-Y
+replaces the old session. The eZ80 reset does not reset the VDP, so the
+display is rebuilt as for a child that changed the mode and cleared every
+buffer; the same limits on other VDP state apply.
+
+The resumed desktop quits through the new supervisor entry. After a reset
+MOS does not reset SPS: the program's value stays, so MOS's return address
+for `suplive resume` can land inside the supervisor's own stack. The
+supervisor keeps that word in a variable and puts it back just before its
+final `RET.LIS`; on the stack, its own calls overwrote it and quitting the
+resumed desktop jumped to `0000`.
 
 `make test-agon-session-live` extends the existing Notepad emulator acceptance
 test. It opens a Viewer on `LOGO.PIC`, crops its picture once streamed, then
@@ -289,11 +351,10 @@ No `.BBC` association or interpreter board test is implemented yet.
    wholesale from a desktop checkpoint.
 5. Add normal-return child execution and error handling. Only offer launch with
    open windows after CPU, resource and resume tests pass together.
-6. Handle reset-on-exit separately. The existing Steady Eddy test deliberately
-   exercises a reset, not a RET. A resident user-space supervisor alone cannot
-   guarantee interception. Recovery after MOS boot must validate a committed
-   session and reconstruct external resources; alternatively a verified game
-   adaptation can return normally. Do not scan-and-patch arbitrary reset bytes.
+6. Reset-on-exit: start-up recovery works on the live card (Reset
+   Recovery). Still open: a board test, installing the `autoexec.txt` line
+   without replacing a user's own, and a build tag that also covers the
+   guests and modules. Do not scan-and-patch arbitrary reset bytes.
 
 ## Verification
 
@@ -331,7 +392,7 @@ Verified during this milestone:
 - Compiling `system.c` without `AGON_SESSION_TEST` produces a byte-identical
   object to the existing shipping build.
 - The live supervisor links to 3542 bytes of code and 1616 bytes of static
-  data. With the display rebuild, the experimental kernel is 32640 bytes;
+  data (5539 and 2466 with reset recovery). With the display rebuild, the experimental kernel is 32640 bytes;
   its workspace DROP section uses 998 of 1024 bytes. Shipping builds do not
   enable the test handoff, and the shipping `GEOBENCH.BIN` is byte-identical
   to the one built before `session_resume.c`.
@@ -354,8 +415,8 @@ Verified during this milestone:
 - Steady Eddy (`AGON_SESSION_GAME=path`, Fab only) runs from the live
   desktop: the checkpoint is saved (50 s), the game reaches its title and
   plays, and Esc resets the Agon to MOS's prompt as the game always does.
-  The desktop and its unsaved edit then survive only in `/LIVE.TMP` (reset
-  recovery is Stage 3). This needs a fixed VDP, `AGON_VDP` set to
+  With reset recovery, Y at the prompt brings back that desktop (see below).
+  This needs a fixed VDP, `AGON_VDP` set to
   `build/fabvdp/vdp_fixed.so` (`make build/fabvdp/vdp_fixed.so`, from
   `tools/fab_vdp_init.patch`).
 - With stock Fab 1.2.6 the game stops at "Loading the Magic...". That is a
@@ -373,6 +434,24 @@ Verified during this milestone:
   `init()`, so it should not be affected there (not yet board-tested).
   A watchdog VDP that signalled the stuck thread for its stack found this.
 
-Still to cover: repeated launches in one session, load/save failures and a
-failed display rebuild. Test reset recovery independently from normal-return
-execution.
+- Reset recovery, Fab with the fixed VDP: `AGON_SESSION_RESET=1` with the
+  `RESET` child (`make agon-session-live AGON_SESSION_CHILD=RESET`) passed
+  the full acceptance at both resolutions. MOS boots, autoexec's
+  `suplive resume` asks, the test answers Y, and the resumed desktop passes
+  every check a returning child's does, ending at a clean MOS prompt.
+  Steady Eddy as the child passed the same sequence at 320x240 after its own
+  Esc reset. The normal-return `VDP` child still passed at both resolutions.
+  Quitting to MOS was also checked by a MOS `save` typed afterwards, with
+  `suplive resume` from autoexec and typed by hand.
+- Before the SPS fix, quitting a resumed desktop jumped to `0000`; MOS
+  rebooted and drew its banner. The harness's prompt check accepted that,
+  so session passes now also require the prompt without the banner; the old
+  screen fails that check.
+- Host tests cover the record lifecycle: a verified record before every
+  child, none after a save failure, stale-file cleanup, the slice limit,
+  missing build files, Y/N/Esc, no record, another `GEOBENCH.BIN`, a damaged
+  record, an unpaired checkpoint and a failed restore at start-up.
+
+Still to cover: the board, repeated launches in one session, a second Ctrl-Y
+in a resumed session, load/save failures, a failed display rebuild, and a
+reset or power loss during the save or the restore.

@@ -51,6 +51,11 @@ stub            db #21,0,0,4
                 db #01,#ff,#ff,3
                 ld (hl),#a5
                 ldir
+                ifdef CLOBBER_RESET
+                ; Quit as Steady Eddy's Esc does: restart MOS. Nothing that
+                ; called this program survives, only the card's files.
+                rst #00
+                endif
                 pop ix
                 pop iy
                 db #21,0,0,0

@@ -17,17 +17,18 @@ static void put32(uint8_t *p, uint32_t v)
     for (i=0; i<4; ++i) { p[i]=(uint8_t)v; v>>=8; }
 }
 /* CRC-32/ISO-HDLC, for accidental SD/file damage, not authentication. */
-static uint32_t checksum(const uint8_t *p, uint16_t n)
+uint32_t ag_session_crc32(uint32_t crc, const uint8_t *p, uint16_t n)
 {
-    uint32_t crc=UINT32_C(0xffffffff);
     uint8_t i;
+    crc=~crc;
     while (n--) {
         crc^=*p++;
         for (i=0; i<8; ++i)
             crc=(crc>>1) ^ ((crc&1) ? UINT32_C(0xedb88320) : 0);
     }
-    return crc ^ UINT32_C(0xffffffff);
+    return ~crc;
 }
+#define checksum(p,n) ag_session_crc32(0,p,n)
 static uint8_t read_block(uint32_t offset)
 {
     uint8_t crc[4];

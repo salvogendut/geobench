@@ -35,4 +35,6 @@ uint8_t ag_session_check(const uint8_t tag[AG_SESSION_TAG_BYTES]);
  * before copying. A failure during copying can leave RAM partly restored:
  * the supervisor MUST NOT resume GEOBENCH unless this returns OK. */
 uint8_t ag_session_restore(const uint8_t tag[AG_SESSION_TAG_BYTES]);
+/* Running CRC-32/ISO-HDLC: start at 0, pass each result back in. */
+uint32_t ag_session_crc32(uint32_t crc, const uint8_t *p, uint16_t n);
 #endif

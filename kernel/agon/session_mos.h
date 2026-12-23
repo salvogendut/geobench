@@ -24,4 +24,11 @@ void sup_print(const char *text);
 void sup_vdu(const void *bytes, uint16_t count);
 uint8_t sup_screen_mode(void);
 uint8_t sup_child(void);
+/* Reset recovery (session_entry.s). */
+uint8_t sup_delete(void);       /* MOS error code; the name is at sup_buffer */
+uint8_t sup_getkey(void);
+extern const char *sup_args;    /* MOS's command tail */
+extern uint8_t sup_guest_sp[3];
+extern uint8_t sup_slice[64], sup_slice_len;
+uint8_t sup_resume_desktop(void);
 #endif
