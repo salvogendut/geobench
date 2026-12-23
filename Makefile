@@ -28,8 +28,14 @@ AGON_BROWSER := $(AGON_CARD)/GBENCH/BROWSER.APP
 AGON_NET_PN := $(AGON_CARD)/GBENCH/GBNETPN.MOD
 AGON_NET_AT := $(AGON_CARD)/GBENCH/GBNETAT.MOD
 AGON_CAT := $(AGON_CARD)/GBENCH/AGON.CAT
+AGON_LAUNCH := $(AGON_CARD)/GBENCH/LAUNCH.MOD
 AGON_PICS := $(patsubst assets/pictures/%,$(AGON_CARD)/PICS/%,$(wildcard assets/pictures/*.PIC))
-agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT
+agon: $(AGON_CARD)/GEOBENCH.BIN $(AGON_PICS) $(AGON_CAT) $(AGON_IST) $(AGON_CARD)/GBENCH/WELCOME.TXT $(AGON_LAUNCH)
+
+# Files runs MOS programs (.BIN) through this ADL launcher at &B0000.
+$(AGON_LAUNCH): kernel/agon/launch.asm
+	mkdir -p $(@D)
+	$(RASM) $< -ob $@
 
 $(AGON_CARD)/GBENCH/WELCOME.TXT: assets/WELCOME.TXT
 	mkdir -p $(@D)
@@ -174,7 +180,7 @@ test-agon-notepad: agon build/agon/test_notepad
 # Every per-feature Fab target in turn. The default test-agon covers the
 # whole boot path; run both before merging.
 .PHONY: test-agon-features
-test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-sysmenu test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
+test-agon-features: test-agon-notepad test-agon-clock test-agon-dnd test-agon-shortcuts test-agon-viewer test-agon-sound test-agon-pointer test-agon-resolution test-agon-vga test-agon-shell test-agon-iconed test-agon-appicon test-agon-sysmenu test-agon-native test-agon-effects test-agon-guests test-agon-taskdiag test-agon-browser-page test-agon-browser-image test-agon-browser-io test-agon-browser-module test-agon-browser-core test-agon-browser-cards test-agon-network-runtime test-agon-network-runtime-at test-agon-network-settings test-agon-telnet
 .PHONY: test-agon-clock
 test-agon-clock: agon $(AGON_DEFER_VDP) $(AGON_NORTC_VDP) $(AGON_RTCRO_VDP)
 	AGON_CLOCK_ONLY=1 AGON_VDP=$(abspath $(AGON_DEFER_VDP)) xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
@@ -382,6 +388,12 @@ test-agon-shell: agon-vga
 .PHONY: test-agon-iconed
 test-agon-iconed: agon-vga
 	AGON_ICONED_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)
+.PHONY: test-agon-native
+# AGON_FIRMWARE=console8 runs it on Fab's MOS 2.x. AGON_NATIVE_GAME=path runs
+# only a reset-on-exit game from /GAMES, with an autoexec; add AGON_NATIVE_IMG=1
+# for a real FAT card, which lists a long file name by its 8.3 alias.
+test-agon-native: agon
+	AGON_NATIVE_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
 .PHONY: test-agon-sysmenu
 test-agon-sysmenu: agon-vga
 	AGON_SYSMENU_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_VGA_SD) $(AGON_TEST_HOST)

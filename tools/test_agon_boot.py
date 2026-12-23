@@ -152,6 +152,12 @@ def smoke(card, host):
         # Tests start at launcher defaults; never alter the original card.
         if not os.environ.get("AGON_BROWSER_AT_ONLY"):
             (sd/"GEOBENCH.CFG").unlink(missing_ok=True)
+        if game := os.environ.get("AGON_NATIVE_GAME"):
+            # agon_native_smoke.py's reset check: the game, and an autoexec
+            # that brings GEOBENCH back after the game resets the Agon.
+            (sd / "GAMES").mkdir()
+            shutil.copy2(game, sd / "GAMES" / Path(game).name)
+            (sd / "autoexec.txt").write_bytes(b"geobench\r\n")
         logo = sd / "PICS/LOGO.PIC"
         cmd = [*host, "env", f"DISPLAY={os.environ['DISPLAY']}",
                f"XAUTHORITY={os.environ['XAUTHORITY']}", "flatpak", "run",
@@ -159,9 +165,10 @@ def smoke(card, host):
                "--env=SDL_AUDIODRIVER=dummy", f"--filesystem={sd}:rw",
                "io.github.tomm.fab_agon_emulator", "--renderer", "sw", "--sdcard", str(sd)]
         image = None
-        if os.environ.get("AGON_FREE_ONLY") or os.environ.get("AGON_CLOCK_ONLY") == "midnight":
-            # A real FAT card runs MOS's own FatFS, which can report free space;
-            # a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
+        if (os.environ.get("AGON_FREE_ONLY") or os.environ.get("AGON_CLOCK_ONLY") == "midnight"
+                or os.environ.get("AGON_NATIVE_IMG")):
+            # A real FAT card runs MOS's own FatFS, which can report free space
+            # and gives long names their 8.3 aliases; a host-folder card cannot. FAT16 has 2 KiB clusters, FAT32 512 bytes.
             # "drag16" and "drag32": FAT16 and FAT32 cards (512-byte clusters)
             # padded to about 900 KiB free, on which files are also dragged.
             image = Path(temp, "card.img")
@@ -192,6 +199,9 @@ def smoke(card, host):
             app = cmd.index("io.github.tomm.fab_agon_emulator")
             cmd[app:app] = [f"--env=SDL_AUDIO_DISK_OUTPUT_FILE={audio}/fab.raw",
                             f"--filesystem={audio}:rw"]
+        firmware = os.environ.get("AGON_FIRMWARE")
+        if firmware:  # e.g. console8, Fab's MOS 2.x
+            cmd += ["--firmware", firmware]
         vdp = os.environ.get("AGON_VDP")
         if vdp:  # e.g. the board-ordered VDP from tools/build_fab_deferred_vdp.sh
             app = cmd.index("io.github.tomm.fab_agon_emulator")
@@ -937,6 +947,10 @@ def smoke(card, host):
                 return
             if os.environ.get("AGON_SYSMENU_ONLY"):
                 from agon_sysmenu_smoke import exercise
+                exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
+                return
+            if os.environ.get("AGON_NATIVE_ONLY"):
+                from agon_native_smoke import exercise
                 exercise(sd,launch,key,run,screen,wait_for,label_matches,font,double_click,move_keys)
                 return
             if os.environ.get("AGON_APPICON_ONLY"):

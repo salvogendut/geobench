@@ -7,6 +7,8 @@ LIL             equ #5b
 LOGO_W          equ 176
 LOGO_H          equ 176
 PIC_SIZE        equ 14 + LOGO_W/4 * LOGO_H
+DESK_PATH       equ #3a20                ; effects.h; Files' MOS-program marker
+RUN_TOKEN       equ #b547                ; kernel/agon/launch.asm
 BITMAP_ID       equ #4742
 POINTER_ID      equ #4744
                 include "../../lib/gbapp.inc"
@@ -85,6 +87,19 @@ start
                 ld de,AG_PROBE
                 ld bc,probe_end-probe_image
                 ldir
+                db LIL,#2a
+                dw 10
+                db #0b                ; LD.LIL HL,(&B000A): LAUNCH.MOD's token
+                ld de,RUN_TOKEN
+                xor a
+                ld (DESK_PATH),a      ; no MOS program to run (launch.asm)
+                sbc hl,de
+                jr nz,run_alone
+                db LIL,#22
+                dw 10
+                db #0b                ; take it: a later start from MOS runs alone
+                inc a
+run_alone       ld (under),a
                 ld hl,fx_path
                 call AG_SYSTEM+12
                 cp 9
@@ -196,6 +211,9 @@ open_calc       call read_calc
                 jr nz,app_error
                 call GB_INIT          ; single-app dispatcher; returns after close
 restore_desktop
+                ld a,(DESK_PATH)      ; 1: Files closed to run a MOS program
+                dec a
+                jp z,run_program
                 call video_pending    ; all document windows have now closed
                 jr nz,wait_key
                 call themed_desktop
@@ -273,16 +291,36 @@ open_manager    call load_icons
 manager_error   ld hl,fm_error
                 ld bc,fm_error_end-fm_error
                 jp paint
-leave
-                ld a,9
+; Files has loaded LAUNCH.MOD with the program (kernel/agon/launch.asm). Leave
+; as for MOS, then hand over: return to the launcher that started us, or let
+; it take MOS's RUN frame from here.
+run_program     ld (DESK_PATH),a      ; A = 0: taken
+                ld hl,self_path
+                ld de,#300            ; its SELF: what to start again
+                ld bc,self_end-self_path
+                call AG_FILES+69
+                call shutdown
+                ld a,(under)
+                or a
+                jr nz,leave_mos       ; the launcher runs it when we return
+                db LIL
+                pop iy
+                db LIL
+                pop ix
+                ld sp,(entry_sp)
+                db LIL,#c3
+                dw 0
+                db #0b                ; JP.LIL &B0000
+leave           call shutdown
+leave_mos       ld hl,0
+                jr return_mos
+shutdown        ld a,9
                 call fx_call
                 call AG_KEY_OFF      ; clear MOS's keyboard vector, stop any worker
                 call AG_FILES+33     ; discard bitmap buffers owned by this run
                 ld hl,cleanup
                 ld bc,cleanup_end-cleanup
-                call vdu
-                ld hl,0
-                jr return_mos
+                jp vdu
 file_error
                 ld hl,error_text
                 ld bc,error_end-error_text
@@ -494,6 +532,7 @@ cleanup_end
 entry_sp        dw 0
 visible         db 1
 icons_loaded    db 0
+under           db 0                  ; started by LAUNCH.MOD
                 include "input.asm"
                 assert $ <= AG_WM
                 defs AG_WM-$
@@ -501,6 +540,13 @@ icons_loaded    db 0
                 include "video.asm"
 logo_path       db "/PICS/LOGO.PIC",0
 fx_path         db "/GBENCH/DESKFX.MOD",0
+self_path
+                ifdef AGON_VGA
+                db "/GBVGA.BIN",0
+                else
+                db "/GEOBENCH.BIN",0
+                endif
+self_end
 error_text      db "GEOBENCH: missing or invalid /PICS/LOGO.PIC",13,10
 error_end
 fx_error        db "GEOBENCH: FX error",13,10

@@ -1455,6 +1455,45 @@ static unsigned char ext_is(const char *e, char a, char b, char c)
     return (unsigned char)(e[8] == a && e[9] == b && e[10] == c);
 }
 
+#ifdef GB_AGON
+/* run_native: a MOS program (.BIN) runs with GEOBENCH closed, which then
+   starts again. /GBENCH/LAUNCH.MOD does that from the moslet area
+   (kernel/agon/launch.asm): ag_run_prepare loads it with the path after the
+   marker in DESK_PATH. Only this window may be open, as for Exit to MOS, so
+   no document is lost. Called with the entry positioned by seek_entry. */
+#define AG_WINDOWS (*(volatile unsigned char *)0x1350)
+#define AG_RUN_PATH ((char *)0x3a20)                       /* 1, then the path */
+typedef char *(*ag_selected_fn)(void);
+#define ag_selected ((ag_selected_fn)0x882d)               /* ends the scan */
+#define ag_run_prepare ((unsigned char (*)(void))0x8842)
+static void run_native(void)
+{
+    unsigned char head[0x45];
+    char *p = ag_selected();
+    unsigned char h, ok = 0;
+    if (AG_WINDOWS != 1) {
+        gb_alert("Close other windows", "to run a program.");
+        return;
+    }
+    if (!p || strlen(p) > 254) { gb_alert("Path too long", ""); return; }
+    strcpy(AG_RUN_PATH + 1, p);
+    h = gb_sd_open(AG_RUN_PATH + 1);
+    if (h) {
+        gb_sd_select(h);
+        ok = gb_sd_read(head, sizeof head) == sizeof head &&
+             !memcmp(head + 0x40, "MOS", 3) && head[0x44] < 2;
+        gb_sd_close(h);
+    }
+    if (!ok) gb_alert("Not a MOS program", "");
+    /* An ADL program that jumps to &B0000 or above is a moslet: it runs
+       only where MOS loads it, which is where LAUNCH.MOD lives. */
+    else if (head[0x44] && head[0] == 0xc3 && head[3] >= 0x0b)
+        gb_alert("A moslet: run it", "from the MOS prompt.");
+    else if (ag_run_prepare()) gb_alert("Missing or invalid", "/GBENCH/LAUNCH.MOD");
+    else { *AG_RUN_PATH = 1; gb_wm_close(); }
+}
+#endif
+
 /* open_entry: a directory descends in place (gb_chdir + re-list, same window); a
    file opens a co-resident app chosen here by extension (#70 - the routing that
    used to live in the kernel's app_for_ext is now app-level C):
@@ -1464,7 +1503,8 @@ static unsigned char ext_is(const char *e, char a, char b, char c)
      .PIC             the image-only VIEWER
      .HTM             an offline page -> BROWSER.APP
      .BAS             a GB-BASIC program -> opens in BASIC.APP
-     .BIN             a native binary -> an info note (exec unimplemented, #236)
+     .BIN             a native binary -> an info note (exec unimplemented, #236);
+                      on Agon a MOS program, run with GEOBENCH closed
      anything else    no associated GEOBENCH application */
 static void open_entry(const char *name)
 {
@@ -1480,6 +1520,7 @@ static void open_entry(const char *name)
     }
 #ifdef GB_AGON
     if(ext_is(gb_entname(),'S','A','V')) { gb_wm_open(gb_entname()); return; }
+    if(ext_is(gb_entname(),'B','I','N')) { run_native(); return; }
 #endif
     if (gb_wm_full()) {            /* every app bank is taken - say so, don't dead-click (#153) */
         gb_alert("Sorry, not enough RAM", "to run more apps.");
