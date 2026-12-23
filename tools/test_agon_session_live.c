@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 extern uint8_t sup_suspend(void);
-static unsigned fault, opens, child, restores, ok, failed, samples;
+static unsigned fault, opens, child, restores, ok, failed, samples, vdu;
 static uint8_t marker;
 uint8_t ag_session_open(const char *path,uint8_t create)
 {
@@ -38,20 +38,29 @@ uint8_t ag_session_memory_read(uint32_t address,void *data,uint16_t size)
     *(uint8_t *)data=fault==8 ? 0 : 0xa5;
     return 1;
 }
-uint8_t sup_child(void) { ++child; return fault==5; }
+uint8_t sup_child(void) { assert(vdu==3); ++child; return fault==5; }
 uint8_t sup_desktop(void) { return 0; }
 void sup_print(const char *text) { (void)text; }
+void sup_vdu(const void *bytes,uint16_t count)
+{
+    (void)bytes;
+    assert(count && !child);           /* MOS's VDP state only for a child */
+    ++vdu;
+}
+uint8_t sup_screen_mode(void) { return 0; }
 int main(void)
 {
     for (fault=0;fault<=8;++fault) {
-        opens=child=restores=ok=failed=samples=0;
+        opens=child=restores=ok=failed=samples=vdu=0;
         assert(sup_suspend()==(fault!=6 && fault!=7));
         assert(child==(fault==0 || fault>=5));
+        assert(vdu==(child ? 3u : 0u));
         assert(restores==(child && fault!=6));
         assert(samples==(child ? 256 : 0));
         assert(ok==(fault==0));
         assert((failed!=0)==(fault!=0));
     }
-    puts("PASS: live handoff never launches after save failure or resumes after restore failure");
+    puts("PASS: live handoff never launches after save failure or resumes after restore failure;"
+         " the VDP is reset to MOS's state only for a child");
     return 0;
 }

@@ -10,7 +10,16 @@ window exactly, and the window keeps its rectangle and shows the text, the
 caret where it was left and the unsaved mark. Ctrl-Q in fullscreen leaves
 and offers to save. After cancelling that, a key typed at once is still an
 edit, and File > Exit offers Save, which writes exactly the text typed.
-Coordinates are native pixels."""
+Coordinates are native pixels.
+
+With session=True (make test-agon-session-live) the supervisor suspends the
+desktop with Ctrl-Y and runs its child. AGON_SESSION_GAME=path makes a real
+program the child, on the disposable card only, at 320x240 alone. Steady
+Eddy quits with a reset, never returning to the supervisor, so that run
+records what a reset leaves: the checkpoint, the MOS prompt, and no live
+desktop. It is the baseline for reset recovery, not a resume test. Run it
+with AGON_VDP=build/fabvdp/vdp_fixed.so: stock Fab 1.2.6 can hang a program
+that changes colour depth after the desktop (tools/fab_vdp_init.patch)."""
 import os
 import time
 from pathlib import Path
@@ -38,6 +47,9 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     doc = folder / "DRAFT.TXT"
     cfg = sd / "GEOBENCH.CFG"
     capture = os.environ.get("AGON_CAPTURE_DIR")
+    game = os.environ.get("AGON_SESSION_GAME") if session else None
+    if game:
+        (sd / "CLOBBER.BIN").write_bytes(Path(game).read_bytes())
     for vga in (False, True):
         if session:
             for name in ("LIVE.TMP", "LIVE.OK", "LIVE.FAIL"):
@@ -200,6 +212,58 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         key("Escape")
         word(40, 0, "File", message="Esc did not leave fullscreen")
         window(("First line!", "Second lineY Xnd"), "DRAFT.TXT *")
+        if game:
+            def shot(name):
+                if capture:
+                    Path(capture).mkdir(parents=True, exist_ok=True)
+                    screen().save(Path(capture, f"{name}.png"))
+            def hold(name):                 # games poll the keyboard matrix
+                run("xdotool", "keydown", name)
+                time.sleep(.4)
+                run("xdotool", "keyup", name)
+            key("ctrl+y")
+            started = time.monotonic()
+            def took_screen(s):
+                assert not (sd / "LIVE.FAIL").exists(), \
+                    f"supervisor failed stage {(sd / 'LIVE.FAIL').read_bytes()!r}"
+                return not has(s, 40, 0, "File")
+            wait(took_screen, f"{mode}: the game did not take the screen", 600)
+            print(f"Agon supervisor game: checkpoint saved and {Path(game).name} started "
+                  f"after {time.monotonic() - started:.0f} s", flush=True)
+            checkpoint = (sd / "LIVE.TMP").read_bytes()
+            assert len(checkpoint) == 263244
+            memory = b"".join(checkpoint[64+i*1028:1088+i*1028] for i in range(256))
+            assert memory[0x1350] == 3, "checkpoint lost a window"
+            assert b"First line!\nSecond lineY Xnd" in memory, "unsaved text absent from snapshot"
+            time.sleep(20)                  # loaded, past its title's start
+            shot("game-title")
+            hold("p")                       # Play Game: Esc quits only in play
+            time.sleep(3)
+            hold("space")                   # past the story
+            time.sleep(4)
+            shot("game-play")
+            hold("Escape")                  # Steady Eddy resets the Agon
+            ok = sd / "MOS.OK"
+            for attempt in range(4):        # MOS boots again; this card has no autoexec
+                time.sleep(10)
+                run("xdotool", "type", "--delay", "75", "save /MOS.OK &40000 4")
+                key("Return")
+                deadline = time.monotonic() + 8
+                while not ok.exists() and time.monotonic() < deadline:
+                    time.sleep(.2)
+                if ok.exists():
+                    break
+            shot("after-quit")
+            assert ok.exists(), "no MOS prompt after quitting the game"
+            assert not (sd / "LIVE.OK").exists(), "the supervisor resumed after all"
+            assert not (sd / "LIVE.FAIL").exists(), \
+                f"the supervisor failed stage {(sd / 'LIVE.FAIL').read_bytes()!r}"
+            assert doc.read_bytes() == b"First line\nSecond line", "the document changed"
+            assert (sd / "LIVE.TMP").read_bytes() == checkpoint, "the checkpoint changed"
+            print(f"Agon supervisor game: {Path(game).name} ran from the live desktop; quitting "
+                  "it reset the Agon to the MOS prompt. The desktop and its unsaved edit "
+                  "survive only in /LIVE.TMP", flush=True)
+            break
         if session:
             key("ctrl+y")
             erased = [False]

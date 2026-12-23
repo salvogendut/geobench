@@ -141,12 +141,16 @@ The live card stages one of two children under the child name, chosen by
 
 - `SCREEN.BIN` overwrites RAM, resets the text viewport and clears the
   framebuffer to black, leaving the mode and VDP buffers intact.
-- `VDP.BIN` does what a game's exit does (Steady Eddy's: clear all buffers,
-  then MODE): it selects mode 3 (640x240, 64 colours, used by neither
-  desktop resolution), clears every VDP buffer (`VDU 23,0,&A0,65535;2`),
-  resets all bitmaps and sprites (`VDU 23,27,16`), shows the text cursor and
-  clears the screen, then overwrites RAM. Against the earlier resume it
-  leaves a plain blue screen: the colours come back, every bitmap does not.
+- `VDP.BIN` does what Steady Eddy's start does: it clears every VDP buffer
+  (`VDU 23,0,&A0,65535;2`), selects mode 3 (640x240, 64 colours, used by
+  neither desktop resolution), shows the text cursor and clears the screen,
+  then overwrites RAM. Against the earlier resume it left a plain blue
+  screen: the colours came back, every bitmap did not.
+
+Before the child, the supervisor puts the VDP back as GEOBENCH's own exit
+leaves it (`boot.asm`'s cleanup): sprites reset, MOS's mouse cursor, mouse
+off, logical coordinates, MOS's mode (read before the desktop starts) and the
+text cursor. A child then sees the VDP as from MOS's prompt.
 
 The standalone MOS diagnostic retains its RAM-only child.
 
@@ -326,7 +330,7 @@ Verified during this milestone:
   resume. The child uses explicit RST.LIL for MOS VDU calls.
 - Compiling `system.c` without `AGON_SESSION_TEST` produces a byte-identical
   object to the existing shipping build.
-- The live supervisor links to 3464 bytes of code and 1614 bytes of static
+- The live supervisor links to 3542 bytes of code and 1616 bytes of static
   data. With the display rebuild, the experimental kernel is 32640 bytes;
   its workspace DROP section uses 998 of 1024 bytes. Shipping builds do not
   enable the test handoff, and the shipping `GEOBENCH.BIN` is byte-identical
@@ -346,6 +350,28 @@ Verified during this milestone:
 - Host lifecycle failure tests and Python syntax checks passed.
 - An additional ASan/UBSan host build was unavailable: the installed compiler
   could not link the required runtime libraries. Normal host tests passed.
+
+- Steady Eddy (`AGON_SESSION_GAME=path`, Fab only) runs from the live
+  desktop: the checkpoint is saved (50 s), the game reaches its title and
+  plays, and Esc resets the Agon to MOS's prompt as the game always does.
+  The desktop and its unsaved edit then survive only in `/LIVE.TMP` (reset
+  recovery is Stage 3). This needs a fixed VDP, `AGON_VDP` set to
+  `build/fabvdp/vdp_fixed.so` (`make build/fabvdp/vdp_fixed.so`, from
+  `tools/fab_vdp_init.patch`).
+- With stock Fab 1.2.6 the game stops at "Loading the Magic...". That is a
+  Fab bug, not the supervisor's: in Fab, `VGABaseController::begin()` has
+  `init()` compiled out, so a display controller created when a mode change
+  alters the colour depth keeps whatever its heap memory held. The game's
+  MODE 8 (64 colours) got one whose `m_taskProcessingPrimitives` read 224,
+  so its next `VDU 23,27,7` (activate sprites) spun forever in
+  `suspendBackgroundPrimitiveExecution()`, and MOS then waited on CTS while
+  sending the game's next bytes (an audio sample). From MOS's prompt that
+  memory happened to be clean; after the desktop had allocated and freed
+  its bitmaps it was not. Upstream `userspace-vdp-gl` main still has this.
+  GEOBENCH's own resume activates its pointer sprite after a mode change
+  too, so on stock Fab a resume can hang the same way; the board's VDP runs
+  `init()`, so it should not be affected there (not yet board-tested).
+  A watchdog VDP that signalled the stuck thread for its stack found this.
 
 Still to cover: repeated launches in one session, load/save failures and a
 failed display rebuild. Test reset recovery independently from normal-return

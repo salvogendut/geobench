@@ -6,6 +6,9 @@
 # queued drawing, such as the save-under that kept a pointer copy (#511).
 # fab_rtc.patch also makes the emulated RTC settable, as on the board;
 # -DFAB_NO_RTC as an extra flag builds a VDP without an RTC.
+# fab_vdp_init.patch fixes a hang in stock Fab: a display controller made by
+# a mode change kept a stale "busy" flag, so activating sprites could spin.
+# -UFAB_DEFER as an extra flag keeps Fab's own drawing order, with the fixes.
 #
 # usage: build_fab_deferred_vdp.sh FAB_CHECKOUT OUT.so [EXTRA_CFLAGS...]
 # Made against fab-agon-emulator 1.2.6; load the result with `--vdp OUT.so`.
@@ -26,6 +29,7 @@ mkdir -p "$work"
 cp -R "$fab/src/vdp/." "$work/"
 patch -s -d "$work" -p1 < "$patchfile"
 patch -s -d "$work" -p1 < "$tools/fab_rtc.patch"
+patch -s -d "$work" -p1 < "$tools/fab_vdp_init.patch"
 make -s -C "$work" clean >/dev/null 2>&1 || true
 make -s -C "$work" -j8 EXTRA_FLAGS="-DFAB_DEFER $*" rust_glue.o vdp-console8.o userspace-vdp-gl/vdp_gl.a
 
@@ -35,4 +39,5 @@ printf 'float sqrtf(float x) { return __builtin_sqrtf(x); }\n' > "$work/shim.c"
 cc -O2 -fno-math-errno -fPIC -c "$work/shim.c" -o "$work/shim.o"
 c++ -O2 -fPIC -shared "$work/rust_glue.o" "$work/vdp-console8.o" "$work/shim.o" \
     "$work/userspace-vdp-gl/src/vdp-gl.a" -o "$out"
-echo "Built $out (deferred VDP primitives, fab_rtc.patch${*:+, $*})"
+case " $* " in *" -UFAB_DEFER "*) order="Fab's drawing order" ;; *) order="deferred VDP primitives" ;; esac
+echo "Built $out ($order, fab_rtc.patch, fab_vdp_init.patch${*:+, $*})"

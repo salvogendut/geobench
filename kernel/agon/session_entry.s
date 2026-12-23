@@ -131,6 +131,23 @@ _sup_print::
         .db 0x49
         rst 0x18
         ret
+_sup_vdu::                      ; HL = bytes in this segment, DE = count
+        ld b,d
+        ld c,e
+        .db 0x49
+        rst 0x18
+        ret
+_sup_screen_mode::              ; A = sysvar_scrMode (MOS 1.04 onwards)
+        .db 0x5b
+        push ix
+        ld a,#8                 ; mos_sysvars: IXU:IX
+        .db 0x49
+        rst 0x08
+        .db 0x5b
+        ld a,0x27(ix)
+        .db 0x5b
+        pop ix
+        ret
 _sup_child::
         ; MOS load rewrites DEU with MB for a Z80 caller. Enter ADL with
         ; MB=0 so the child really loads at 40000, never over this moslet.

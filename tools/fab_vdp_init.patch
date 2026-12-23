@@ -1,0 +1,14 @@
+--- a/userspace-vdp-gl/src/dispdrivers/vgabasecontroller.cpp
++++ b/userspace-vdp-gl/src/dispdrivers/vgabasecontroller.cpp
+@@ -132,6 +132,11 @@
+ 
+   auto lock = acquireLock();
+   VGABaseController::activeController = this;
++  // init() is compiled out above, so a controller made by a mode change kept
++  // whatever its heap memory held. A stale true here makes setSprites() (VDU
++  // 23,27,7) spin forever in suspendBackgroundPrimitiveExecution(): seen when
++  // a program changes colour depth after another one freed many buffers.
++  m_taskProcessingPrimitives = false;
+ }
+ 
+ 

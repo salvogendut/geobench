@@ -21,5 +21,7 @@ uint16_t sup_write(void);
 void sup_memory_read(void);
 void sup_memory_write(void);
 void sup_print(const char *text);
+void sup_vdu(const void *bytes, uint16_t count);
+uint8_t sup_screen_mode(void);
 uint8_t sup_child(void);
 #endif

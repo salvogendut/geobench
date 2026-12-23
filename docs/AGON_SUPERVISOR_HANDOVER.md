@@ -74,8 +74,14 @@ through the original workspace call stack. There is no desktop restart.
 - `SCREEN` (default): resets the text viewport, clears the framebuffer to
   black, overwrites RAM and returns. It leaves the video mode, palette and
   VDP buffers intact.
-- `VDP`: also selects mode 3, clears every VDP buffer, resets all bitmaps and
-  sprites, and turns the text cursor on, as a game's exit does.
+- `VDP`: also clears every VDP buffer, then selects mode 3 and turns the
+  text cursor on, as Steady Eddy's start does.
+
+Before running the child, the supervisor resets sprites, the mouse,
+logical coordinates and the text cursor, and restores MOS's mode, as
+GEOBENCH's own exit does. `AGON_SESSION_GAME=path` runs a real program as
+the child in the live test (320x240 only) and records what its reset leaves;
+run it with `AGON_VDP` set to the fixed VDP (`build/fabvdp/vdp_fixed.so`).
 
 The test-only `sys_session_resume` helper resets the idle-time baseline, so
 the long suspension does not immediately start the screensaver, then jumps to
@@ -154,6 +160,13 @@ pixels. It then returns to MOS. It runs at both 320x240 and 640x480.
   the picture below Files. `make test-agon-viewer` and `make test-agon-notepad`
   passed with the new Viewer. The shipping `GEOBENCH.BIN` was byte-identical
   after the `workspace.c` change. All of this is Fab only.
+- Steady Eddy as the child (Fab, with `AGON_VDP=build/fabvdp/vdp_fixed.so`):
+  the checkpoint is saved, the game plays, and Esc resets the Agon to MOS,
+  leaving the session only in `/LIVE.TMP`. Stock Fab 1.2.6 hangs it at
+  "Loading the Magic...": a Fab VDP bug (a mode change's new display
+  controller keeps a stale busy flag, so activating sprites spins), fixed by
+  `tools/fab_vdp_init.patch`. Stock Fab can hang a resume the same way, so
+  use the fixed VDP for session tests. See the implementation doc.
 - No real-board supervisor test, arbitrary-game test or BASIC launch test.
 - The full `test-agon-features` gate has not been run for this supervisor work.
 - ASan/UBSan builds were unavailable because the installed toolchain could
@@ -163,8 +176,8 @@ Current size observations, not permanent budgets:
 
 | Item | Size |
 | --- | --- |
-| Live supervisor code | 3464 bytes |
-| Live supervisor static data | 1614 bytes |
+| Live supervisor code | 3542 bytes |
+| Live supervisor static data | 1616 bytes |
 | Experimental GEOBENCH.BIN | 32640 bytes |
 | Experimental system CODE | 18164 / 18176 bytes |
 | Experimental system DROP | 998 / 1024 bytes |

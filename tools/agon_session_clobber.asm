@@ -9,11 +9,11 @@
 start           push iy
                 push ix
                 ifdef CLOBBER_VDP
-                ; As a game's exit does (Steady Eddy: clear all buffers, then
-                ; MODE): a mode neither desktop resolution uses, then every
-                ; VDP buffer, bitmap and sprite gone, as documented in
-                ; VDP---Buffered-Commands-API.md (command 2, id 65535) and
-                ; VDP---Bitmaps-API.md (23,27,16).
+                ; As Steady Eddy's start does: clear every VDP buffer
+                ; (VDP---Buffered-Commands-API.md, command 2, id 65535), with
+                ; no sprite reset, then a mode neither desktop resolution
+                ; uses. A sprite or mouse cursor left showing one of the
+                ; buffers must not hang the VDP.
                 db #21
                 dw vdp_text
                 db 4
@@ -57,9 +57,8 @@ stub            db #21,0,0,4
                 ret
 stub_end
                 ifdef CLOBBER_VDP
-vdp_text        db 22,3               ; MODE 3: 640x240, 64 colours
-                db 23,0,#a0,#ff,#ff,2 ; clear all buffers
-                db 23,27,16           ; reset bitmaps and sprites
+vdp_text        db 23,0,#a0,#ff,#ff,2 ; clear all buffers
+                db 22,3               ; MODE 3: 640x240, 64 colours
                 db 23,1,1             ; text cursor on
                 db 17,128,12          ; black paper, CLS
 vdp_end

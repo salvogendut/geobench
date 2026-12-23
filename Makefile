@@ -92,7 +92,7 @@ build/agon/session/SUPLIVE.BIN: build/agon/session/SUPTEST.BIN kernel/agon/sessi
 	sdcc -mz80 --no-std-crt0 --code-loc 0 --data-loc 0x6000 $(addprefix $(@D)/,live_entry.rel session.rel mos.rel live.rel) -o $(@D)/live.ihx
 	makebin -s 65536 -p $(@D)/live.ihx $(@D)/live.flat
 	python3 tools/agon_sections.py $(@D)/live CODE:0:0x6000:SUPLIVE
-	python3 -c 'import re; s=open("$(@D)/live.map").read(); assert all(0x6000<=int(a,16) and int(a,16)+int(n,16)<=0x7c00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M))'
+	python3 -c 'import re; s=open("$(@D)/live.map").read(); assert all(0x6000<=int(a,16) and int(a,16)+int(n,16)<=0x7c00 for a,n in re.findall(r"^_(?:DATA|INITIALIZED|BSS)\s+(\w+)\s+(\w+)",s,re.M)), "Supervisor data overlaps stack"; assert not re.search(r"^_INITIALIZER\s+\w+\s+0*[1-9a-fA-F]",s,re.M), "Supervisor needs initialized-data startup"'
 	mv $(@D)/SUPLIVE.bin $@
 
 build/agon/session/SCREEN.BIN: tools/agon_session_clobber.asm
@@ -237,14 +237,20 @@ test-agon-vga: agon-vga
 # frame. The pointer test needs the board's ordering to see #511.
 FAB_SRC ?= $(HOME)/Dev/fab-agon-emulator
 AGON_DEFER_VDP := build/fabvdp/vdp_defer.so
-$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+$(AGON_DEFER_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/fab_vdp_init.patch tools/build_fab_deferred_vdp.sh
 	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@
 AGON_NORTC_VDP := build/fabvdp/vdp_nortc.so
-$(AGON_NORTC_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+$(AGON_NORTC_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/fab_vdp_init.patch tools/build_fab_deferred_vdp.sh
 	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_NO_RTC
 AGON_RTCRO_VDP := build/fabvdp/vdp_rtcro.so
-$(AGON_RTCRO_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/build_fab_deferred_vdp.sh
+$(AGON_RTCRO_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/fab_vdp_init.patch tools/build_fab_deferred_vdp.sh
 	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -DFAB_RTC_READONLY
+# Fab's own drawing order, with only fab_vdp_init.patch's fix (and the RTC
+# patch): for running other programs, such as a game from the live session
+# (AGON_VDP=$(abspath $(AGON_FIXED_VDP))). Stock 1.2.6 can hang them.
+AGON_FIXED_VDP := build/fabvdp/vdp_fixed.so
+$(AGON_FIXED_VDP): tools/fab_deferred_vdp.patch tools/fab_rtc.patch tools/fab_vdp_init.patch tools/build_fab_deferred_vdp.sh
+	sh tools/build_fab_deferred_vdp.sh $(FAB_SRC) $@ -UFAB_DEFER
 .PHONY: test-agon-viewer
 test-agon-viewer: agon
 	AGON_VIEWER_FIT_ONLY=1 xvfb-run -a -s "-screen 0 1024x768x24" python3 tools/test_agon_boot.py $(AGON_CARD) $(AGON_TEST_HOST)
