@@ -1457,15 +1457,31 @@ static unsigned char ext_is(const char *e, char a, char b, char c)
 
 #ifdef GB_AGON
 /* run_native: a MOS program (.BIN) runs with GEOBENCH closed, which then
-   starts again. /GBENCH/LAUNCH.MOD does that from the moslet area
-   (kernel/agon/launch.asm): ag_run_prepare loads it with the path after the
-   marker in DESK_PATH. Only this window may be open, as for Exit to MOS, so
+   starts again, once the user answers Yes (or Y) to exiting GEOBENCH.
+   /GBENCH/LAUNCH.MOD does that from the moslet area (kernel/agon/launch.asm):
+   ag_run_prepare loads it with the path after the marker in DESK_PATH. Only this window may be open, as for Exit to MOS, so
    no document is lost. Called with the entry positioned by seek_entry. */
 #define AG_WINDOWS (*(volatile unsigned char *)0x1350)
 #define AG_RUN_PATH ((char *)0x3a20)                       /* 1, then the path */
 typedef char *(*ag_selected_fn)(void);
 #define ag_selected ((ag_selected_fn)0x882d)               /* ends the scan */
 #define ag_run_prepare ((unsigned char (*)(void))0x8842)
+/* The kernel's chooser (kernel/agon/document.c, export a0a5): gb_popup's
+   list, which also takes keys - keys[i] (a letter, upper case) picks row i. A
+   space never matches, so the question row has no key. */
+typedef unsigned char (*ag_choose_fn)(unsigned char, unsigned char, const char *,
+                                      unsigned char, const char *);
+#define ag_choose ((ag_choose_fn)0xa0a5)
+/* ask_exit: the question, centred under the pointer clear of its arrow (or
+   above it near the bottom; the chooser keeps the box on screen). Returns 1
+   for Yes. */
+static unsigned char ask_exit(void)
+{
+    unsigned char x = gb_mx(), y = gb_my();
+    x = x > 26 ? (unsigned char)(x - 24) : 2;          /* the box is 48 columns */
+    y = y < 176 ? (unsigned char)(y + 16) : (unsigned char)(y - 54);
+    return ag_choose(x, y, "Do you want to exit GEOBENCH?\0Yes\0No", 3, " YN");
+}
 static void run_native(void)
 {
     unsigned char head[0x45];
@@ -1489,6 +1505,7 @@ static void run_native(void)
        only where MOS loads it, which is where LAUNCH.MOD lives. */
     else if (head[0x44] && head[0] == 0xc3 && head[3] >= 0x0b)
         gb_alert("A moslet: run it", "from the MOS prompt.");
+    else if (ask_exit() != 1) return;                  /* Y or Yes runs it */
     else if (ag_run_prepare()) gb_alert("Missing or invalid", "/GBENCH/LAUNCH.MOD");
     else { *AG_RUN_PATH = 1; gb_wm_close(); }
 }

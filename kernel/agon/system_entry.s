@@ -80,6 +80,11 @@ key_off::
         .db 0x49
         rst 0x08
         jp 0x3b29               ; AG_PROBE+9: worker shutdown
+; a0a5: gb_popup's chooser (document.c), which also takes keys. Files' run
+; prompt uses it for Y/N; apps' gb_popup reaches it without keys.
+        .globl _ag_choose
+choose_export::
+        jp _ag_choose
 AG_KEYQ = 0x1d44                ; input.inc: count, read, write, 8 x (down, VK, ASCII, mods)
 key_event:
         push af

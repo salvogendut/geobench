@@ -332,8 +332,9 @@ to the same directory. Double-click **..** to go up; **Esc** or the window's
 **X** closes File Manager.
 
 **Running MOS programs:** double-click a `.BIN` in Files to run it, like a
-game or tool you would start at the MOS prompt. GEOBENCH closes while it
-runs (Files must be the only window, as for Exit to MOS) and starts again
+game or tool you would start at the MOS prompt. Files first asks **Do you
+want to exit GEOBENCH?**: **Y** or **Yes** runs it; **N**, **No** or **Esc**
+keeps Files open. GEOBENCH closes while it runs (Files must be the only window, as for Exit to MOS) and starts again
 when the program returns to MOS. The program starts in its own folder.
 `/GBENCH/LAUNCH.MOD` does this: GEOBENCH loads it into MOS's moslet area
 (`&B0000`), which programs normally leave alone, and it loads the program at

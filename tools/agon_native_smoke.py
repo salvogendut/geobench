@@ -2,7 +2,9 @@
 (make test-agon-native), on its disposable card only. AGON_FIRMWARE picks
 Fab's MOS (console8 is MOS 2.x).
 
-A file with no MOS header, or a moslet, is refused and GEOBENCH stays. PROBE.BIN, an ADL
+A file with no MOS header, or a moslet, is refused and GEOBENCH stays. Before a
+program runs Files asks "Do you want to exit GEOBENCH?": N or Esc keeps Files
+open and runs nothing, Y runs it. PROBE.BIN, an ADL
 program in /TOOLS, writes PROBE.OK there (MOS starts it in its folder) and
 returns, and GEOBENCH starts again: once from MOS's own RUN, then from the
 launcher's. FAILS.BIN ends with MOS error 4: its message waits for a key
@@ -106,6 +108,18 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         point(*find(wait(lambda s: find(s) is not None, f"Files shows no {name}")))
         double_click()
 
+    def asked():
+        """Files' question, centred under the pointer as apps/filemgr's
+        ask_exit puts it, then kept on screen by the chooser (document.c)."""
+        x = min(pos[0] // 4 - 24 if pos[0] // 4 > 26 else 2, 79 - 48)
+        y = pos[1] + 16 if pos[1] < 176 else pos[1] - 54
+        y = min(y, 230 - 38)
+        for row, text in enumerate(("Do you want to exit GEOBENCH?", "Yes", "No")):
+            shot = word(x * 4 + 4, y + 2 + 12 * row, text)
+        capture = os.environ.get("AGON_CAPTURE_DIR")
+        if capture:
+            shot.save(Path(capture, "question.png"))
+
     def desktop():
         """The desktop of a fresh GEOBENCH: System on the bar, no window."""
         word(40, 0, "System")
@@ -128,6 +142,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         open_entry(folder)
         settle(f"/{folder}")
         open_entry(f"{name}.BIN")
+        asked()
+        key("y")
         deadline = time.monotonic() + 20
         while not marker.exists():
             assert time.monotonic() < deadline, f"{name}.BIN did not run"
@@ -151,6 +167,8 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
             shot.save(Path(capture, "games.png"))
         assert alias, f"Files shows no entry for {Path(game).name}"
         open_entry(alias)
+        asked()
+        key("y")
         wait(lambda s: not matches(s, font, 40, 0, "System", False, False),
              "the game did not take the screen", 20)
         def hold(name):              # it polls the keyboard matrix
@@ -208,6 +226,22 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     off[:] = [0, 0]
     key("Escape")
     desktop()
+
+    # The question: N, then Esc, run nothing and keep Files (its File menu).
+    for answer in ("n", "Escape"):
+        files()
+        open_entry("TOOLS")
+        settle("/TOOLS")
+        open_entry("PROBE.BIN")
+        asked()
+        key(answer)
+        settle(f"answering {answer} to the question")
+        word(40, 0, "File")
+        assert not (tools / "PROBE.OK").exists(), f"ran after {answer}"
+        key("Escape")
+        desktop()
+    print("Agon MOS programs: Files asks before exiting GEOBENCH; N and Esc keep it",
+          flush=True)
 
     run_probe("PROBE")               # GEOBENCH from MOS: the launcher adopts
     run_probe("PROBE")               # GEOBENCH from the launcher: it returns
