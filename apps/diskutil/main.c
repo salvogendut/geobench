@@ -56,10 +56,11 @@ static unsigned char drive = 0;     /* DOS drive to format: 0 = A: (set by msx_p
    hung), so every call goes through tramp, copied to DOS_T: it saves the app's
    segment (GET_P1), calls BDOS and puts the segment back (PUT_P1). +31 and +34 are
    the kernel's fsmx_trap_errors pair - disk error: abort; abort: resume after the
-   call - so a failed write returns its error code. DOS_T is in gb_copybuf past the
-   512-byte DTA the format builds its sectors in. */
+   call - so a failed write returns its error code. Like the kernel's, the abort
+   resume puts Nextor's ROM back on bank 0 (+41, see fsmx_rom_home in lib/msx/fs.asm).
+   DOS_T is in gb_copybuf past the 512-byte DTA the format builds its sectors in. */
 #define DOS_T 0x3200
-static const unsigned char tramp[41] = {
+static const unsigned char tramp[73] = {
     0xF5, 0xE5,             /* +0  push af / push hl                  */
     0x2A, 0x16, 0xC0,       /* +2  ld hl,(MSX_GETP1)                  */
     0xCD, 0x1E, 0x32,       /* +5  call DOS_T+30                      */
@@ -74,8 +75,21 @@ static const unsigned char tramp[41] = {
     0xC9,                   /* +29 ret                                */
     0xE9,                   /* +30 jp (hl)                            */
     0x3E, 0x01, 0xC9,       /* +31 ld a,1 / ret  - disk error: abort  */
-    0xE1, 0xC9,             /* +34 pop hl / ret  - abort: resume      */
-    0, 0, 0, 0, 0           /* +36 .. +40 saved segment               */
+    0xE1, 0xC3, 0x29, 0x32, /* +34 pop hl / jp DOS_T+41 - abort: resume */
+    0, 0, 0,                /* +38 .. +40 saved segment (+40)         */
+    0xF5,                   /* +41 push af                            */
+    0x3A, 0x2A, 0xC0,       /* +42 ld a,(MSX_NEXTOR)                  */
+    0xB7,                   /* +45 or a                               */
+    0x28, 0x17,             /* +46 jr z,+71 - not Nextor              */
+    0xC5, 0xDD, 0xE5,       /* +48 push bc / push ix                  */
+    0xFD, 0xE5,             /* +51 push iy                            */
+    0xFD, 0x2A, 0x47, 0xF3, /* +53 ld iy,(NX_MASTER-1)                */
+    0xDD, 0x21, 0xD0, 0x7F, /* +57 ld ix,NX_CHGBNK                    */
+    0xAF,                   /* +61 xor a - bank 0                     */
+    0xCD, 0x1C, 0x00,       /* +62 call CALSLT                        */
+    0xFB,                   /* +65 ei                                 */
+    0xFD, 0xE1, 0xDD, 0xE1, /* +66 pop iy / pop ix                    */
+    0xC1, 0xF1, 0xC9        /* +70 pop bc / pop af / ret              */
 };
 static void tramp_put(void)
 {

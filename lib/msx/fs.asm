@@ -115,6 +115,7 @@ fsmx_drive_poll
 fsmx_scan_drives
                 xor   a
                 ld    (MSX_DRIVE_COUNT),a
+                ld    (MSX_NEXTOR),a
                 ld    hl,MSX_DRIVE_MAP
                 ld    de,MSX_DRIVE_MAP+1
                 ld    bc,5
@@ -196,6 +197,8 @@ fsmx_probe_nextor
                 pop   ix
                 or    a
                 ret   nz
+                inc   a
+                ld    (MSX_NEXTOR),a          ; _GDLI answered: this is Nextor
                 ld    a,(fsmx_fib)
                 cp    4
                 jp    z,fsmx_probe_ram
@@ -342,6 +345,29 @@ fsmx_disk_error
                 ret
 fsmx_abort_exit
                 pop   hl                      ; resume after the interrupted BDOS call
+                ld    l,a
+                ld    a,(MSX_NEXTOR)
+                or    a
+                ld    a,l
+                ret   z
+; Jumping out of an abort leaves Nextor's ROM on the bank that raised the
+; error (its bank 4, not the resting bank 0). Nextor's inter-slot calls into
+; that ROM assume bank 0: _EXPLAIN then returns empty text for the rest of the
+; session and at the DOS prompt after exit. Select bank 0 again via CHGBNK.
+fsmx_rom_home
+                push  af
+                push  bc
+                push  ix
+                push  iy
+                ld    iy,(NX_MASTER-1)        ; IYh = master Nextor ROM slot
+                ld    ix,NX_CHGBNK
+                xor   a                       ; bank 0
+                call  CALSLT
+                ei
+                pop   iy
+                pop   ix
+                pop   bc
+                pop   af
                 ret
 
 ; Plain MSX-DOS has no driver metadata. A:/B: are conventional floppy letters;

@@ -9,12 +9,16 @@
 ;   - points the warm-boot jump (the JP that #0000 reaches) at its return entry:
 ;     every way out of a program arrives there (RET, JP 0, _TERM0, _TERM, an
 ;     abort or Ctrl-STOP - NEXTOR.SYS drops the abort routines and jumps to 0);
-;   - _FORKs, sets PROGRAM and PARAMETERS, loads NAME.COM from the current
-;     folder (Files' folder) at #0100 and runs it, with FCBs and an empty tail.
+;   - _FORKs, sets PROGRAM, loads NAME.COM from the current folder (Files'
+;     folder) at #0100 and runs it, with blank FCBs and an empty tail.
 ; On return it puts both vectors back, _JOINs (the child's files are closed and
 ; its RAM segments freed) and reloads GBMSX.COM, whose full path COMMAND left in
 ; PROGRAM when GEOBENCH started, from its own folder: the desktop comes back as
 ; after a fresh start, which re-reads GEOBENCH.CFG and the shortcuts.
+; GBMSX.COM gets "/Rhh" in its tail, hh being the DOS error code the program
+; ended with (or why it could not start, e.g. .NORAM when it is too big): it
+; explains a real error as COMMAND2 would and waits for a key, so the
+; program's last screen can be read before the desktop comes back.
 ;
 ; The monitor is position-independent by page only: build_kernel_msx.sh
 ; assembles it at #0000 and at #0100 (MR_ORG), and msx_run_launch copies the
@@ -74,17 +78,17 @@ mr_hook         ld    hl,(#0001)              ; #0000 is JP xx03, and xx03 JP <r
                 ld    (hl),e
                 ld    hl,mr_head+6            ; the program's BDOS entry, just below us
                 ld    (#0006),hl
-                ld    a,#FF                   ; no child process yet
-                ld    (mr_parent),a
+                ld    hl,#00FF                ; no child process yet, no error
+                ld    (mr_parent),hl          ; (mr_err follows mr_parent)
                 ld    c,_FORK
                 call  BDOS
                 or    a
-                jp    nz,mr_back
+                jp    nz,mr_fail
                 ld    a,b
                 ld    (mr_parent),a
 
                 ld    c,_CURDRV               ; PROGRAM = "D:\CWD\NAME.COM", as COMMAND
-                call  BDOS                    ; sets it; PARAMETERS = ""
+                call  BDOS                    ; sets it
                 add   a,'A'
                 ld    hl,mr_path
                 ld    (hl),a
@@ -120,22 +124,19 @@ mr_cat          ex    de,hl
                 ld    de,mr_path
                 ld    c,_SENV
                 call  BDOS
-                ld    hl,mr_s_parm
-                ld    de,mr_s_prog+7          ; the NUL after "PROGRAM"
-                ld    c,_SENV
-                call  BDOS
 
                 ld    de,mr_path              ; load the program at #0100
                 ld    a,1                     ; read only
                 ld    c,_DOPEN
                 call  BDOS
                 or    a
-                jp    nz,mr_back
+                jp    nz,mr_fail
                 call  mr_read
-                jp    nz,mr_back              ; unreadable or empty
+                jp    nz,mr_fail              ; unreadable or empty
                 ld    de,mr_head-#0100
                 sbc   hl,de
-                jp    z,mr_back               ; it filled the TPA: too big
+                ld    a,#DE                   ; .NORAM: it filled the TPA, too big
+                jp    z,mr_fail
 
                 ld    hl,#005C                ; blank FCBs at #5C/#6C, empty tail at #80
                 ld    b,#25
@@ -165,8 +166,6 @@ mr_zero         ld    (hl),a
                 ld    sp,mr_head              ; the program's stack: the top of its TPA
                 ld    hl,0
                 push  hl                      ; so its RET is a JP 0
-                xor   a
-                ld    bc,#00FF
                 jp    #0100
 
 ; mr_read: B = handle from _DOPEN. Read up to all of the TPA at #0100, close.
@@ -194,6 +193,7 @@ mr_blank1       ld    (hl),a
                 djnz  mr_blank1
                 ret
 
+mr_fail         ld    (mr_err),a              ; the program could not start
 mr_back         ld    sp,mr_stack             ; the program has ended, one way or another
                 ei
                 ld    hl,(#0001)              ; the warm boot back to COMMAND's re-load
@@ -210,6 +210,11 @@ mr_back         ld    sp,mr_stack             ; the program has ended, one way o
                 ld    b,a
                 ld    c,_JOIN
                 call  BDOS
+                ld    a,(mr_err)
+                or    a
+                jr    nz,mr_joined
+                ld    a,b                     ; the code the program ended with
+                ld    (mr_err),a
 mr_joined       ld    hl,mr_s_prog
                 ld    de,mr_gbpath
                 ld    c,_SENV
@@ -252,19 +257,32 @@ mr_cut          xor   a
                 ld    c,_SELDSK
                 call  BDOS
 
-                ld    hl,#0080                ; GBMSX /M if the mouse was on
-                ld    (hl),0
+                ld    hl,#0081                ; GBMSX /Rhh, plus /M if the mouse was on
+                ld    (hl),'/'
+                inc   hl
+                ld    (hl),'R'
+                inc   hl
+                ld    a,(mr_err)
+                push  af
+                rrca
+                rrca
+                rrca
+                rrca
+                call  mr_nib
+                pop   af
+                call  mr_nib
                 ld    a,(mr_mouse)
                 or    a
-                jr    z,mr_go
-                ld    (hl),2
-                inc   hl
+                jr    z,mr_tail
                 ld    (hl),'/'
                 inc   hl
                 ld    (hl),'M'
                 inc   hl
-                ld    (hl),0
-mr_go           ld    hl,(mr_bdos)
+mr_tail         ld    (hl),0
+                ld    a,l
+                sub   #81
+                ld    (#0080),a
+                ld    hl,(mr_bdos)
                 ld    l,0
                 ld    sp,hl
                 ld    hl,0
@@ -277,20 +295,29 @@ mr_dead         ld    de,mr_msg               ; no GEOBENCH to go back to: COMMA
                 ld    c,_TERM0
                 jp    BDOS
 
+mr_nib          and   #0F                     ; one upper-case hex digit to (HL)+
+                add   a,#90
+                daa
+                adc   a,#40
+                daa
+                ld    (hl),a
+                inc   hl
+                ret
+
 mr_s_prog       db    "PROGRAM",0
-mr_s_parm       db    "PARAMETERS",0
 mr_gbdef        db    "A:",92,"GBMSX.COM",0
 mr_gbdef_end
-mr_msg          db    "Cannot load GBMSX.COM",13,10,"$"
+mr_msg          db    "No GBMSX.COM",13,10,"$"
 mr_img_end                                    ; the rest needs no initial bytes
 
 mr_bdos         ds    2
 mr_boot         ds    2
 mr_parent       ds    1
+mr_err          ds    1                       ; set with mr_parent: keep it next
 mr_handle       ds    1
 mr_mouse        ds    1
 mr_path         ds    3+64+1+13
-mr_gbpath       ds    80                      ; longer: .ELONG, use the boot root
+mr_gbpath       ds    64                      ; longer: .ELONG, use the boot root
 mr_gbpath_end
                 ds    40
 mr_stack

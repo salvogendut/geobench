@@ -3,6 +3,10 @@
 ; GEOBENCH.CFG remains the single settings store. MSXMODE=7 selects
 ; GBMSX7.COM; an absent, invalid, or MSXMODE=6 value selects GBMSX6.COM.
 ; MSXMOUSE=TRUE enables the standard GTPAD mouse, as does a manual /M option.
+; /Rhh comes from the .COM run monitor (kernel/msx_run.asm, #559): a program
+; started from Files has just ended with DOS error code hh. Its last screen is
+; still up, so explain a real error the way COMMAND2 does ("*** message") and
+; wait for a key before GEOBENCH takes the screen back.
 ; Stage 2 runs briefly from the top of GEOBENCH's reserved page-3 glue area
 ; while DOS loads the selected .COM over this launcher at #0100.
 
@@ -20,6 +24,7 @@ start
                 ld    (stage_mode),a
                 xor   a
                 ld    (stage_mouse),a
+                ld    (run_back),a
 
                 ; Preserve the mode-independent /M option while this selector
                 ; chain-loads the real Screen 6/7 program over itself.
@@ -32,12 +37,37 @@ arg_scan        inc   hl
                 ld    a,(hl)
                 and   #DF
                 cp    'M'
-                jr    nz,arg_next
+                jr    nz,arg_notm
                 ld    a,1
                 ld    (stage_mouse),a
-                jr    arg_done
+                jr    arg_next
+arg_notm        cp    'R'                     ; /Rhh: two hex digits follow
+                jr    nz,arg_next
+                ld    a,b
+                cp    3
+                jr    c,arg_next
+                inc   hl
+                ld    a,(hl)
+                call  hex_digit
+                add   a,a
+                add   a,a
+                add   a,a
+                add   a,a
+                ld    c,a
+                inc   hl
+                ld    a,(hl)
+                call  hex_digit
+                or    c
+                ld    (run_err),a
+                ld    a,1
+                ld    (run_back),a
+                dec   b
+                dec   b
 arg_next        djnz  arg_scan
 arg_done
+                ld    a,(run_back)
+                or    a
+                call  nz,run_report
 
                 ld    de,cfg_name
                 ld    a,1                     ; read-only
@@ -158,6 +188,96 @@ loader_relocate ld    hl,stage2
                 ldir
                 jp    STAGE_ADDR
 
+; run_report: back from a program run from Files, with its error code in run_err.
+; A program that left a graphics screen gets text mode back (its screen could
+; not be read anyway); a text screen is kept as the program left it. As in
+; COMMAND2, no message for Ctrl-C and Ctrl-STOP (the user's own doing), for an
+; Abort at DOS's disk-error prompt (it said why) or below #20 (not errors).
+; Then wait for every key to be let go (one may have ended the
+; program), drop typed-ahead keys and wait for a fresh one.
+run_report
+                ei
+                ld    a,(SCRMOD)
+                cp    2
+                jr    c,rr_text
+                ld    ix,INITXT
+                ld    iy,(EXPTBL-1)
+                call  CALSLT
+                ld    a,(EXBRSA)             ; and the stock palette (SUB-ROM)
+                ld    (rr_slot),a
+                rst   #30
+rr_slot         db    0
+                dw    INIPLT
+                ei
+rr_text         ld    a,(run_err)
+                cp    #20
+                jr    c,rr_prompt
+                cp    #9D                     ; .ABORT: DOS's prompt said why
+                jr    z,rr_prompt
+                cp    #9E                     ; .CTRLC
+                jr    z,rr_prompt
+                cp    #9F                     ; .STOP
+                jr    z,rr_prompt
+                ld    b,a
+                ld    de,cfg_buf             ; free until the config is read
+                ld    c,_EXPLAIN
+                call  BDOS
+                ld    de,msg_err
+                ld    c,_STROUT
+                call  BDOS
+                ld    hl,cfg_buf
+rr_char         ld    a,(hl)
+                or    a
+                jr    z,rr_prompt
+                push  hl
+                ld    e,a
+                ld    c,_CONOUT
+                call  BDOS
+                pop   hl
+                inc   hl
+                jr    rr_char
+rr_prompt       ld    de,msg_key
+                ld    c,_STROUT
+                call  BDOS
+                ld    b,100                   ; at most two seconds for a held key
+rr_release      ei                            ; (a DOS call may have left IRQs off)
+                halt
+                ld    hl,NEWKEY
+                ld    c,11
+                ld    a,#FF
+rr_row          and   (hl)
+                inc   hl
+                dec   c
+                jr    nz,rr_row
+                inc   a
+                jr    z,rr_flush             ; all rows #FF: nothing held
+                djnz  rr_release
+rr_flush        ld    c,_CONST
+                call  BDOS
+                or    a
+                jr    z,rr_wait
+                ld    c,_INNOC
+                call  BDOS
+                jr    rr_flush
+rr_wait         ld    c,_INNOC
+                call  BDOS
+                ld    de,msg_crlf
+                ld    c,_STROUT
+                jp    BDOS
+
+; hex_digit: an upper-case hex digit in A -> its value (0..15).
+hex_digit       sub   '0'
+                cp    10
+                ret   c
+                sub   7
+                and   #0F
+                ret
+
+run_back        db    0
+run_err         db    0
+msg_err         db    13,10,"*** $"
+msg_key         db    13,10,"Press a key to return to GEOBENCH$"
+msg_crlf        db    13,10,"$"
 cfg_name        db    "GEOBENCH.CFG",0
 cfg_handle      db    0
 msg_tpa         db    "GEOBENCH selector: TPA too small",13,10,"$"
@@ -193,6 +313,8 @@ stage_loaded    ld    a,(stage_handle_r)
                 ld    b,a
                 ld    c,_DCLOSE
                 call  BDOS
+                xor   a                       ; an empty tail (no /Rhh) for the loader
+                ld    (#0080),a
                 ld    a,(stage_mouse_r)
                 or    a
                 jr    z,stage_run
