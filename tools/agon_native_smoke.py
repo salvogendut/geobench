@@ -6,9 +6,10 @@ A file with no MOS header, or a moslet, is refused and GEOBENCH stays. Before a
 program runs Files asks "Do you want to exit GEOBENCH?": N or Esc keeps Files
 open and runs nothing, Y runs it. PROBE.BIN, an ADL
 program in /TOOLS, writes PROBE.OK there (MOS starts it in its folder) and
-returns, and GEOBENCH starts again: once from MOS's own RUN, then from the
-launcher's. FAILS.BIN ends with MOS error 4: its message waits for a key
-before GEOBENCH comes back. With two windows open Files refuses to run one.
+returns. The launcher then waits for a key, so the program's last screen
+stays readable, and GEOBENCH starts again: once from MOS's own RUN, then from
+the launcher's. FAILS.BIN ends with MOS error 4: its message comes before the
+same wait. With two windows open Files refuses to run one.
 Exit to MOS then leaves to a working MOS prompt, and a new start from MOS,
 with the old launcher still in RAM, also runs a program and returns.
 AGON_NATIVE_GAME names a program kept off the repository that resets the
@@ -135,7 +136,19 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
         title()
         settle("Files")
 
-    def run_probe(name, folder="TOOLS", after=None):
+    def press():
+        """The launcher's "Press a key to return to GEOBENCH": GEOBENCH stays
+        away until a key comes."""
+        time.sleep(3)
+        shot = screen()
+        capture = os.environ.get("AGON_CAPTURE_DIR")
+        if capture:
+            shot.save(Path(capture, "pause.png"))
+        assert not matches(shot, font, 40, 0, "System", False, False), \
+            "GEOBENCH came back without waiting for a key"
+        key("space")
+
+    def run_probe(name, folder="TOOLS", after=press):
         marker = tools / f"{name}.OK"
         marker.unlink(missing_ok=True)
         files()
@@ -246,10 +259,7 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     run_probe("PROBE")               # GEOBENCH from MOS: the launcher adopts
     run_probe("PROBE")               # GEOBENCH from the launcher: it returns
 
-    def press():
-        time.sleep(2)                # MOS's message and "Press a key"
-        key("space")
-    run_probe("FAILS", after=press)
+    run_probe("FAILS")
 
     key("Escape")                    # Exit to MOS from the bare desktop
     time.sleep(2)

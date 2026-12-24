@@ -131,7 +131,7 @@ dir_cut         ld (ix+0),a
                 ld a,#10                      ; mos_oscli: RUN, Z80 or ADL mode
                 MOS
                 or a
-                jr z,program_done
+                jr z,pause                    ; its last screen stays readable
                 ld e,a                        ; the program's own error code
                 push de
                 jr report
@@ -150,13 +150,33 @@ report          LD_HL BASE+newline
                 MOS
                 LD_HL BASE+DIR
                 CALL24 say
-                LD_HL BASE+press_text
-                CALL24 say
-                xor a                         ; mos_getkey
-                MOS
-program_done    LD_HL 0
+pause           LD_HL 0
                 ld c,l
                 ld a,#1d                      ; mos_setkbvector: drop a left hook
+                MOS
+                LD_HL BASE+press_text
+                CALL24 say
+                ld a,#08                      ; mos_sysvars: IX
+                MOS
+                push ix
+                pop iy                        ; IY: the sysvars, the time at +0
+                ld a,#1e                      ; mos_getkbmap: IX = 16 bytes, a bit
+                MOS                           ; per key held
+                ld c,(iy+0)
+held            ld a,(iy+0)                   ; centiseconds
+                sub c
+                cp 200                        ; wait at most 2 s for the key that
+                jr nc,wait_key                ; ended the program to come up, or
+                push ix                       ; its repeat would answer at once
+                pop hl
+                ld b,16
+                xor a
+held_or         or (hl)
+                inc hl
+                djnz held_or
+                or a
+                jr nz,held
+wait_key        xor a                         ; mos_getkey: the next key press
                 MOS
                 LD_HL BASE+root
                 ld a,#03                      ; mos_cd

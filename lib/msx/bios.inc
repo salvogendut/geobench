@@ -10,10 +10,14 @@
 ; --- MSX-DOS 2 (BDOS entry + function numbers used) ------------------------
 BDOS            equ   #0005        ; jp into the DOS kernel dispatcher
 _TERM0          equ   #00          ; program terminate (CP/M style)
+_CONOUT         equ   #02          ; console output: E = character
+_INNOC          equ   #08          ; console input, no echo: waits -> A
+_CONST          equ   #0B          ; console status: A = #FF if a key is waiting
 _SETDTA         equ   #1A          ; set the CP/M disk transfer address: DE
 _FORK           equ   #60          ; start a child process -> B = parent id
 _JOIN           equ   #61          ; rejoin parent B: close the child's files, free its RAM
 _GENV           equ   #6B          ; get environment item: HL=name DE=buffer B=size
+_EXPLAIN        equ   #66          ; error code B -> ASCIIZ message in the 64 bytes at DE
 _SENV           equ   #6C          ; set environment item: HL=name DE=value
 _SELDSK         equ   #0E          ; select current drive: E=0 for A:, etc.
 _LOGIN          equ   #18          ; assigned drive bit vector in HL
@@ -56,6 +60,10 @@ SNSMAT          equ   #0141        ; A = keyboard matrix row -> A = bits (0=held
 EXPTBL          equ   #FCC1        ; main BIOS slot byte (page-3 system RAM)
 EXBRSA          equ   #FAF8        ; MSX2 SUB-ROM slot byte (for RST #30 CALLF)
 JIFFY           equ   #FC9E        ; BIOS 50/60Hz frame counter (word)
+SCRMOD          equ   #FCAF        ; current BIOS screen mode (0/1 = text)
+NEWKEY          equ   #FBE5        ; 11 keyboard-matrix rows, bit 0 = key held
+NX_MASTER       equ   #F348        ; slot of the master DOS 2 / Nextor kernel ROM
+NX_CHGBNK       equ   #7FD0        ; Nextor: select ROM bank A (same code in every bank)
 H_TIMI          equ   #FD9F        ; VBLANK interrupt hook (5 bytes)
 EXTBIO          equ   #FFCA        ; extended BIOS hook (mapper support)
 

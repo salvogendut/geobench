@@ -28,6 +28,7 @@ MSX_DRIVE_MAP   equ   #C022        ; 3 bytes: GEOBENCH slot -> DOS drive number 
 MSX_DRIVE_TYPE  equ   #C025        ; 3 bytes: floppy/SD/IDE/generic media classification
 MSX_DRIVE_COUNT equ   #C028        ; number of populated slots (maximum 3)
 MSX_BOOT_DOS    equ   #C029        ; DOS drive number from which GBMSX was launched
+MSX_NEXTOR      equ   #C02A        ; 1 = Nextor answered _GDLI at boot (see fsmx_rom_home)
 GLINE_X0        equ   #C030        ; GB_LINE marshal block (#287): x0,y0,x1,y1 words
 GLINE_Y0        equ   #C032        ; (screen pixels, top-left origin) + pen byte.
 GLINE_X1        equ   #C034        ; Page-3 cells so the clock's inline asm can fill
