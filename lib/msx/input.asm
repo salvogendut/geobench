@@ -92,9 +92,12 @@ ip_no_joystick
 ; can't all be low. On real hardware an empty port also returns the odd other
 ; value; once let through, those nudged the pointer every few seconds, which
 ; kept resetting the screensaver idle count and woke a running saver at once.
-; After confirmation, an exact FF/FF or 01/01 pair (the mouse was unplugged)
-; is dropped and starts the confirmation over.
+; After confirmation, FF/FF and 01/01 are also what a slow diagonal move gives
+; (one count on both axes), so they move the pointer like any other reading.
+; Only MS_UNPLUG of them in a row (about a second) mean the mouse was unplugged,
+; and start the confirmation over.
 MS_CONFIRM      equ   8
+MS_UNPLUG       equ   50
 
 read_mouse
                 ld    a,(MSX_MOUSE)          ; opt-in: config or GBMSX /M
@@ -127,17 +130,25 @@ rm_unconf       ld    (hl),0                  ; anything else restarts the count
 rm_still        inc   (hl)
                 ret
 rm_live
+                ld    hl,ms_gone
                 ld    a,b
                 cp    c
-                jr    nz,rm_x                 ; unequal axes cannot be a signature
-                ld    hl,ms_ok
+                jr    nz,rm_moved             ; unequal axes: not an empty port
                 inc   a
-                jr    z,rm_unconf             ; FF/FF: an empty port (unplugged) ->
-                dec   a                       ; ignore it, and wait for a mouse again
-                dec   a
-                jr    z,rm_unconf             ; 01/01: the NMS 8250 BIOS's empty port
-                inc   a                       ; restore any other equal X/Y sample
-rm_x
+                jr    z,rm_maybe              ; FF/FF: an empty port, or a diagonal
+                sub   2
+                jr    z,rm_maybe              ; 01/01: the same, on the NMS 8250 BIOS
+rm_moved        ld    (hl),0                  ; certainly a mouse: restart the count
+                jr    rm_apply
+rm_maybe        inc   (hl)
+                ld    a,(hl)
+                cp    MS_UNPLUG
+                jr    c,rm_apply
+                ld    (hl),0                  ; unplugged: wait for a mouse again
+                ld    hl,ms_ok
+                jr    rm_unconf
+rm_apply
+                ld    a,b
                 or    a
                 jr    z,rm_y
                 ld    e,a                     ; sign-extend into DE, then x2
@@ -294,4 +305,5 @@ in_quit         db    0
 in_joy_dirs     db    0
 in_accel        db    0
 ms_ok           db    0            ; 0/0 mouse readings in a row, MS_CONFIRM = a mouse is there
+ms_gone         db    0            ; empty-port readings in a row since then (MS_UNPLUG = unplugged)
 in_step         db    0
