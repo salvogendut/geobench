@@ -128,6 +128,8 @@ fx_ready
                 ld (WM_NWIN),a
                 ld (AG_FILEMODE),a
                 call enter_video
+                call AG_FILES+72      ; after a program the Shell ran (ag_reopen),
+                jr nz,pressed         ; A = 1: open it as a desktop shortcut
                 jr wait_key
 change_video    call read_logo        ; leave old display intact on failure
                 jr z,release_display
@@ -172,7 +174,7 @@ wait_key        call video_pending
                 jr nz,desktop_key
                 ld a,16              ; FX_PRESS: same hit test as the workspace
                 call fx_call
-                or a
+pressed         or a
                 jr z,wait_key
                 cp 5
                 jp z,open_manager

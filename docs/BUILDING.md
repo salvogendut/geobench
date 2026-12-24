@@ -346,6 +346,21 @@ on **Esc**, comes back to the MOS prompt instead: put `geobench` in
 `/autoexec.txt` to start GEOBENCH after every reset. A program that runs a
 moslet, or uses memory from `&B0000`, also stops GEOBENCH coming back.
 
+**Running MOS programs from the Shell:** type a program's name and its
+arguments, as at the MOS prompt: `ping 8.8.8.8` runs `PING.BIN` from the
+Shell's folder, or else from `/BIN`. A name with a `/` is a path
+(`/tools/probe`); `.BIN` is added when there is no extension. The Shell's
+own commands (`ls`, `cd`, `cat`, ...) come first. GEOBENCH closes without
+asking, and Files windows close with it. Close any other app first; if you
+don't, the Shell tells you to. The program runs in the Shell's folder. After you press a
+key, GEOBENCH starts again and reopens the Shell in that folder; its earlier
+output is gone. Moslets and files without a MOS header are refused, as in
+Files. A line starting with `*` is a MOS command (`*cat`, `*mem`,
+`*save x.dat &40000 16`): it runs the same way, in the Shell's folder, on
+MOS's own screen. A name found in `/MOS` (a moslet) is refused, because
+moslets load where `LAUNCH.MOD` lives. Commands that load or jump to
+`&B0000` and above also stop GEOBENCH coming back.
+
 **Choosing a resolution:** copy the contents of `QA/AGON/CARD/` to the SD
 card and run `geobench` at MOS. In Settings, click **Resolution**, then
 **Save**. The desktop switches immediately when only Files windows are open

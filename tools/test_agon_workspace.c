@@ -9,7 +9,7 @@
 #include <string.h>
 #define GB_AGON
 #define __at(addr)
-/* ws_run reaches low RAM through gb_msg and FX: give it host copies. */
+/* ws_run reaches low RAM through gb_msg, FX and DESK_PATH: give it host copies. */
 #include "gb.h"
 #include "effects.h"
 static gb_msg_t host_msg;
@@ -18,6 +18,9 @@ static FxState host_fx;
 #define gb_msg host_msg
 #undef FX
 #define FX host_fx
+static char host_desk[64];          /* DESK_PATH: the run marker, shortcuts */
+#undef DESK_PATH
+#define DESK_PATH host_desk
 #ifndef WORKSPACE_SRC
 #define WORKSPACE_SRC "../kernel/agon/workspace.c"
 #endif

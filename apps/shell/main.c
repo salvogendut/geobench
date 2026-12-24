@@ -868,6 +868,9 @@ static void command_help(void)
     output_line("  help            show this help");
     output_line("  exit            close the shell");
 #ifdef GB_AGON
+    output_line("  NAME [ARGS]     run NAME.BIN from here");
+    output_line("                  or /BIN, then return");
+    output_line("  *COMMAND        run a MOS command");
     output_line("SD:/ paths, 8.3 names. Ctrl-C cancels.");
 #else
     output_line("Paths use A:/, B:/ or C:/ and 8.3 names.");
@@ -911,15 +914,34 @@ static unsigned char parse_token(char *dst, unsigned char max)
     return 1;
 }
 
+#ifdef GB_AGON
+/* The Shell's own commands; any other word runs a MOS program (agon_io.h). */
+static const char builtins[] = "ls\0cd\0pwd\0cat\0rm\0cp\0clear\0help\0exit\0quit\0";
+static unsigned char builtin(void)
+{
+    const char *p = builtins;
+    for (; *p; p += text_len(p) + 1) if (same_word(component, p)) return 1;
+    return 0;
+}
+#endif
+
 static void execute_command(void)
 {
     unsigned char has_arg1, has_arg2;
     output_text(prompt); output_line(input);
     remember_command(input);
     parse_ptr = input;
+#ifdef GB_AGON
+    while (*parse_ptr == ' ' || *parse_ptr == '\t') parse_ptr++;
+    if (*parse_ptr == '*') { command_mos(parse_ptr + 1); return; }
+#endif
     has_arg1 = parse_token(component, sizeof(component) - 1);
     if (!has_arg1) return;
     if (has_arg1 == 2) { output_line("command too long"); return; }
+#ifdef GB_AGON
+    /* A program takes the rest of the line as it is. */
+    if (!builtin()) { command_run(parse_ptr); return; }
+#endif
     has_arg1 = parse_token(arg_one, PATH_MAX - 1);
     has_arg2 = parse_token(arg_two, PATH_MAX - 1);
     if (has_arg1 == 2 || has_arg2 == 2) { output_line("argument too long"); return; }
@@ -1171,5 +1193,8 @@ void main(void)
 #endif
     output_line("GEOBENCH Shell");
     output_line("Type 'help' for commands.");
+#ifdef GB_AGON
+    restore_run_dir();
+#endif
     gb_restore_parent();
 }

@@ -47,6 +47,33 @@ def program(name, code):
     return head + bytes(body) + text + marker + data
 
 
+def args_program(name):
+    """A minimal ADL MOS executable at &40000 that prints "NAME args: " and
+    its arguments, then saves them (mos_save) as ARGS.OK in the current
+    folder."""
+    base = 0x40000
+    def at(offset):
+        a = base + offset
+        return bytes((a & 255, a >> 8 & 255, a >> 16))
+    text = f"{name} args: ".encode() + b"\0"
+    marker = b"ARGS.OK\0"
+    start = 0x45
+    def body(t, m):
+        say = b"\x01\0\0\0\xaf\x5b\xdf"            # ld bc,0 / xor a / rst.lil 18h
+        return (b"\xfd\xe5\xdd\xe5\xe5"                # push iy / ix / hl (args)
+                + b"\x21" + at(t) + say                  # the banner
+                + b"\xe1\xe5" + say                       # the arguments
+                + b"\xe1\xe5\x01\0\0\0"                  # their length in BC
+                + b"\x7e\xb7\x28\x04\x23\x03\x18\xf8"
+                + b"\xd1\x21" + at(m)                    # mos_save HL name, DE, BC
+                + b"\x3e\x02\x5b\xcf"
+                + b"\xdd\xe1\xfd\xe1\x21\0\0\0\xc9")      # pop ix / iy, HL = 0
+    tail = start + len(body(0, 0))
+    code = body(tail, tail + len(text))
+    head = b"\xc3" + at(start) + bytes(0x3c) + b"MOS\0\x01"
+    return head + code + text + marker
+
+
 def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, move):
     tools = sd / "TOOLS"
     tools.mkdir()
@@ -280,3 +307,108 @@ def exercise(sd, launch, key, run, screen, wait, matches, font, double_click, mo
     run_probe("PROBE")
     print("Agon MOS programs: header check, run and return from MOS and from "
           "the launcher, program folder, error report, Exit to MOS OK", flush=True)
+
+    # The Shell runs NAME [ARGS] from /BIN in its own folder, then GEOBENCH
+    # reopens it there (apps/shell/agon_io.h, kernel/agon/launch.asm).
+    (sd / "BIN").mkdir(exist_ok=True)
+    (sd / "BIN" / "ARGPROBE.BIN").write_bytes(args_program("ARGPROBE"))
+    got = sd / "PICS" / "ARGS.OK"
+
+    def typed(text):
+        run("xdotool", "type", "--delay", "100", text)
+        key("Return")
+
+    def says(text):
+        return wait(lambda s: any(matches(s, font, 32, y, text, False, True)
+                                  for y in range(32, 184, 8)),
+                    f"the Shell shows no {text!r}", 25)
+
+    def take_keys():                 # #534: a click in the text takes them,
+        point(284, 150)              # right of the lines checked here
+        key("space")
+
+    def open_shell():
+        find = cell("SHELL.APP")
+        for _ in range(16):
+            spot = find(screen())
+            if spot:
+                point(*spot)
+                double_click()
+                break
+            point(40, 176)           # Files' scroll arrow
+            key("space")
+            time.sleep(.15)
+        else:
+            raise AssertionError("Files shows no SHELL.APP")
+        says("GEOBENCH Shell")
+        time.sleep(1)                # its caret blinks: no settle()
+
+    def made(path, what):
+        deadline = time.monotonic() + 20
+        while not path.exists():
+            if time.monotonic() > deadline:
+                capture = os.environ.get("AGON_CAPTURE_DIR")
+                if capture:
+                    screen().save(Path(capture, "not-run.png"))
+                raise AssertionError(f"{what} did not run")
+            time.sleep(.2)
+        time.sleep(.5)
+        data = path.read_bytes()
+        path.unlink()
+        return data
+
+    def back():
+        press()
+        word(32, 192, "SD:/PICS>", blue=True, timeout=40)   # reopened, there
+        time.sleep(1)
+        pos[:] = [16, 16]            # a new GEOBENCH's pointer
+
+    def ran(args):
+        assert made(got, f"ARGPROBE {args}") == args.encode()
+        back()
+
+    files()
+    open_entry("GBENCH")
+    settle("/GBENCH")
+    open_shell()
+    key("ctrl+w")                    # Files on top again: a second Shell
+    time.sleep(1)
+    open_shell()
+    take_keys()
+    typed("argprobe x")
+    says("Close other apps first.")
+    time.sleep(1)
+    assert not got.exists(), "ran with another app open"
+    typed("exit")
+    time.sleep(1)
+    key("ctrl+w")                    # the first Shell, over Files
+    time.sleep(1)
+    take_keys()
+    typed("cd /pics")
+    word(32, 192, "SD:/PICS>", blue=True)
+    typed("nosuch")
+    says("command not found: nosuch")
+    typed("/junk")
+    says("not a MOS program: /JUNK.BIN")
+    typed("/moslet")
+    says("moslets run only from MOS: /MOSLET.BIN")
+    typed("argprobe hello 8.8.8.8")  # Files is still open: it closes too
+    ran("hello 8.8.8.8")
+    take_keys()
+    typed("argprobe again")          # now from the launcher's GEOBENCH
+    ran("again")
+    take_keys()
+    # *COMMAND: MOS runs the line in the Shell's folder; not a moslet, which
+    # would load over LAUNCH.MOD.
+    (sd / "MOS").mkdir(exist_ok=True)
+    (sd / "MOS" / "FAKE.BIN").write_bytes(b"\xc3\x45\x00\x0b" + bytes(0x3c) + b"MOS\0\x01\xc9")
+    typed("*fake")
+    says("moslets run only from MOS: /MOS/FAKE.BIN")
+    typed("*save STAR.OK &40000 4")  # Fab's card keeps a name's case
+    assert len(made(sd / "PICS" / "STAR.OK", "*save")) == 4
+    back()
+    take_keys()
+    typed("exit")
+    desktop()
+    print("Agon Shell programs: /BIN lookup, arguments, its folder, reopen, "
+          "*COMMAND, refusals and the other-app guard OK", flush=True)

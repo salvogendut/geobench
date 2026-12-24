@@ -105,7 +105,7 @@ build/agon/GBNETTA.MOD: tools/agon_net_test/main.c apps/netmod/main.c apps/brows
 	APP_MAIN=tools/agon_net_test/main.c APP_EXTRA_SRCS='apps/browser/agon_ram.c tools/agon_browser_test/net.c' APPDEFS='-DGB_AGON' APP_CFLAGS='--opt-code-size --max-allocs-per-node 100000' DATA_LOC=0x7000 NET=0 GBWIN=0 bash tools/build_capp.sh tools/agon_net_test $@
 
 $(AGON_SHELL): apps/shell/main.c apps/shell/agon_io.h apps/shell/icon.asm Makefile tools/build_capp.sh tools/build_cache.sh tools/check_app_layout.py lib/gb/gb.h lib/gb/gbagon.h lib/gb/gbscroll.c lib/gb/agon_viewport.h lib/gb/agon_display.h lib/gb/crt0.s lib/gb/gblib.s
-	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6500 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
+	APP_ICON=apps/shell/icon.asm APPDEFS='-DGB_AGON -DGB_PREEMPTIVE' APP_CFLAGS=--opt-code-size DATA_LOC=0x6800 GBWIN=0 SCROLL=1 bash tools/build_capp.sh apps/shell build/agon/SHELL.APP
 	mkdir -p $(@D)
 	cp build/agon/SHELL.APP $@
 
