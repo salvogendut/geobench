@@ -301,7 +301,9 @@ void ws_run(void)
             if (FX.network_owner==slot) FX.network_owner=255;
             closing=dirty=pending_key=0;
             layer_close(); guests[slot].desc=0; slot=NONE; used=--count;
-            if (!count) break;
+            /* The Shell closed to run a MOS program: Files windows keep no
+             * document, so GEOBENCH leaves with them (boot.asm run_program). */
+            if (!count || *DESK_PATH==1) break;
             activate(order[count-1]); top_bar();
             continue;
         }

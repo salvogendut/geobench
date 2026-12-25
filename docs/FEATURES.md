@@ -7,7 +7,10 @@ XAOS and screensavers. The desktop supports 320x240 and 640x480, with up to
 three open guest windows, and has the same System menu as the other targets
 (with Exit to MOS). Double-clicking a MOS program (`.BIN`) in Files asks
 whether to exit GEOBENCH, then runs it and brings GEOBENCH back when it
-returns to MOS. See
+returns to MOS. In the Shell, typing a program's name and arguments (`ping
+8.8.8.8`) runs it from the Shell's folder or `/BIN`, and `*COMMAND` runs a
+MOS command; then the Shell reopens.
+See
 [AgonLight2 controls](BUILDING.md#agonlight2-target).
 
 Agon networking is experimental. [Browser](AGON_BROWSER_PORT.md) runs in a
@@ -203,7 +206,9 @@ backdrop, dragging icons, opening apps and menus:
 - **Shell** — a fullscreen command-line file shell with scrollback and familiar
   `ls`, `cd`, `pwd`, `cat`, `cp`, and `rm` commands. Paths accept A/B/C drive
   prefixes and 8.3 components; `cat` and `cp` stream files in chunks rather than
-  limiting operations to the app's free RAM.
+  limiting operations to the app's free RAM. On AgonLight2 any other word
+  runs a MOS program (`NAME.BIN` from the current folder or `/BIN`) with its
+  arguments, and `*COMMAND` runs a MOS command; then the Shell reopens.
 - **Calculator** — a compact windowed fixed-point calculator with keyboard and
   pointer input, basic arithmetic, percentage, square root, sign and clear
   operations, and a black display with red digits.
